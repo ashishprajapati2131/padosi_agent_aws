@@ -24,7 +24,6 @@ from . import flow_switches
 logger = logging.getLogger(__name__)
 
 TRIGGER_KEYWORD = "liafi"
-PLAN_KEY = "starter"  # the ₹1999 "Digital Presence" plan named in the LIAFI messages
 FIRST_GIFT_COUNT = 150
 DRAW_EVERY = 15
 
@@ -146,9 +145,29 @@ def _contacts(lang):
 
 
 def _profile_menu(lang, intro=""):
-    labels = _t(lang, "profileButtons") + [_t(lang, "contactLabel")]
+    labels = _t(lang, "profileButtons") + [_t(lang, "contactLabel"), _t(lang, "changePlanLabel")]
     menu = "\n".join(f"{i}️⃣ {label}" for i, label in enumerate(labels, 1))
-    return (intro + "\n\n" if intro else "") + menu + "\n\n👉 1 / 2 / 3 / 4"
+    return (intro + "\n\n" if intro else "") + menu + "\n\n👉 1 / 2 / 3 / 4 / 5"
+
+
+def _plans_by_price():
+    """Plans from Admin → Plans & Pricing, highest first: the first is the LIAFI default."""
+    from .payment_service import get_available_plans
+
+    return sorted(get_available_plans().values(), key=lambda p: p["total"], reverse=True)
+
+
+def _plan_menu(lang):
+    lines = [f"{i}️⃣ *{p['name']}* — ₹{p['total']}" for i, p in enumerate(_plans_by_price(), 1)]
+    return _t(lang, "choosePlan") + "\n\n" + "\n".join(lines)
+
+
+def _activate_text(lang, data):
+    """Payment link, preceded by the plan it is for."""
+    text = _fill(_t(lang, "activate"), url=data.get("payment_link", ""))
+    if data.get("plan_name"):
+        text = _fill(_t(lang, "planLine"), plan=data["plan_name"], total=data.get("plan_total", "")) + "\n" + text
+    return text
 
 
 def _profile_url(agent):
@@ -263,6 +282,12 @@ def handle(session, text, text_lower):
     if step == "profile":
         return _handle_profile_menu(session, text_lower, lang)
 
+    if step == "plan":
+        plans = _plans_by_price()
+        if not (text.isdigit() and 1 <= int(text) <= len(plans)):
+            return _plan_menu(lang)
+        return _make_payment_link(session, lang, plans[int(text) - 1]["key"])
+
     _set_step(session, "menu")
     return _fill(WELCOME, name="there")
 
@@ -271,7 +296,7 @@ def _reserve_profile(session, lang):
     """Create the agent + Razorpay link (pending payment) and send the profile-reserved message."""
     from .payment_service import create_plan_payment_link
 
-    info = create_plan_payment_link(session, PLAN_KEY)
+    info = create_plan_payment_link(session, _plans_by_price()[0]["key"])
     if not info.get("success"):
         # Only failure mode is an email owned by another account: ask for a different one.
         _set_step(session, "email")
@@ -296,9 +321,7 @@ def _reserve_profile(session, lang):
 def _handle_profile_menu(session, text_lower, lang):
     data = session.registration_data or {}
     if text_lower == "1":
-        return _profile_menu(
-            lang, _fill(_t(lang, "activate"), url=data.get("payment_link", ""))
-        )
+        return _profile_menu(lang, _activate_text(lang, data))
     if text_lower == "2":
         link = app_link()
         return _profile_menu(
@@ -311,7 +334,21 @@ def _handle_profile_menu(session, text_lower, lang):
         )
     if text_lower == "4":
         return _profile_menu(lang, _contacts(lang))
+    if text_lower in ("5", "plan", "change plan", "change"):
+        _set_step(session, "plan")
+        return _plan_menu(lang)
     return _profile_menu(lang)
+
+
+def _make_payment_link(session, lang, plan_key):
+    """A fresh Razorpay link for the chosen plan; create_plan_payment_link retires the old one."""
+    from .payment_service import create_plan_payment_link
+
+    info = create_plan_payment_link(session, plan_key)
+    _set_step(session, "profile")
+    if not info.get("success"):
+        return _profile_menu(lang, _contacts(lang))
+    return _profile_menu(lang, _activate_text(lang, session.registration_data or {}))
 
 
 def activated_message(session, agent):
@@ -320,7 +357,8 @@ def activated_message(session, agent):
     if not liafi:
         return None
     lang = liafi.get("language") if liafi.get("language") in TEXT else "en"
-    parts = [_fill(_t(lang, "activatedIntro"), name=agent.fullname)]
+    plan = (session.registration_data or {}).get("plan_name") or ""
+    parts = [_fill(_t(lang, "activatedIntro"), name=agent.fullname, plan=plan)]
     steps = [
         ("activatedApp", app_link()),
         ("activatedGroup", _setting(SETTING_GROUP_LINK)),

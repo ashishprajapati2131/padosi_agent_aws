@@ -92,7 +92,7 @@ class LiafiFlowTests(unittest.TestCase):
 
         reply = self.say("VJA-01")
         create_link.assert_called_once()
-        self.assertEqual(create_link.call_args[0][1], "starter")
+        self.assertEqual(create_link.call_args[0][1], "professional")  # highest plan by default
         self.assertIn("અભિનંદન Ramesh Patel", reply)
         self.assertIn("/ap/ramesh-patel/", reply)
         self.assertIn("પ્રોફાઇલ એક્ટિવ કરો", reply)
@@ -168,6 +168,41 @@ class LiafiFlowTests(unittest.TestCase):
         self.say("liafi!")
         self.assertEqual(self.session.session_context["liafi_step"], "menu")
 
+    @patch("apps.wa_agent_bot.services.payment_service.create_plan_payment_link")
+    @patch("apps.agents.models.Agent.objects")
+    def test_highest_plan_by_default_and_agent_can_switch(self, agents, create_link):
+        from apps.wa_agent_bot.services.payment_service import get_available_plans
+
+        plans = get_available_plans()
+        agents.filter.return_value.exclude.return_value.exists.return_value = False
+        agent = MagicMock(fullname="Ramesh Patel", registration_draft={}, state_code="ap", agent_slug="ramesh-patel")
+
+        def fake_create(session, plan_key):
+            session.registration_data.update(
+                payment_link=f"https://rzp.io/l/{plan_key}", plan_name=plans[plan_key]["name"], plan_total=plans[plan_key]["total"]
+            )
+            return {"success": True, "agent": agent}
+
+        create_link.side_effect = fake_create
+        for text in ("LIAFI", "1", "Ramesh Patel", "ramesh@example.com", "VJA-01"):
+            reply = self.say(text)
+        self.assertEqual(create_link.call_args[0][1], "professional")
+        self.assertIn("5️⃣ Change plan", reply)
+
+        reply = self.say("1")
+        self.assertIn(f"*{plans['professional']['name']}* — ₹{plans['professional']['total']}", reply)
+        self.assertIn("https://rzp.io/l/professional", reply)
+
+        menu = self.say("5")
+        self.assertIn(f"1️⃣ *{plans['professional']['name']}*", menu)
+        self.assertIn(f"2️⃣ *{plans['starter']['name']}* — ₹{plans['starter']['total']}", menu)
+        self.assertIn("Choose your plan", self.say("9"))  # not a plan number: menu again
+
+        reply = self.say("2")
+        self.assertEqual(create_link.call_args[0][1], "starter")
+        self.assertIn("https://rzp.io/l/starter", reply)
+        self.assertEqual(self.session.session_context["liafi_step"], "profile")
+
     def test_registered_agent_is_not_pulled_into_liafi(self):
         self.session.is_registered = True
         self.session.agent = MagicMock()
@@ -197,6 +232,11 @@ class LiafiActivationMessageTests(unittest.TestCase):
             fullname="Ramesh Patel", state_code="ap", agent_slug="ramesh-patel"
         )
 
+    def test_activated_message_names_the_plan_paid_for(self):
+        session = MagicMock(registration_data={"liafi": {"language": "en"}, "plan_name": "Professional Presence"})
+        with patch.object(liafi_flow, "app_link", return_value=""):
+            self.assertIn("*PadosiAgent Professional Presence* plan is now activated", liafi_flow.activated_message(session, self.agent))
+
     def test_not_sent_for_normal_bot_signups(self):
         session = MagicMock(registration_data={"fullname": "X"})
         self.assertIsNone(liafi_flow.activated_message(session, self.agent))
@@ -219,7 +259,7 @@ class LiafiActivationMessageTests(unittest.TestCase):
 class LiafiTranslationTests(unittest.TestCase):
     def test_every_language_has_every_key_and_no_stray_placeholders(self):
         keys = set(liafi_flow.TEXT["en"])
-        allowed = {"{name}", "{link}", "{url}", "{sales}", "{support}", "{n}"}
+        allowed = {"{name}", "{link}", "{url}", "{sales}", "{support}", "{n}", "{plan}", "{total}"}
         import re
 
         for lang, _ in liafi_flow.LANGUAGES:
