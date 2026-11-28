@@ -167,6 +167,14 @@ def wants_liafi(text_lower):
     return re.search(r"\bliafi\b", text_lower) is not None
 
 
+def is_liafi_command(text_lower):
+    """The message is just the keyword ("LIAFI", "liafi!"). Used mid-conversation, where an answer
+    may contain the word, e.g. a branch code "LIAFI-VJA-02" or an email "name.liafi@gmail.com"."""
+    if not flow_switches.is_on(flow_switches.LIAFI):
+        return False
+    return re.fullmatch(r"\W*liafi\W*", text_lower) is not None
+
+
 def start(session):
     session.state = WaBotSession.STATE_LIAFI
     session.registration_data = {"liafi": {"language": "en"}}

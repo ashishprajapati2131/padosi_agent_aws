@@ -148,6 +148,26 @@ class LiafiFlowTests(unittest.TestCase):
         self.assertIn("LIAFI General Council Meeting", reply)
         self.assertNotIn("payment_link", self.session.registration_data)
 
+    @patch("apps.wa_agent_bot.services.payment_service.create_plan_payment_link")
+    @patch("apps.agents.models.Agent.objects")
+    def test_answers_containing_liafi_do_not_restart_the_flow(self, agents, create_link):
+        agents.filter.return_value.exclude.return_value.exists.return_value = False
+        agent = MagicMock(fullname="Liafi Patel", registration_draft={}, state_code="ap", agent_slug="liafi-patel")
+        create_link.return_value = {"success": True, "agent": agent, "payment_link": "https://rzp.io/l/x"}
+        self.say("LIAFI")
+        self.say("1")
+        self.assertIn("Email", self.say("Liafi Patel"))
+        self.assertIn("Branch Code", self.say("name.liafi@gmail.com"))
+        self.assertIn("Congratulations", self.say("LIAFI-VJA-02"))
+        self.assertEqual(agent.registration_draft["liafi"]["branch_code"], "LIAFI-VJA-02")
+        self.assertEqual(self.session.session_context["liafi_step"], "profile")
+
+    def test_bare_keyword_still_restarts_mid_flow(self):
+        self.say("LIAFI")
+        self.say("1")
+        self.say("liafi!")
+        self.assertEqual(self.session.session_context["liafi_step"], "menu")
+
     def test_registered_agent_is_not_pulled_into_liafi(self):
         self.session.is_registered = True
         self.session.agent = MagicMock()

@@ -315,7 +315,8 @@ def process_message(session, user_text):
 
     # ── LIAFI keyword restarts the event flow from any step, so an old unfinished registration
     # (e.g. stuck at a payment link) can't swallow it. Registered agents keep their account flow.
-    if not session.is_registered and liafi_flow.wants_liafi(text_lower):
+    # Only the bare keyword: answers such as a branch code "LIAFI-VJA-02" must not restart it.
+    if not session.is_registered and liafi_flow.is_liafi_command(text_lower):
         return liafi_flow.start(session)
 
     # ── LIAFI event mode: a greeting from an unregistered number that is stuck in an unfinished
