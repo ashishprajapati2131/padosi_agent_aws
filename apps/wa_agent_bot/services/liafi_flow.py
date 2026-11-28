@@ -32,6 +32,23 @@ SETTING_GROUP_LINK = "liafi_group_link"
 SETTING_SALES = "liafi_sales_number"
 SETTING_SUPPORT = "liafi_support_number"
 SETTING_APP_LINK = "liafi_app_link"
+SETTING_REMINDER_ON = "liafi_reminder_enabled"
+SETTING_REMINDER_HOURS = "liafi_reminder_hours"
+
+DEFAULT_REMINDER_HOURS = 4
+REMINDER_WINDOW = (9, 21)  # local hours: no reminder messages at night
+REMINDER_MAX_AGE_DAYS = 7  # chats left longer ago than this are not chased
+# Only people who chose to register are chased: in event mode anyone saying "hi" to this number
+# (also the support line) lands on the welcome menu and must not get reminders.
+REMINDER_STEPS = ("name", "email", "branch", "profile", "plan")
+MAX_LIAFI_ACCOUNTS_PER_NUMBER = 3  # stops one phone from minting endless public profiles
+
+# Furthest point reached, for the Hub funnel. "lang" is optional, so it counts as just started.
+FUNNEL = [("Started", ("menu", "lang")), ("Name", ("name",)), ("Email", ("email",)),
+          ("Branch code", ("branch",)), ("Profile + payment link", ("profile", "plan"))]
+STEP_LABELS = {"menu": "Welcome menu", "lang": "Choosing language", "name": "Typing name",
+               "email": "Typing email", "branch": "Typing branch code",
+               "profile": "Has payment link, not paid", "plan": "Choosing plan"}
 
 # PadosiAgent Sales / Support lines; the Hub panel overrides them.
 DEFAULT_SALES = "+91 9898555837"
@@ -269,12 +286,15 @@ def handle(session, text, text_lower):
         return _t(lang, "askBranch")
 
     if step == "branch":
-        code = text.strip()[:40]
+        # Printable text only: it is stored on the agent and shown in the admin Hub.
+        code = "".join(ch for ch in text if ch.isprintable()).strip()[:40]
         if not code:
             return _t(lang, "askBranch")
         data.setdefault("liafi", {})["branch_code"] = code
         ok, mobile = validate_mobile(session.phone_number)
         data["mobile"] = mobile if ok else ""
+        if _too_many_accounts(session, data["mobile"]):
+            return _t(lang, "limitReached") + "\n\n" + _contacts(lang)
         session.registration_data = data
         session.save()
         return _reserve_profile(session, lang)
@@ -290,6 +310,15 @@ def handle(session, text, text_lower):
 
     _set_step(session, "menu")
     return _fill(WELCOME, name="there")
+
+
+def _too_many_accounts(session, mobile):
+    from apps.agents.models import Agent
+
+    if not mobile:
+        return False
+    others = Agent.objects.filter(mobile=mobile, registration_draft__has_key="liafi").exclude(pk=session.agent_id or 0)
+    return others.count() >= MAX_LIAFI_ACCOUNTS_PER_NUMBER
 
 
 def _reserve_profile(session, lang):
@@ -387,3 +416,161 @@ def stats():
         "draws_due": total // DRAW_EVERY,
         "to_next_draw": DRAW_EVERY - (total % DRAW_EVERY),
     }
+
+
+# ── Drop-off reminders ──────────────────────────────────────────────────
+
+
+def reminder_settings():
+    from apps.home.models.site_setting import SiteSetting
+
+    on = SiteSetting.get_value(SETTING_REMINDER_ON, True)
+    if isinstance(on, str):
+        on = on.strip().lower() in ("true", "1", "yes", "on")
+    try:
+        hours = int(SiteSetting.get_value(SETTING_REMINDER_HOURS, DEFAULT_REMINDER_HOURS))
+    except (TypeError, ValueError):
+        hours = DEFAULT_REMINDER_HOURS
+    return {"enabled": bool(on), "hours": min(max(hours, 1), 72)}
+
+
+def reminder_text(session):
+    """The nudge for where this chat stopped: the same question or link again, in its language."""
+    lang = _lang(session)
+    step = (session.session_context or {}).get("liafi_step", "menu")
+    data = session.registration_data or {}
+    prompts = {
+        "menu": _t(lang, "reminderMenu"),
+        "lang": LANGUAGE_MENU,
+        "name": _t(lang, "askName"),
+        "email": _t(lang, "askEmail"),
+        "branch": _t(lang, "askBranch"),
+        "profile": _profile_menu(lang, _activate_text(lang, data)),
+        "plan": _plan_menu(lang),
+    }
+    return _t(lang, "reminderIntro") + "\n\n" + prompts.get(step, prompts["menu"])
+
+
+def send_due_reminders(now=None):
+    """One reminder per step for LIAFI chats left unanswered for the configured hours.
+
+    Runs from the background-jobs scheduler. Paid / registered numbers are never chased, nothing is
+    sent at night, and a chat answered meanwhile is skipped (checked again under the row lock).
+    """
+    import datetime
+
+    from django.db import transaction
+
+    from apps.wa_agent_bot.views import is_wa_bot_enabled
+    from .message_sender import send_text_message
+    from . import webhook_trace
+
+    settings = reminder_settings()
+    now = now or datetime.datetime.now()
+    if not settings["enabled"] or not is_wa_bot_enabled() or not flow_switches.is_on(flow_switches.LIAFI):
+        return 0
+    if not (REMINDER_WINDOW[0] <= now.hour < REMINDER_WINDOW[1]):
+        return 0
+    cutoff = now - datetime.timedelta(hours=settings["hours"])
+    oldest = now - datetime.timedelta(days=REMINDER_MAX_AGE_DAYS)
+    candidates = WaBotSession.objects.filter(
+        state=WaBotSession.STATE_LIAFI, is_registered=False,
+        last_message_at__lte=cutoff, last_message_at__gte=oldest,
+    ).values_list("pk", flat=True)[:200]
+
+    sent = 0
+    for pk in candidates:
+        with transaction.atomic():
+            session = WaBotSession.objects.select_for_update().filter(pk=pk).first()
+            if not session or session.state != WaBotSession.STATE_LIAFI or session.is_registered:
+                continue
+            if not session.last_message_at or session.last_message_at > cutoff:
+                continue  # answered since the query
+            context = dict(session.session_context or {})
+            step = context.get("liafi_step", "menu")
+            if step not in REMINDER_STEPS:
+                continue
+            previous = context.get("liafi_reminder") or {}
+            if previous.get("step") == step:
+                continue  # already nudged for this step
+            context["liafi_reminder"] = {"step": step, "at": now.isoformat(timespec="minutes"),
+                                         "count": int(previous.get("count") or 0) + 1}
+            session.session_context = context
+            session.save(update_fields=["session_context"])
+            text = reminder_text(session)
+
+        result = send_text_message(session.phone_number, text, category="liafi_reminder", session=session)
+        if result.get("success"):
+            sent += 1
+            webhook_trace.record(webhook_trace.PROCESSED, f"Reminder sent (stopped at: {STEP_LABELS.get(step, step)})",
+                                 session.phone_number)
+        else:
+            # Let the next run try again rather than marking the chat as reminded.
+            WaBotSession.objects.filter(pk=pk).update(session_context={**context, "liafi_reminder": previous})
+            logger.warning(f"[WA-Bot] LIAFI reminder failed: {result.get('error')}")
+    if sent:
+        logger.info(f"[WA-Bot] LIAFI reminders sent: {sent}")
+    return sent
+
+
+# ── Hub analytics ───────────────────────────────────────────────────────
+
+
+def analytics(stuck_limit=50):
+    """Funnel, stuck chats and plans bought, for Admin → WhatsApp & OpenWA Hub."""
+    import datetime
+
+    from django.db.models import Count, Sum
+
+    from apps.agents.models import AgentSubscription
+
+    sessions = list(
+        WaBotSession.objects.filter(registration_data__has_key="liafi")
+        .select_related("agent")
+        .only("phone_number", "state", "is_registered", "registration_data", "session_context",
+              "last_message_at", "agent__status")
+    )
+    step_rank = {step: i for i, (_, steps) in enumerate(FUNNEL) for step in steps}
+    paid_rank = len(FUNNEL)
+
+    def rank(s):
+        if s.is_registered or s.state == WaBotSession.STATE_LOGGED_IN:
+            return paid_rank
+        if s.state != WaBotSession.STATE_LIAFI:
+            return -1  # left for the normal flow
+        return step_rank.get((s.session_context or {}).get("liafi_step", "menu"), 0)
+
+    ranks = [rank(s) for s in sessions]
+    started = sum(1 for r in ranks if r >= 0)
+    funnel = []
+    for i, (label, _) in enumerate(FUNNEL + [("Paid", ())]):
+        reached = sum(1 for r in ranks if r >= i)
+        funnel.append({"label": label, "reached": reached,
+                       "pct": round(reached * 100 / started) if started else 0})
+
+    now = datetime.datetime.now()
+    stuck = []
+    for s in sorted((s for s, r in zip(sessions, ranks) if 0 <= r < paid_rank),
+                    key=lambda s: s.last_message_at or now, reverse=True)[:stuck_limit]:
+        data, ctx = s.registration_data or {}, s.session_context or {}
+        idle = now - s.last_message_at if s.last_message_at else None
+        reminder = ctx.get("liafi_reminder") or {}
+        stuck.append({
+            "phone": s.phone_number,
+            "name": data.get("fullname") or "",
+            "email": data.get("email") or "",
+            "step": STEP_LABELS.get(ctx.get("liafi_step", "menu"), "Welcome menu"),
+            "plan": data.get("plan_name") or "",
+            "last_at": s.last_message_at,
+            "idle_hours": round(idle.total_seconds() / 3600, 1) if idle else None,
+            "reminded": reminder.get("at", ""),
+            "language": (data.get("liafi") or {}).get("language", "en"),
+        })
+
+    plans = list(
+        AgentSubscription.objects.filter(agent__registration_draft__has_key="liafi", payment_status="completed")
+        .values("selected_plan").annotate(count=Count("id"), revenue=Sum("registration_amount")).order_by("-count")
+    )
+    return {"funnel": funnel, "stuck": stuck, "plans": plans,
+            "revenue": sum(float(p["revenue"] or 0) for p in plans),
+            "reminders": reminder_settings()}

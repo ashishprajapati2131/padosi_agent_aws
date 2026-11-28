@@ -62,6 +62,7 @@ class LiafiFlowTests(unittest.TestCase):
     @patch("apps.agents.models.Agent.objects")
     def test_gujarati_registration_to_profile_menu(self, agents, create_link):
         agents.filter.return_value.exclude.return_value.exists.return_value = False
+        agents.filter.return_value.exclude.return_value.count.return_value = 0
         agent = MagicMock(
             fullname="Ramesh Patel",
             registration_draft={},
@@ -152,6 +153,7 @@ class LiafiFlowTests(unittest.TestCase):
     @patch("apps.agents.models.Agent.objects")
     def test_answers_containing_liafi_do_not_restart_the_flow(self, agents, create_link):
         agents.filter.return_value.exclude.return_value.exists.return_value = False
+        agents.filter.return_value.exclude.return_value.count.return_value = 0
         agent = MagicMock(fullname="Liafi Patel", registration_draft={}, state_code="ap", agent_slug="liafi-patel")
         create_link.return_value = {"success": True, "agent": agent, "payment_link": "https://rzp.io/l/x"}
         self.say("LIAFI")
@@ -175,6 +177,7 @@ class LiafiFlowTests(unittest.TestCase):
 
         plans = get_available_plans()
         agents.filter.return_value.exclude.return_value.exists.return_value = False
+        agents.filter.return_value.exclude.return_value.count.return_value = 0
         agent = MagicMock(fullname="Ramesh Patel", registration_draft={}, state_code="ap", agent_slug="ramesh-patel")
 
         def fake_create(session, plan_key):

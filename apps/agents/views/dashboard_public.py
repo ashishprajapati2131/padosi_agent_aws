@@ -175,7 +175,11 @@ def agent_public_profile(request, slug, state_code=None):
         context["google_review_display"] = None
         context["google_nudge_config"] = None
 
-    return render(request, "agents/profile_view.html", context)
+    response = render(request, "agents/profile_view.html", context)
+    if _hidden_from_public(agent) and _liafi_profile_preview(agent):
+        # Unpaid LIAFI preview: viewable from the WhatsApp link, but not indexed by search engines.
+        response["X-Robots-Tag"] = "noindex, nofollow"
+    return response
 
 
 from django.views.decorators.http import require_POST

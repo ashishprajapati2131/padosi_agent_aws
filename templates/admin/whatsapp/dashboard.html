@@ -216,6 +216,67 @@
     </div>
 </div>
 
+<!-- LIAFI analytics: where registrations stop, who is stuck, which plans were bought -->
+<div class="card border-0 shadow-sm rounded-4 mb-4" id="liafiAnalytics">
+    <div class="card-body p-4">
+        <h5 class="fw-bold mb-1"><i class="fa-solid fa-chart-column text-primary me-2"></i>LIAFI analytics</h5>
+        <div class="text-muted small mb-3">How far each WhatsApp registration got. Refresh the page for the latest numbers.</div>
+
+        <h6 class="fw-bold">Funnel</h6>
+        <div class="mb-4">
+            {% for row in liafi_analytics.funnel %}
+            <div class="d-flex align-items-center gap-2 mb-2">
+                <div class="small fw-bold" style="width: 190px;">{{ row.label }}</div>
+                <div class="progress flex-grow-1" style="height: 22px;" role="progressbar" aria-label="{{ row.label }}" aria-valuenow="{{ row.pct }}" aria-valuemin="0" aria-valuemax="100">
+                    <div class="progress-bar {% if forloop.last %}bg-success{% endif %}" style="width: {{ row.pct }}%;">{{ row.reached }}</div>
+                </div>
+                <div class="small text-muted" style="width: 48px;">{{ row.pct }}%</div>
+            </div>
+            {% endfor %}
+        </div>
+
+        <h6 class="fw-bold">Plans bought</h6>
+        {% if liafi_analytics.plans %}
+        <div class="table-responsive mb-4">
+            <table class="table table-sm align-middle small mb-0">
+                <thead><tr><th scope="col">Plan</th><th scope="col">Paid</th><th scope="col">Revenue (₹)</th></tr></thead>
+                <tbody>
+                {% for p in liafi_analytics.plans %}
+                <tr><td>{{ p.selected_plan|default:"—" }}</td><td>{{ p.count }}</td><td>{{ p.revenue|floatformat:0 }}</td></tr>
+                {% endfor %}
+                <tr class="fw-bold"><td>Total</td><td></td><td>{{ liafi_analytics.revenue|floatformat:0 }}</td></tr>
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-muted small mb-4">No LIAFI payments yet.</div>
+        {% endif %}
+
+        <h6 class="fw-bold">Stopped part-way ({{ liafi_analytics.stuck|length }})</h6>
+        {% if liafi_analytics.stuck %}
+        <div class="table-responsive">
+            <table class="table table-sm align-middle small mb-0">
+                <thead><tr><th scope="col">WhatsApp</th><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Stopped at</th><th scope="col">Last reply</th><th scope="col">Reminder sent</th></tr></thead>
+                <tbody>
+                {% for s in liafi_analytics.stuck %}
+                <tr>
+                    <td class="text-nowrap"><a href="https://wa.me/{{ s.phone }}" target="_blank" rel="noopener" class="font-monospace">+{{ s.phone }}</a></td>
+                    <td>{{ s.name|default:"—" }}</td>
+                    <td>{{ s.email|default:"—" }}</td>
+                    <td>{{ s.step }}{% if s.plan %} <span class="text-muted">({{ s.plan }})</span>{% endif %}</td>
+                    <td class="text-nowrap">{% if s.idle_hours is not None %}{{ s.idle_hours }} h ago{% else %}—{% endif %}</td>
+                    <td class="text-nowrap">{{ s.reminded|default:"—" }}</td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-muted small">Nobody is stuck right now.</div>
+        {% endif %}
+    </div>
+</div>
+
 <!-- Bot flows: switch each WhatsApp conversation flow on or off -->
 <div class="card border-0 shadow-sm rounded-4 mb-4" id="botFlows">
     <div class="card-body p-4">
@@ -291,6 +352,17 @@
                     <label class="form-label small fw-bold" for="liafiSupport">PadosiAgent Support number</label>
                     <input type="tel" class="form-control" id="liafiSupport" placeholder="+91 98765 43210" value="{{ liafi.support_number }}">
                     <div class="form-text">Shown to agents: {{ liafi.support_effective|default:"— (not set)" }}</div>
+                </div>
+                <div class="col-md-6">
+                    <div class="form-check form-switch mt-md-4">
+                        <input class="form-check-input" type="checkbox" role="switch" id="liafiReminderOn" {% if liafi_analytics.reminders.enabled %}checked{% endif %}>
+                        <label class="form-check-label fw-bold" for="liafiReminderOn">Send a WhatsApp reminder to people who stop part-way</label>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold" for="liafiReminderHours">Remind after (hours without a reply)</label>
+                    <input type="number" class="form-control" id="liafiReminderHours" min="1" max="72" step="1" value="{{ liafi_analytics.reminders.hours }}">
+                    <div class="form-text">One reminder per step, only 9 am–9 pm, never to people who already paid.</div>
                 </div>
                 <div class="col-12 d-flex justify-content-end">
                     <button type="submit" class="btn btn-success fw-bold px-4" id="btnSaveLiafi">
@@ -712,6 +784,8 @@
                 app_link: document.getElementById('liafiApp').value,
                 sales_number: document.getElementById('liafiSales').value,
                 support_number: document.getElementById('liafiSupport').value,
+                reminder_enabled: document.getElementById('liafiReminderOn').checked,
+                reminder_hours: document.getElementById('liafiReminderHours').value,
             })
         })
         .then(r => r.json())

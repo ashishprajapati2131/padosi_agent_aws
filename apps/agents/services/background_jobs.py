@@ -275,10 +275,18 @@ def _openwa_keepalive_job():
         logger.warning("[bgjobs] OpenWA keep-alive: server not reachable (%s)", status.get("error"))
 
 
+def _liafi_reminder_job():
+    """WhatsApp reminders for LIAFI registrations left part-way (Admin → WhatsApp Hub sets the hours)."""
+    from apps.wa_agent_bot.services.liafi_flow import send_due_reminders
+
+    send_due_reminders()
+
+
 # (name, interval in seconds, function)
 JOBS = (
     ("openwa-keepalive", 5 * 60, _openwa_keepalive_job),
     ("wa-broadcast", 60, _wa_broadcast_job),
+    ("liafi-reminders", 10 * 60, _liafi_reminder_job),
     ("system-load-monitor", 60, _system_load_monitor_job),
     ("invoice-retry", 60 * 60, _invoice_job),
     ("paldi-expirations", 30 * 60, _paldi_expiry_job),

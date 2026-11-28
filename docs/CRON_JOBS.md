@@ -15,6 +15,7 @@ again; every job is safe to re-run.
 | 1 hour | invoice retry | Razorpay-paid subscriptions from the last 2 days with no invoice (older than 15 min) get the normal invoice PDF, welcome email and sheet sync. At most 3 automatic attempts per subscription, so a broken invoice never resends the welcome email every hour. |
 | 1 day | database backup | `backup_database --tag daily --retention 14`: a `mysqldump` into `backups/db_backup_daily_*.sql.gz`, keeping the newest 14 (pruning is per tag, so pre-deploy backups are kept separately). Failures are logged as `[bgjobs] daily database backup failed`. Backups stay on this host only; copying them offsite (encrypted) is not set up yet. |
 | 30 min | Paldi expirations | Marks challengers WON or BLOCKED once their deadline passes (also happens when they open their dashboard). |
+| 10 min | LIAFI reminders (`liafi-reminders`) | WhatsApp reminder to LIAFI registrations left part-way for the hours set in Admin → WhatsApp & OpenWA Hub (default 4): one per step, the same question or payment link again, only 9 am–9 pm, never to paid numbers; chats older than 7 days are left alone. Switch off in the Hub. |
 | 1 day | WhatsApp log prune (`wa-log-prune`) | Deletes `WaBotMessageLog` rows older than 90 days, so the broadcast duplicate check stays fast. |
 | 1 day | API token prune (`user-token-prune`) | Deletes FastAPI `user_tokens` rows that expired, or were revoked, more than 30 days ago (1,000 rows per batch). |
 

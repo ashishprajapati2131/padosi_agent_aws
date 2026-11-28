@@ -158,6 +158,7 @@ class WaBotMessageLog(models.Model):
         ('rate_limit', 'Rate-limit warning'),
         ('simulator', 'Simulator'),
         ('broadcast', 'Broadcast'),
+        ('liafi_reminder', 'LIAFI reminder'),
     ]
 
     # Null for messages sent to numbers that never chatted with the bot (e.g. lead alerts).

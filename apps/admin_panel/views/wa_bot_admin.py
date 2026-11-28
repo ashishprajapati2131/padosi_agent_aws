@@ -213,6 +213,7 @@ def wa_bot_dashboard(request):
         },
         "liafi": liafi_flow.get_settings(),
         "liafi_stats": liafi_flow.stats(),
+        "liafi_analytics": liafi_flow.analytics(),
     }
     return render(request, "admin/whatsapp/dashboard.html", context)
 
@@ -245,6 +246,15 @@ def wa_bot_save_liafi(request):
     SiteSetting.set_value(liafi_flow.SETTING_APP_LINK, app_link, group="whatsapp")
     SiteSetting.set_value(liafi_flow.SETTING_SALES, numbers["sales_number"], group="whatsapp")
     SiteSetting.set_value(liafi_flow.SETTING_SUPPORT, numbers["support_number"], group="whatsapp")
+    if "reminder_hours" in data:
+        try:
+            hours = int(data.get("reminder_hours"))
+        except (TypeError, ValueError):
+            return JsonResponse({"success": False, "error": "Reminder hours must be a whole number"})
+        if not 1 <= hours <= 72:
+            return JsonResponse({"success": False, "error": "Reminder hours must be between 1 and 72"})
+        SiteSetting.set_value(liafi_flow.SETTING_REMINDER_HOURS, hours, group="whatsapp")
+        SiteSetting.set_value(liafi_flow.SETTING_REMINDER_ON, data.get("reminder_enabled") is True, group="whatsapp")
 
     _log_admin_action(request, "update_liafi_settings", "System", 0, "LIAFI links/numbers")
     return JsonResponse({"success": True})
