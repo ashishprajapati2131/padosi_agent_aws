@@ -155,7 +155,7 @@ def with_form(text, flow_id, body, button, token="padosi"):
                 "flow_id": str(flow_id),
                 "flow_cta": button[:20],
                 "flow_action": "navigate",
-                "flow_action_payload": {"screen": "SCREEN_1"},
+                "flow_action_payload": {"screen": "SCREEN_A"},  # OpenWA names form screens SCREEN_A, SCREEN_B, ...
             },
         },
     })

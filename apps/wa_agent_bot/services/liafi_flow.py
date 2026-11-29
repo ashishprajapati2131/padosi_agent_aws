@@ -135,6 +135,8 @@ FORM_DEFINITION = {
     }],
 }
 
+FORM_NAME = "PadosiAgent LIAFI registration"
+
 
 def create_registration_form():
     """Create and publish the name / email / branch code form on the bot's official WhatsApp number
@@ -148,11 +150,25 @@ def create_registration_form():
         return False, "Set the OpenWA server URL and session first."
     base = cfg["base_url"] if cfg["base_url"].endswith("/api") else cfg["base_url"] + "/api"
     try:
-        res = requests.post(f"{base}/whatsapp-forms", headers=_get_headers(), timeout=20, json={
-            "name": "PadosiAgent LIAFI registration", "category": "SIGN_UP", "definition": FORM_DEFINITION})
-        if res.status_code not in (200, 201):
-            return False, f"OpenWA could not create the form (HTTP {res.status_code}): {res.text[:200]}"
-        form_id = res.json()["id"]
+        # Reuse the form if it is already on OpenWA: Meta refuses a second flow with the same name.
+        res = requests.get(f"{base}/whatsapp-forms", headers=_get_headers(), timeout=20)
+        forms = res.json() if res.status_code == 200 else []
+        same = [f for f in forms if isinstance(f, dict) and f.get("name") == FORM_NAME]
+        # The copy that already has a Meta flow first: only that one can be published under this name.
+        existing = max(same, key=lambda f: (f.get("status") == "published", bool(f.get("metaFlowId"))), default=None)
+        if existing and existing.get("status") == "published" and existing.get("metaFlowId"):
+            SiteSetting.set_value(SETTING_FORM_FLOW_ID, str(existing["metaFlowId"]), group="whatsapp")
+            return True, f"Form already published (Flow ID {existing['metaFlowId']}). Saved."
+        if existing:
+            form_id = existing["id"]
+            requests.put(f"{base}/whatsapp-forms/{form_id}", headers=_get_headers(), timeout=20,
+                         json={"definition": FORM_DEFINITION})
+        else:
+            res = requests.post(f"{base}/whatsapp-forms", headers=_get_headers(), timeout=20, json={
+                "name": FORM_NAME, "category": "SIGN_UP", "definition": FORM_DEFINITION})
+            if res.status_code not in (200, 201):
+                return False, f"OpenWA could not create the form (HTTP {res.status_code}): {res.text[:200]}"
+            form_id = res.json()["id"]
         res = requests.post(f"{base}/whatsapp-forms/{form_id}/publish", headers=_get_headers(), timeout=60,
                             json={"sessionId": cfg["session_id"]})
         body = res.json() if res.text else {}

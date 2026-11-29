@@ -47,7 +47,7 @@ class LiafiButtonTests(unittest.TestCase):
         params = reply.interactive["action"]["parameters"]
         self.assertEqual(reply.interactive["type"], "flow")
         self.assertEqual(params["flow_id"], "1234567890")
-        self.assertEqual(params["flow_action_payload"], {"screen": "SCREEN_1"})
+        self.assertEqual(params["flow_action_payload"], {"screen": "SCREEN_A"})
         self.assertIn(liafi_flow._t("en", "askName"), reply)
 
     @patch("apps.wa_agent_bot.services.payment_service.create_plan_payment_link")
@@ -79,7 +79,9 @@ class LiafiButtonTests(unittest.TestCase):
         self.assertEqual(self.session.registration_data["email"], "ramesh@example.com")
         self.assertEqual(agent.registration_draft["liafi"]["branch_code"], "VJA-01")
         self.assertIn("ramesh-patel", reply)
-        self.assertIn("https://rzp.io/l/abc", reply)  # payment link in the same message, no extra tap
+        self.assertIn(
+            "https://rzp.io/l/abc", reply
+        )  # payment link in the same message, no extra tap
         self.assertEqual(
             len(reply.interactive["action"]["sections"][0]["rows"]), 4
         )  # profile menu
@@ -148,6 +150,56 @@ class SenderFallbackTests(unittest.TestCase):
 
 
 class CreateFormTests(unittest.TestCase):
+    def setUp(self):
+        # No form on OpenWA yet, unless a test says otherwise.
+        get = patch(
+            "requests.get", return_value=MagicMock(status_code=200, json=lambda: [])
+        )
+        self.get = get.start()
+        self.addCleanup(get.stop)
+
+    @patch("apps.home.models.site_setting.SiteSetting.set_value")
+    @patch("requests.put")
+    @patch("requests.post")
+    @patch(
+        "apps.wa_agent_bot.services.openwa_admin_service.get_openwa_config",
+        return_value={
+            "base_url": "https://wa.example",
+            "session_id": "s1",
+            "api_key": "k",
+        },
+    )
+    def test_reuses_the_form_already_on_openwa(self, _cfg, post, put, set_value):
+        """Meta refuses a second flow with the same name, so a draft left by an earlier try is published."""
+        self.get.return_value = MagicMock(
+            status_code=200,
+            json=lambda: [
+                {
+                    "id": "form-0",
+                    "name": liafi_flow.FORM_NAME,
+                    "status": "draft",
+                    "metaFlowId": "555",
+                }
+            ],
+        )
+        post.return_value = MagicMock(
+            status_code=201,
+            text="{}",
+            json=lambda: {"published": True, "metaFlowId": "555"},
+        )
+        ok, message = liafi_flow.create_registration_form()
+        self.assertTrue(ok, message)
+        self.assertEqual(post.call_count, 1)  # publish only, no new form
+        self.assertTrue(
+            post.call_args[0][0].endswith("/api/whatsapp-forms/form-0/publish")
+        )
+        self.assertEqual(
+            put.call_args[1]["json"], {"definition": liafi_flow.FORM_DEFINITION}
+        )
+        set_value.assert_called_once_with(
+            liafi_flow.SETTING_FORM_FLOW_ID, "555", group="whatsapp"
+        )
+
     @patch("apps.home.models.site_setting.SiteSetting.set_value")
     @patch("requests.post")
     @patch(
