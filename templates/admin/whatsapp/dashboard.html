@@ -304,6 +304,94 @@
     </div>
 </div>
 
+<!-- LIAFI cost & revenue: what one registration costs, and what the event cost and earned -->
+{% with c=liafi_costing r=liafi_costing.one_run a=liafi_costing.actual %}
+<div class="card border-0 shadow-sm rounded-4 mb-4" id="liafiCosts">
+    <div class="card-body p-4">
+        <h5 class="fw-bold mb-1"><i class="fa-solid fa-indian-rupee-sign text-success me-2"></i>LIAFI cost &amp; revenue</h5>
+        <p class="small text-muted mb-4">
+            Estimates for the official WhatsApp API number. The whole flow is the agent chatting with the bot, so every bot reply is a
+            <strong>service message</strong>. Meta lets the first {{ c.rates.free_service|floatformat:0 }} of these each month go free,
+            then charges ₹{{ c.rates.service_rate }} + {{ c.rates.gst_pct|floatformat:0 }}% GST each (₹{{ r.per_msg|floatformat:3 }}).
+            The figures below assume the free allowance is used up (worst case).
+        </p>
+
+        <h6 class="fw-bold">One agent, start to paid</h6>
+        <div class="table-responsive mb-3">
+            <table class="table table-sm align-middle mb-0" style="font-size: 13px;">
+                <thead><tr><th scope="col">Step</th><th scope="col" class="text-end">Bot messages (form)</th><th scope="col" class="text-end">Bot messages (typed)</th></tr></thead>
+                <tbody>
+                    {% for s in r.steps %}
+                    <tr><td>{{ forloop.counter }}. {{ s.label }}</td><td class="text-end">{{ s.form }}</td><td class="text-end">{{ s.typed }}</td></tr>
+                    {% endfor %}
+                    <tr class="fw-bold"><td>Messages per agent</td><td class="text-end">{{ r.msgs_form }}</td><td class="text-end">{{ r.msgs_typed }}</td></tr>
+                    <tr><td>WhatsApp cost per agent</td><td class="text-end">₹{{ r.form.whatsapp|floatformat:2 }}</td><td class="text-end">₹{{ r.typed.whatsapp|floatformat:2 }}</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="table-responsive mb-2">
+            <table class="table table-sm align-middle mb-0" style="font-size: 13px;">
+                <thead><tr><th scope="col">Plan (agent pays)</th><th scope="col" class="text-end">Collected</th><th scope="col" class="text-end">GST to govt</th><th scope="col" class="text-end">Razorpay fee</th><th scope="col" class="text-end">WhatsApp</th><th scope="col" class="text-end">You keep</th></tr></thead>
+                <tbody>
+                    {% for p in r.plans %}
+                    <tr{% if forloop.first %} class="fw-bold"{% endif %}>
+                        <td>{{ p.name }}{% if forloop.first %} <span class="badge bg-success-subtle text-success border border-success-subtle">LIAFI default</span>{% endif %}</td>
+                        <td class="text-end">₹{{ p.money.collected|floatformat:0 }}</td>
+                        <td class="text-end">₹{{ p.money.gst|floatformat:2 }}</td>
+                        <td class="text-end">₹{{ p.money.gateway|floatformat:2 }}</td>
+                        <td class="text-end">₹{{ p.money.whatsapp|floatformat:2 }}</td>
+                        <td class="text-end text-success">₹{{ p.money.net|floatformat:2 }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="small text-muted mb-4">
+            Razorpay: {{ c.rates.gateway_pct }}% of the amount + {{ c.rates.gst_pct|floatformat:0 }}% GST on that fee. A drop-off reminder adds one service message (₹{{ r.per_msg|floatformat:2 }}).
+            A message sent more than 24 hours after the agent's last message needs an approved <em>utility template</em> (₹{{ c.rates.utility_rate }} + GST); the bot sends plain replies, so on the official API it cannot reach that agent until they write again.
+        </p>
+
+        <h6 class="fw-bold">So far</h6>
+        <div class="row g-2 text-center mb-3">
+            <div class="col-6 col-md-3"><div class="border rounded-3 p-2"><div class="fs-5 fw-bold">{{ a.users }}</div><div class="small text-muted">Agents started</div></div></div>
+            <div class="col-6 col-md-3"><div class="border rounded-3 p-2"><div class="fs-5 fw-bold">{{ a.paid }} <span class="small text-muted">({{ a.conversion }}%)</span></div><div class="small text-muted">Paid</div></div></div>
+            <div class="col-6 col-md-3"><div class="border rounded-3 p-2"><div class="fs-5 fw-bold">{{ a.sent }}</div><div class="small text-muted">Bot messages sent ({{ a.per_user }} / agent)</div></div></div>
+            <div class="col-6 col-md-3"><div class="border rounded-3 p-2"><div class="fs-5 fw-bold">{{ a.received }}</div><div class="small text-muted">Messages from agents</div></div></div>
+        </div>
+        <div class="table-responsive mb-3">
+            <table class="table table-sm align-middle mb-0" style="font-size: 13px;">
+                <tbody>
+                    <tr><td>Collected from LIAFI agents (incl. GST)</td><td class="text-end">₹{{ a.revenue|floatformat:2 }}</td></tr>
+                    <tr><td>GST to pay the government</td><td class="text-end">− ₹{{ a.gst|floatformat:2 }}</td></tr>
+                    <tr><td>Razorpay fees</td><td class="text-end">− ₹{{ a.gateway|floatformat:2 }}</td></tr>
+                    <tr><td>WhatsApp messages ({{ a.sent }} × ₹{{ r.per_msg|floatformat:3 }}, incl. {{ a.reminders }} reminders)</td><td class="text-end">− ₹{{ a.whatsapp|floatformat:2 }}</td></tr>
+                    <tr class="fw-bold"><td>You keep</td><td class="text-end text-success">₹{{ a.net|floatformat:2 }}</td></tr>
+                    <tr><td>WhatsApp cost per agent who started / per paid agent</td><td class="text-end">₹{{ a.per_user_cost|floatformat:2 }} / ₹{{ a.per_paid_cost|floatformat:2 }}</td></tr>
+                    <tr><td>This month, whole bot number: {{ a.month_sent }} messages sent, {{ a.month_billable }} over the free {{ c.rates.free_service|floatformat:0 }}</td><td class="text-end">₹{{ a.month_bill|floatformat:2 }}</td></tr>
+                    {% if a.failed %}<tr class="text-danger"><td>Messages that failed to send (not charged)</td><td class="text-end">{{ a.failed }}</td></tr>{% endif %}
+                </tbody>
+            </table>
+        </div>
+
+        <details>
+            <summary class="small fw-bold">Rates (check your Meta and Razorpay rate cards)</summary>
+            <form class="row g-2 mt-2" onsubmit="saveLiafiCosts(event)">
+                {% for s in c.settings %}
+                <div class="col-md-4">
+                    <label class="form-label small" for="cost_{{ s.key }}">{{ s.label }}</label>
+                    <input type="number" step="any" min="0" class="form-control form-control-sm liafi-cost" id="cost_{{ s.key }}" data-key="{{ s.key }}" value="{{ s.value }}">
+                </div>
+                {% endfor %}
+                <div class="col-12 d-flex justify-content-end">
+                    <button type="submit" class="btn btn-sm btn-success fw-bold" id="btnSaveLiafiCosts">Save rates</button>
+                </div>
+            </form>
+        </details>
+    </div>
+</div>
+{% endwith %}
+
 <!-- LIAFI General Council Meeting: WhatsApp registration flow -->
 <div class="card border-0 shadow-sm rounded-4 mb-4" id="liafiPanel">
     <div class="card-body p-4">
@@ -355,6 +443,14 @@
                     <label class="form-label small fw-bold" for="liafiReminderHours">Remind after (hours without a reply)</label>
                     <input type="number" class="form-control" id="liafiReminderHours" min="1" max="72" step="1" value="{{ liafi_analytics.reminders.hours }}">
                     <div class="form-text">One reminder per step, only 9 am–9 pm, never to people who already paid.</div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold" for="liafiFormFlowId">Registration form (WhatsApp Flow ID)</label>
+                    <div class="input-group">
+                        <input type="text" inputmode="numeric" class="form-control" id="liafiFormFlowId" placeholder="Empty = name, email, branch code asked one by one" value="{{ liafi.form_flow_id }}">
+                        <button type="button" class="btn btn-outline-success fw-bold" id="btnLiafiCreateForm" onclick="createLiafiForm()">Create form on WhatsApp</button>
+                    </div>
+                    <div class="form-text">Official WhatsApp (Cloud API) number only. Agents tap <em>Fill details</em> and enter name, email and branch code in one form. Menus are sent as buttons on that number too.</div>
                 </div>
                 <div class="col-12 d-flex justify-content-end">
                     <button type="submit" class="btn btn-success fw-bold px-4" id="btnSaveLiafi">
@@ -777,6 +873,7 @@
                 support_number: document.getElementById('liafiSupport').value,
                 reminder_enabled: document.getElementById('liafiReminderOn').checked,
                 reminder_hours: document.getElementById('liafiReminderHours').value,
+                form_flow_id: document.getElementById('liafiFormFlowId').value,
             })
         })
         .then(r => r.json())
@@ -785,6 +882,36 @@
             else { alert('Error: ' + (d.error || 'Failed to save')); btn.disabled = false; }
         })
         .catch(err => { alert('Request error: ' + err); btn.disabled = false; });
+    }
+
+    function saveLiafiCosts(e) {
+        e.preventDefault();
+        const btn = document.getElementById('btnSaveLiafiCosts');
+        const body = {};
+        document.querySelectorAll('.liafi-cost').forEach(i => { body[i.dataset.key] = i.value; });
+        btn.disabled = true;
+        fetch("{% url 'admin_wa_save_liafi_costs' %}", {
+            method: 'POST',
+            headers: { 'X-CSRFToken': '{{ csrf_token }}', 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        })
+        .then(r => r.json())
+        .then(d => { if (d.success) location.reload(); else { alert('Error: ' + (d.error || 'Failed')); btn.disabled = false; } })
+        .catch(err => { alert('Request error: ' + err); btn.disabled = false; });
+    }
+
+    function createLiafiForm() {
+        const btn = document.getElementById('btnLiafiCreateForm');
+        btn.disabled = true;
+        btn.textContent = 'Creating…';
+        fetch("{% url 'admin_wa_liafi_create_form' %}", {
+            method: 'POST',
+            headers: { 'X-CSRFToken': '{{ csrf_token }}', 'Content-Type': 'application/json' }
+        })
+        .then(r => r.json())
+        .then(d => { alert(d.message || d.error || 'Failed'); if (d.success) location.reload(); })
+        .catch(err => alert('Request error: ' + err))
+        .finally(() => { btn.disabled = false; btn.textContent = 'Create form on WhatsApp'; });
     }
 
     // ── Toggle Lead WhatsApp Alerts (feature flag) ─────────────────

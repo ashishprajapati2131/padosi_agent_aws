@@ -176,6 +176,7 @@ def wa_bot_dashboard(request):
     recent_logs = WaBotMessageLog.objects.select_related("session").order_by(
         "-created_at"
     )[:8]
+    liafi_analytics = liafi_flow.analytics()
 
     context = {
         "openwa_status": openwa_status,
@@ -213,7 +214,8 @@ def wa_bot_dashboard(request):
         },
         "liafi": liafi_flow.get_settings(),
         "liafi_stats": liafi_flow.stats(),
-        "liafi_analytics": liafi_flow.analytics(),
+        "liafi_analytics": liafi_analytics,
+        "liafi_costing": liafi_flow.costing(liafi_analytics),
     }
     return render(request, "admin/whatsapp/dashboard.html", context)
 
@@ -239,8 +241,13 @@ def wa_bot_save_liafi(request):
         if value and not re.fullmatch(r"\+?[\d\s-]{8,20}", value):
             return JsonResponse({"success": False, "error": "Enter phone numbers like +91 98765 43210"})
         numbers[field] = value
+    form_flow_id = str(data.get("form_flow_id", "")).strip()
+    if form_flow_id and not form_flow_id.isdigit():
+        return JsonResponse({"success": False, "error": "The form (Flow) ID is a number from WhatsApp Manager"})
 
     SiteSetting.set_value(liafi_flow.SETTING_APP_LINK, app_link, group="whatsapp")
+    if "form_flow_id" in data:
+        SiteSetting.set_value(liafi_flow.SETTING_FORM_FLOW_ID, form_flow_id, group="whatsapp")
     SiteSetting.set_value(liafi_flow.SETTING_SALES, numbers["sales_number"], group="whatsapp")
     SiteSetting.set_value(liafi_flow.SETTING_SUPPORT, numbers["support_number"], group="whatsapp")
     if "reminder_hours" in data:
@@ -255,6 +262,35 @@ def wa_bot_save_liafi(request):
 
     _log_admin_action(request, "update_liafi_settings", "System", 0, "LIAFI links/numbers")
     return JsonResponse({"success": True})
+
+
+@require_POST
+def wa_bot_save_liafi_costs(request):
+    """Save the WhatsApp / Razorpay rates the LIAFI cost card uses."""
+    if not _get_admin_from_session(request):
+        return JsonResponse({"success": False, "error": "Unauthorized"}, status=401)
+    try:
+        data = json.loads(request.body or b"{}")
+        values = {key: float(data[key]) for key, _, _ in liafi_flow.COST_SETTINGS}
+    except (ValueError, KeyError, TypeError):
+        return JsonResponse({"success": False, "error": "Enter a number in every rate field"}, status=400)
+    if any(v < 0 or v > 100000 for v in values.values()):
+        return JsonResponse({"success": False, "error": "Rates must be between 0 and 100000"})
+    for key, value in values.items():
+        SiteSetting.set_value(key, value, group="whatsapp")
+    _log_admin_action(request, "update_liafi_costs", "System", 0, "LIAFI cost rates")
+    return JsonResponse({"success": True})
+
+
+@require_POST
+def wa_bot_liafi_create_form(request):
+    """Create + publish the LIAFI registration form on the official WhatsApp number."""
+    if not _get_admin_from_session(request):
+        return JsonResponse({"success": False, "error": "Unauthorized"}, status=401)
+    ok, message = liafi_flow.create_registration_form()
+    if ok:
+        _log_admin_action(request, "create_liafi_form", "System", 0, message[:200])
+    return JsonResponse({"success": ok, "message": message, "error": "" if ok else message})
 
 
 @require_POST
@@ -849,8 +885,11 @@ def wa_bot_liafi_flow(request):
     from apps.wa_agent_bot.services import message_templates as mt
 
     overrides = mt.get_overrides()
+    has_form = bool(liafi_flow.get_settings()["form_flow_id"])
+    menu = "Text + list (4 options)"
 
-    def msg(key, note=""):
+    def msg(key, note="", kind="Text", same_as=""):
+        """kind: how it reaches the agent; same_as: sent inside that message, so it costs nothing extra."""
         name = "liafi_" + key
         return {
             "key": name,
@@ -858,6 +897,8 @@ def wa_bot_liafi_flow(request):
             "text": overrides.get(name) or mt.TEMPLATES[name]["default"],
             "customized": bool(overrides.get(name)),
             "note": note,
+            "kind": kind,
+            "same_as": same_as,
         }
 
     steps = [
@@ -865,26 +906,35 @@ def wa_bot_liafi_flow(request):
          "note": "Agent sends LIAFI to the bot number (or any message while Event mode is ON).",
          "settings": ("Bot flows switches", "#botFlows"), "messages": []},
         {"title": "Welcome", "icon": "fa-hand", "note": "Reply 1 → registration · 2 → language list · 3 → contacts",
-         "messages": [msg("welcome"), msg("contacts", "Sent for option 3, and option 3 of the profile menu.")],
+         "messages": [msg("welcome", kind="Text + 3 buttons"),
+                      msg("contacts", "Sent for option 3, and option 3 of the profile menu.", "Text + 3 buttons")],
          "settings": ("Sales / Support numbers", "#liafiPanel")},
-        {"title": "Name", "icon": "fa-user", "note": "Language chosen in option 2 applies from here on (8 languages).",
-         "messages": [msg("regIntro"), msg("askName")]},
+        {"title": "Name" + (" (registration form)" if has_form else ""), "icon": "fa-user",
+         "note": "Language chosen in option 2 applies from here on (8 languages)." + (
+             " The intro goes out with a Fill details button: name, email and branch code in one form."
+             " Email and branch code below are asked only when an answer is wrong." if has_form else ""),
+         "messages": [msg("regIntro", kind="Text + form button" if has_form else "Text"),
+                      msg("askName", "Fallback text if the form cannot be sent." if has_form else "",
+                          same_as="Registration intro")]},
         {"title": "Email", "icon": "fa-envelope",
          "messages": [msg("askEmail"), msg("emailRetry", "When the email looks wrong."),
                       msg("emailTaken", "When the email already has an account.")]},
         {"title": "LIAFI branch code", "icon": "fa-building", "messages": [msg("askBranch")]},
         {"title": "Profile reserved", "icon": "fa-id-card",
          "note": "Agent account + Razorpay link are created (highest plan). Menu: 1 Activate · 2 App · 3 Contact · 4 Change plan",
-         "messages": [msg("profile"), msg("activate", "Option 1: the payment link."), msg("app", "Option 2.")],
+         "messages": [msg("profile", kind=menu), msg("activate", "Option 1: the payment link.", menu),
+                      msg("app", "Option 2.", menu)],
          "settings": ("App link", "#liafiPanel")},
         {"title": "After payment", "icon": "fa-circle-check",
          "note": "Sent together with the login details once Razorpay confirms the payment.",
-         "messages": [msg("activatedIntro"), msg("activatedApp"), msg("activatedShare"), msg("activatedOutro")]},
+         "messages": [msg("activatedIntro"), msg("activatedApp", same_as="Activated: opening"),
+                      msg("activatedShare", same_as="Activated: opening"),
+                      msg("activatedOutro", same_as="Activated: opening")]},
         {"title": "Reminder (stopped part-way)", "icon": "fa-bell",
          "note": "Sent once per step after the hours set in the LIAFI panel, then the same question again.",
          "messages": [msg("reminderIntro")], "settings": ("Reminder on/off and hours", "#liafiPanel")},
     ]
-    return render(request, "admin/whatsapp/liafi_flow.html", {"steps": steps})
+    return render(request, "admin/whatsapp/liafi_flow.html", {"steps": steps, "price": liafi_flow.message_prices()})
 
 
 def wa_bot_messages(request):
@@ -1038,6 +1088,7 @@ def wa_bot_messages(request):
             "keywords": mt.get_keyword_replies(),
             "max_len": mt.MAX_TEMPLATE_LEN,
             "bot_language": mt.get_language(),
+            "price": liafi_flow.message_prices(),
         },
     )
 

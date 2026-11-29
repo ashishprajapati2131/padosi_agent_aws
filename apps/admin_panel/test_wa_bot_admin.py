@@ -627,6 +627,10 @@ class LiafiFlowPageTests(TestCase):
             self.assertContains(resp, "#tpl-" + key)
         self.assertContains(resp, "Your full name please:")
         self.assertContains(resp, "Customized")
+        self.assertContains(resp, "When WhatsApp charges")
+        self.assertContains(resp, "5 messages = ₹0.68")  # whole flow with the form, default rates
+        self.assertContains(resp, "₹0.14 / message")  # corner price on each message
+        self.assertContains(resp, "no extra cost")  # parts sent inside another message
 
     def test_flow_page_needs_admin_login(self):
         from apps.admin_panel.views.wa_bot_admin import wa_bot_liafi_flow

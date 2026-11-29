@@ -27,6 +27,63 @@
     </div>
 </div>
 
+<div class="row g-3 mb-4">
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm rounded-4 h-100">
+            <div class="card-body p-4">
+                <h6 class="fw-bold mb-3"><i class="fa-solid fa-indian-rupee-sign text-success me-2"></i>Cost of the whole flow (one agent)</h6>
+                <div class="d-flex justify-content-between border-bottom py-2"><span>With the registration form</span><span class="fw-bold">{{ price.msgs_form }} messages = ₹{{ price.run_form|floatformat:2 }}</span></div>
+                <div class="d-flex justify-content-between border-bottom py-2"><span>Questions typed one by one</span><span class="fw-bold">{{ price.msgs_typed }} messages = ₹{{ price.run_typed|floatformat:2 }}</span></div>
+                <div class="d-flex justify-content-between border-bottom py-2"><span>Each drop-off reminder</span><span class="fw-bold">+ ₹{{ price.service|floatformat:2 }}</span></div>
+                <div class="d-flex justify-content-between py-2"><span>While under {{ price.free_service }} replies this month</span><span class="fw-bold text-success">₹0</span></div>
+                <div class="small text-muted mt-2">
+                    One bot reply = ₹{{ price.service|floatformat:3 }} incl. {{ price.gst_pct|floatformat:0 }}% GST. Change the rates in
+                    <a href="{% url 'admin_wa_dashboard' %}#liafiCosts">LIAFI cost &amp; revenue</a>.
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-7">
+        <div class="card border-0 shadow-sm rounded-4 h-100" id="pricingRules">
+            <div class="card-body p-4">
+                <h6 class="fw-bold mb-3"><i class="fa-solid fa-circle-info text-primary me-2"></i>When WhatsApp charges, and when it doesn't</h6>
+                <div class="row g-3 small">
+                    <div class="col-md-6">
+                        <div class="fw-bold text-success mb-1"><i class="fa-solid fa-circle-check me-1"></i>No charge</div>
+                        <ul class="ps-3 mb-0">
+                            <li>Messages the agent sends you.</li>
+                            <li>Bot replies within <strong>24 hours</strong> of the agent's last message (service messages), for the first {{ price.free_service }} each month per number.</li>
+                            <li>Everything for <strong>72 hours</strong> when the agent came from a Click-to-WhatsApp ad or a Facebook page button.</li>
+                            <li>Messages that fail or are never delivered.</li>
+                            <li>Buttons, lists and forms: they cost the same as plain text, nothing extra.</li>
+                        </ul>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="fw-bold text-danger mb-1"><i class="fa-solid fa-indian-rupee-sign me-1"></i>Charged (incl. GST)</div>
+                        <ul class="ps-3 mb-0">
+                            <li>Service replies after the free {{ price.free_service }} in a month: ₹{{ price.service|floatformat:3 }} each.</li>
+                            <li>Anything sent <strong>after</strong> the 24-hour window must be an approved template:
+                                utility (updates, payment confirmations) ₹{{ price.utility|floatformat:3 }},
+                                marketing (offers, broadcasts) ₹{{ price.marketing|floatformat:3 }}.</li>
+                            <li>Meta charges per delivered message, not per conversation.</li>
+                        </ul>
+                    </div>
+                    <div class="col-12">
+                        <div class="fw-bold mb-1">This flow</div>
+                        <ul class="ps-3 mb-0">
+                            <li>Every message below answers the agent within the 24-hour window, so each is a service message.</li>
+                            <li>Every message the agent sends opens a fresh 24-hour window.</li>
+                            <li>Reminders go out after {{ price.reminder_hours }} hour{{ price.reminder_hours|pluralize }}{% if price.reminder_hours >= 24 %}: <strong class="text-danger">past the 24-hour window, so the official API won't deliver them. Set it under 24 hours</strong>{% else %}, still inside the window{% endif %}.</li>
+                            <li>If an agent pays more than 24 hours after their last message, the "activated" message needs a utility template (₹{{ price.utility|floatformat:3 }}); the bot sends plain text, so it won't reach them until they message again.</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="small text-muted mt-3">Meta updates prices a few times a year; check the rate card in WhatsApp Manager.</div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <div class="card border-0 shadow-sm rounded-4">
     <div class="card-body p-4">
         {% for step in steps %}
@@ -47,12 +104,23 @@
                 {% for m in step.messages %}
                 <div class="col-lg-6">
                     <div class="border rounded-3 p-3 h-100 d-flex flex-column">
-                        <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
-                            <span class="small fw-bold">{{ m.label }}</span>
-                            {% if m.customized %}
-                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle">Customized</span>
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                            <div>
+                                <span class="small fw-bold">{{ m.label }}</span>
+                                {% if m.customized %}
+                                <span class="badge bg-primary-subtle text-primary border border-primary-subtle ms-1">Customized</span>
+                                {% else %}
+                                <span class="badge bg-light text-muted border ms-1">Default</span>
+                                {% endif %}
+                                <div class="small text-muted">{{ m.kind }}</div>
+                            </div>
+                            {% if m.same_as %}
+                            <span class="badge bg-light text-muted border text-wrap text-end" style="max-width: 150px;">Sent in the same message as "{{ m.same_as }}": no extra cost</span>
                             {% else %}
-                            <span class="badge bg-light text-muted border">Default</span>
+                            <a href="#pricingRules" class="badge bg-success-subtle text-success border border-success-subtle text-decoration-none text-end"
+                               title="Service message: free for the first {{ price.free_service }} each month, then ₹{{ price.service|floatformat:3 }} incl. GST">
+                                ₹{{ price.service|floatformat:2 }} / message<br><span class="fw-normal">₹0 under {{ price.free_service }}/month</span>
+                            </a>
                             {% endif %}
                         </div>
                         {% if m.note %}<div class="small text-muted mb-2">{{ m.note }}</div>{% endif %}

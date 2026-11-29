@@ -100,6 +100,88 @@ def _log_outbound(phone_number, text, category, session, result):
         logger.error(f"[WA-Bot] Could not write message log for {mask_phone(phone_number)}: {e}")
 
 
+# ── Buttons, lists and forms (official WhatsApp Cloud API numbers) ──────
+# A reply is still a str, so the bot logic, logs and tests keep working; `interactive` rides along.
+# Numbers that cannot send them (WhatsApp Web / Baileys) get the same text, menu numbers included.
+INTERACTIVE_BODY_MAX = 1024  # Meta's limit for the body of a button / list / form message
+
+
+class RichReply(str):
+    interactive = None
+
+    def __new__(cls, text, interactive=None):
+        obj = super().__new__(cls, text)
+        obj.interactive = interactive
+        return obj
+
+
+def with_choices(text, choices, button="Choose", body=None):
+    """`text` plus tap-able choices: up to 3 → reply buttons, more → a list (max 10).
+    choices: (id, title) or (id, title, description); the id is what the bot receives, like a typed reply."""
+    body = body or text
+    if not choices or len(body) > INTERACTIVE_BODY_MAX:
+        return text
+    if len(choices) <= 3:
+        interactive = {
+            "type": "button",
+            "body": {"text": body},
+            "action": {"buttons": [{"type": "reply", "reply": {"id": c[0], "title": c[1][:20]}} for c in choices]},
+        }
+    else:
+        rows = [
+            {"id": c[0], "title": c[1][:24], **({"description": c[2][:72]} if len(c) > 2 and c[2] else {})}
+            for c in choices[:10]
+        ]
+        interactive = {
+            "type": "list",
+            "body": {"text": body},
+            "action": {"button": button[:20], "sections": [{"title": button[:24], "rows": rows}]},
+        }
+    return RichReply(text, interactive)
+
+
+def with_form(text, flow_id, body, button, token="padosi"):
+    """A WhatsApp Form (Meta Flow) opening on its first screen; `text` is the typed-answers fallback."""
+    if not flow_id or len(body) > INTERACTIVE_BODY_MAX:
+        return text
+    return RichReply(text, {
+        "type": "flow",
+        "body": {"text": body},
+        "action": {
+            "name": "flow",
+            "parameters": {
+                "flow_message_version": "3",
+                "flow_token": token,
+                "flow_id": str(flow_id),
+                "flow_cta": button[:20],
+                "flow_action": "navigate",
+                "flow_action_payload": {"screen": "SCREEN_1"},
+            },
+        },
+    })
+
+
+def _send_interactive(phone_number, interactive):
+    config = _get_config()
+    if not config["base_url"] or not config["session_id"]:
+        return {"success": False, "error": "OpenWA Server URL / Session ID not configured"}
+    base = config["base_url"].rstrip("/")
+    if not base.endswith("/api"):
+        base = f"{base}/api"
+    try:
+        response = requests.post(
+            f"{base}/sessions/{config['session_id']}/messages/send-interactive",
+            json={"chatId": _format_chat_id(phone_number), "interactive": interactive},
+            headers=_build_headers(config["api_key"]),
+            timeout=30,
+        )
+    except RequestException as e:
+        return {"success": False, "error": f"Network error: {e}"}
+    if response.status_code in (200, 201):
+        return {"success": True, "data": response.json() if response.text else {}}
+    return {"success": False, "error": f"OpenWA API error: HTTP {response.status_code} — {response.text[:200]}"}
+
+
 def send_text_message(phone_number, text, category="bot", session=None):
     """
     Send a text message to a WhatsApp number via OpenWA API and log the attempt.
@@ -113,7 +195,12 @@ def send_text_message(phone_number, text, category="bot", session=None):
     Returns:
         dict with 'success' (bool) and 'data' or 'error' keys
     """
-    result = _send(phone_number, text)
+    interactive = getattr(text, "interactive", None)
+    result = _send_interactive(phone_number, interactive) if interactive else None
+    if result and not result["success"]:
+        logger.warning(f"[WA-Bot] Buttons/form not sent to {mask_phone(phone_number)}, sending text: {result['error']}")
+    if not (result and result["success"]):
+        result = _send(phone_number, str(text))
     _log_outbound(phone_number, text, category, session, result)
     return result
 

@@ -19,6 +19,7 @@ import re
 from ..models import WaBotSession
 from .validators import validate_email, validate_fullname, validate_mobile
 from .site_url import bot_site_url
+from .message_sender import with_choices, with_form
 from . import flow_switches
 
 logger = logging.getLogger(__name__)
@@ -31,6 +32,10 @@ SETTING_SUPPORT = "liafi_support_number"
 SETTING_APP_LINK = "liafi_app_link"
 SETTING_REMINDER_ON = "liafi_reminder_enabled"
 SETTING_REMINDER_HOURS = "liafi_reminder_hours"
+# Meta Flow id of the name / email / branch code form (Hub -> LIAFI panel). Empty = typed questions.
+SETTING_FORM_FLOW_ID = "liafi_form_flow_id"
+# Field names in that form; the answers arrive as "full_name: ..." lines (OpenWA's form reply text).
+FORM_FIELDS = (("full_name", "name"), ("email", "email"), ("branch_code", "branch"))
 
 DEFAULT_REMINDER_HOURS = 4
 REMINDER_WINDOW = (9, 21)  # local hours: no reminder messages at night
@@ -112,7 +117,53 @@ def get_settings():
         "app_link": app_link(),
         "sales_effective": sales,
         "support_effective": support,
+        "form_flow_id": _setting(SETTING_FORM_FLOW_ID),
     }
+
+
+FORM_DEFINITION = {
+    "screens": [{
+        "id": "register",
+        "title": "Register",
+        "components": [
+            {"id": "intro", "type": "text", "text": "Your PadosiAgent profile details"},
+            {"id": "f1", "type": "short_text", "name": "full_name", "label": "Full name", "required": True},
+            {"id": "f2", "type": "short_text", "name": "email", "label": "Email", "required": True,
+             "inputType": "email"},
+            {"id": "f3", "type": "short_text", "name": "branch_code", "label": "LIAFI branch code", "required": True},
+        ],
+    }],
+}
+
+
+def create_registration_form():
+    """Create and publish the name / email / branch code form on the bot's official WhatsApp number
+    (OpenWA -> Meta) and save its Flow id. Returns (ok, message)."""
+    import requests
+    from apps.home.models.site_setting import SiteSetting
+    from .openwa_admin_service import _get_headers, get_openwa_config
+
+    cfg = get_openwa_config()
+    if not cfg["base_url"] or not cfg["session_id"]:
+        return False, "Set the OpenWA server URL and session first."
+    base = cfg["base_url"] if cfg["base_url"].endswith("/api") else cfg["base_url"] + "/api"
+    try:
+        res = requests.post(f"{base}/whatsapp-forms", headers=_get_headers(), timeout=20, json={
+            "name": "PadosiAgent LIAFI registration", "category": "SIGN_UP", "definition": FORM_DEFINITION})
+        if res.status_code not in (200, 201):
+            return False, f"OpenWA could not create the form (HTTP {res.status_code}): {res.text[:200]}"
+        form_id = res.json()["id"]
+        res = requests.post(f"{base}/whatsapp-forms/{form_id}/publish", headers=_get_headers(), timeout=60,
+                            json={"sessionId": cfg["session_id"]})
+        body = res.json() if res.text else {}
+    except (requests.RequestException, ValueError, KeyError) as e:
+        return False, f"Could not reach OpenWA: {e}"
+    if res.status_code not in (200, 201):
+        return False, f"Publishing failed (HTTP {res.status_code}): {str(body.get('message', res.text))[:200]}"
+    if not body.get("published"):
+        return False, "Meta rejected the form: " + "; ".join(body.get("errors") or ["unknown error"])
+    SiteSetting.set_value(SETTING_FORM_FLOW_ID, str(body["metaFlowId"]), group="whatsapp")
+    return True, f"Form published (Flow ID {body['metaFlowId']}). New registrations get it now."
 
 
 # ── Text helpers ────────────────────────────────────────────────────────
@@ -150,7 +201,47 @@ def _contacts(lang):
 def _profile_menu(lang, intro=""):
     labels = _t(lang, "profileButtons") + [_t(lang, "contactLabel"), _t(lang, "changePlanLabel")]
     menu = "\n".join(f"{i}️⃣ {label}" for i, label in enumerate(labels, 1))
-    return (intro + "\n\n" if intro else "") + menu + "\n\n👉 1 / 2 / 3 / 4"
+    text = (intro + "\n\n" if intro else "") + menu + "\n\n👉 1 / 2 / 3 / 4"
+    return with_choices(text, [(str(i), label) for i, label in enumerate(labels, 1)], "Options")
+
+
+WELCOME_CHOICES = [("1", "🚀 Register Now"), ("2", "🌐 Change Language"), ("3", "📞 Contact Us")]
+
+
+def _welcome(lang, text=None):
+    return with_choices(text or _t(lang, "welcome"), WELCOME_CHOICES)
+
+
+def _language_menu():
+    return with_choices(LANGUAGE_MENU, [(str(i), label) for i, (_, label) in enumerate(LANGUAGES, 1)], "Language")
+
+
+def _ask_details(lang):
+    """Registration starts: the form (name, email, branch code) when one is set, else the typed questions."""
+    text = _t(lang, "regIntro") + "\n\n" + _t(lang, "askName")
+    return with_form(text, _setting(SETTING_FORM_FLOW_ID), _t(lang, "regIntro"), "📝 Fill details", "liafi")
+
+
+def _form_answers(text):
+    """{"name": ..., "email": ..., "branch": ...} from a submitted form, else None."""
+    pairs = dict(line.split(":", 1) for line in text.splitlines() if ":" in line)
+    pairs = {k.strip(): v.strip() for k, v in pairs.items()}
+    if all(field in pairs for field, _ in FORM_FIELDS):
+        return {step: pairs[field] for field, step in FORM_FIELDS}
+    return None
+
+
+def _apply_form(session, answers):
+    """Each answer goes through its own step, so the checks are the typed flow's; the first failing one
+    stays as the open question in chat."""
+    reply = None
+    for _, step in FORM_FIELDS:
+        if (session.session_context or {}).get("liafi_step") != step:
+            continue  # answered already, by typing
+        reply = handle(session, answers[step], answers[step].lower())
+        if (session.session_context or {}).get("liafi_step") == step:
+            return reply
+    return reply
 
 
 def _plans_by_price():
@@ -161,8 +252,10 @@ def _plans_by_price():
 
 
 def _plan_menu(lang):
-    lines = [f"{i}️⃣ *{p['name']}* — ₹{p['total']}" for i, p in enumerate(_plans_by_price(), 1)]
-    return _t(lang, "choosePlan") + "\n\n" + "\n".join(lines)
+    plans = _plans_by_price()
+    lines = [f"{i}️⃣ *{p['name']}* — ₹{p['total']}" for i, p in enumerate(plans, 1)]
+    choices = [(str(i), p["name"], f"₹{p['total']}") for i, p in enumerate(plans, 1)]
+    return with_choices(_t(lang, "choosePlan") + "\n\n" + "\n".join(lines), choices, "Plans")
 
 
 def _activate_text(lang, data):
@@ -202,7 +295,7 @@ def start(session):
     session.registration_data = {"liafi": {"language": "en"}}
     session.session_context = {**(session.session_context or {}), "liafi_step": "menu"}
     session.save()
-    return _t("en", "welcome")
+    return _welcome("en")
 
 
 def _set_step(session, step):
@@ -215,16 +308,20 @@ def handle(session, text, text_lower):
     lang = _lang(session)
     data = session.registration_data or {}
 
+    answers = _form_answers(text) if step in ("name", "email", "branch") else None
+    if answers:
+        return _apply_form(session, answers)
+
     if step == "menu":
         if text_lower in ("1", "register", "register now"):
             _set_step(session, "name")
-            return _t(lang, "regIntro") + "\n\n" + _t(lang, "askName")
+            return _ask_details(lang)
         if text_lower in ("2", "language", "change language"):
             _set_step(session, "lang")
-            return LANGUAGE_MENU
+            return _language_menu()
         if text_lower in ("3", "contact", "contact us"):
-            return _contacts(lang) + "\n\n👉 1 / 2 / 3"
-        return _t(lang, "welcome")
+            return _welcome(lang, _contacts(lang) + "\n\n👉 1 / 2 / 3")
+        return _welcome(lang)
 
     if step == "lang":
         codes = [code for code, _ in LANGUAGES]
@@ -235,7 +332,7 @@ def handle(session, text, text_lower):
             else labels.get(text_lower)
         )
         if not choice:
-            return LANGUAGE_MENU
+            return _language_menu()
         data.setdefault("liafi", {})["language"] = choice
         session.registration_data = data
         session.session_context = {
@@ -243,7 +340,7 @@ def handle(session, text, text_lower):
             "liafi_step": "name",
         }
         session.save()
-        return _t(choice, "regIntro") + "\n\n" + _t(choice, "askName")
+        return _ask_details(choice)
 
     if step == "name":
         ok, result = validate_fullname(text)
@@ -295,7 +392,7 @@ def handle(session, text, text_lower):
         return _make_payment_link(session, lang, plans[int(text) - 1]["key"])
 
     _set_step(session, "menu")
-    return _t(lang, "welcome")
+    return _welcome(lang)
 
 
 def _too_many_accounts(session, mobile):
@@ -558,3 +655,132 @@ def analytics(stuck_limit=50):
     return {"funnel": funnel, "stuck": stuck, "plans": plans,
             "revenue": sum(float(p["revenue"] or 0) for p in plans),
             "reminders": reminder_settings()}
+
+
+# ── Cost & revenue (Hub → LIAFI cost card) ────────────────────────────
+# Meta's rates change a few times a year, so they are settings; defaults = India rate card, Nov 2026.
+COST_SETTINGS = (
+    ("liafi_cost_service_rate", "Service message (bot reply in the 24-hour window), Rs", 0.115),
+    ("liafi_cost_free_service", "Free service messages per number per month", 1000),
+    ("liafi_cost_utility_rate", "Utility template (message after the 24-hour window), Rs", 0.115),
+    ("liafi_cost_marketing_rate", "Marketing template (offers, broadcasts), Rs", 0.8631),
+    ("liafi_cost_gst_pct", "GST %", 18),
+    ("liafi_cost_gateway_pct", "Razorpay fee % (GST is added on the fee)", 2),
+)
+
+# Bot messages in one complete registration: (step, messages with the form, messages typed one by one).
+RUN_STEPS = (
+    ("Agent sends LIAFI: welcome with 3 buttons", 1, 1),
+    ("Taps Register: the form (typed: asks the name)", 1, 1),
+    ("Sends details: profile reserved + menu (typed: email and branch code questions first)", 1, 3),
+    ("Taps Activate: payment link", 1, 1),
+    ("Pays: 'profile activated' message", 1, 1),
+)
+
+
+def cost_rates():
+    from apps.home.models.site_setting import SiteSetting
+
+    rates = {}
+    for key, _, default in COST_SETTINGS:
+        try:
+            value = float(SiteSetting.get_value(key, default))
+        except (TypeError, ValueError):
+            value = float(default)
+        rates[key.removeprefix("liafi_cost_")] = max(value, 0.0)
+    return rates
+
+
+def message_prices():
+    """One message's price incl. GST, per Meta category, plus the flow totals (Hub flow page)."""
+    rates = cost_rates()
+    gst = 1 + rates["gst_pct"] / 100
+    service = rates["service_rate"] * gst
+    msgs_form = sum(step[1] for step in RUN_STEPS)
+    msgs_typed = sum(step[2] for step in RUN_STEPS)
+    return {
+        "service": service,
+        "utility": rates["utility_rate"] * gst,
+        "marketing": rates["marketing_rate"] * gst,
+        "free_service": int(rates["free_service"]),
+        "gst_pct": rates["gst_pct"],
+        "msgs_form": msgs_form,
+        "msgs_typed": msgs_typed,
+        "run_form": msgs_form * service,
+        "run_typed": msgs_typed * service,
+        "reminder_hours": reminder_settings()["hours"],
+    }
+
+
+def _money(plan_total, rates, wa_messages):
+    """What one paid registration brings in after GST, the gateway fee and the WhatsApp messages."""
+    gst = rates["gst_pct"] / 100
+    base = plan_total / (1 + gst)  # plan prices include GST
+    gateway = plan_total * rates["gateway_pct"] / 100 * (1 + gst)
+    whatsapp = wa_messages * rates["service_rate"] * (1 + gst)
+    return {"collected": plan_total, "gst": plan_total - base, "gateway": gateway, "whatsapp": whatsapp,
+            "net": base - gateway - whatsapp}
+
+
+def costing(liafi_analytics, now=None):
+    """Per-user cost of the flow (theory) and what the event actually cost and earned (from the logs)."""
+    import datetime
+
+    from ..models import WaBotMessageLog
+
+    rates = cost_rates()
+    per_msg = rates["service_rate"] * (1 + rates["gst_pct"] / 100)
+    plans = _plans_by_price()
+    plan = plans[0] if plans else {"name": "-", "total": 0}
+    msgs_form = sum(step[1] for step in RUN_STEPS)
+    msgs_typed = sum(step[2] for step in RUN_STEPS)
+    one_run = {
+        "steps": [{"label": label, "form": a, "typed": b} for label, a, b in RUN_STEPS],
+        "msgs_form": msgs_form,
+        "msgs_typed": msgs_typed,
+        "per_msg": per_msg,
+        "plan": plan,
+        "form": _money(plan["total"], rates, msgs_form),
+        "typed": _money(plan["total"], rates, msgs_typed),
+        "plans": [{**p, "money": _money(p["total"], rates, msgs_form)} for p in plans],
+    }
+
+    ids = list(WaBotSession.objects.filter(registration_data__has_key="liafi").values_list("id", flat=True))
+    logs = WaBotMessageLog.objects.filter(session_id__in=ids)
+    sent = logs.filter(direction=WaBotMessageLog.DIRECTION_OUT, status=WaBotMessageLog.STATUS_SENT).count()
+    failed = logs.filter(direction=WaBotMessageLog.DIRECTION_OUT, status=WaBotMessageLog.STATUS_FAILED).count()
+    received = logs.filter(direction=WaBotMessageLog.DIRECTION_IN).count()
+    reminders = logs.filter(category="liafi_reminder", status=WaBotMessageLog.STATUS_SENT).count()
+    funnel = {row["label"]: row["reached"] for row in liafi_analytics["funnel"]}
+    started, reserved, paid = funnel.get("Started", 0), funnel.get("Profile + payment link", 0), funnel.get("Paid", 0)
+
+    now = now or datetime.datetime.now()
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    month_sent = (WaBotMessageLog.objects.filter(direction=WaBotMessageLog.DIRECTION_OUT,
+                                                 status=WaBotMessageLog.STATUS_SENT, created_at__gte=month_start)
+                  .exclude(category="simulator").count())
+    billable = max(0, month_sent - int(rates["free_service"]))
+
+    revenue = float(liafi_analytics.get("revenue") or 0)
+    gst = rates["gst_pct"] / 100
+    whatsapp = sent * per_msg  # as if the free monthly allowance were already used up
+    gateway = revenue * rates["gateway_pct"] / 100 * (1 + gst)
+    actual = {
+        "users": started, "reserved": reserved, "paid": paid,
+        "conversion": round(paid * 100 / started, 1) if started else 0,
+        "sent": sent, "failed": failed, "received": received, "reminders": reminders,
+        "per_user": round(sent / started, 1) if started else 0,
+        "whatsapp": whatsapp,
+        "per_user_cost": whatsapp / started if started else 0,
+        "per_paid_cost": whatsapp / paid if paid else 0,
+        "revenue": revenue,
+        "gst": revenue - revenue / (1 + gst),
+        "gateway": gateway,
+        "net": revenue / (1 + gst) - gateway - whatsapp,
+        "month_sent": month_sent,
+        "month_billable": billable,
+        "month_bill": billable * per_msg,
+    }
+    settings = [{"key": key, "label": label, "value": rates[key.removeprefix("liafi_cost_")]}
+                for key, label, _ in COST_SETTINGS]
+    return {"rates": rates, "settings": settings, "one_run": one_run, "actual": actual}

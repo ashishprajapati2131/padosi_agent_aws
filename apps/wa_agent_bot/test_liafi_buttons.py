@@ -1,0 +1,220 @@
+"""LIAFI on the official WhatsApp API: menus as buttons / lists, the registration form, text fallback."""
+
+import json
+import unittest
+from unittest.mock import MagicMock, patch
+
+from django.test import RequestFactory
+
+from apps.wa_agent_bot.services import liafi_flow, message_sender
+from apps.wa_agent_bot import test_liafi
+
+FORM_REPLY = "full_name: Ramesh Patel\nemail: ramesh@example.com\nbranch_code: VJA-01"
+
+
+class LiafiButtonTests(unittest.TestCase):
+    # Same mocked session and settings, without re-running those tests.
+    setUp = test_liafi.LiafiFlowTests.setUp
+    say = test_liafi.LiafiFlowTests.say
+
+    def test_welcome_has_three_reply_buttons_that_answer_like_typed_numbers(self):
+        reply = self.say("LIAFI")
+        self.assertIn(
+            "1️⃣ 🚀 Register Now", reply
+        )  # the text fallback keeps the numbered menu
+        buttons = reply.interactive["action"]["buttons"]
+        self.assertEqual([b["reply"]["id"] for b in buttons], ["1", "2", "3"])
+        self.assertTrue(all(len(b["reply"]["title"]) <= 20 for b in buttons))
+
+    def test_language_menu_is_a_list_of_eight(self):
+        self.say("LIAFI")
+        reply = self.say("2")
+        self.assertEqual(reply.interactive["type"], "list")
+        rows = reply.interactive["action"]["sections"][0]["rows"]
+        self.assertEqual(len(rows), 8)
+        self.assertEqual(rows[2], {"id": "3", "title": "ગુજરાતી"})
+
+    def test_register_without_a_form_asks_the_name_in_chat(self):
+        self.say("LIAFI")
+        reply = self.say("1")
+        self.assertIsNone(getattr(reply, "interactive", None))
+        self.assertEqual(self.session.session_context["liafi_step"], "name")
+
+    def test_register_with_a_form_sends_it_and_keeps_typed_questions_as_fallback(self):
+        self.values[liafi_flow.SETTING_FORM_FLOW_ID] = "1234567890"
+        self.say("LIAFI")
+        reply = self.say("1")
+        params = reply.interactive["action"]["parameters"]
+        self.assertEqual(reply.interactive["type"], "flow")
+        self.assertEqual(params["flow_id"], "1234567890")
+        self.assertEqual(params["flow_action_payload"], {"screen": "SCREEN_1"})
+        self.assertIn(liafi_flow._t("en", "askName"), reply)
+
+    @patch("apps.wa_agent_bot.services.payment_service.create_plan_payment_link")
+    @patch("apps.agents.models.Agent.objects")
+    def test_submitted_form_registers_in_one_go(self, agents, create_link):
+        agents.filter.return_value.exclude.return_value.exists.return_value = False
+        agents.filter.return_value.exclude.return_value.count.return_value = 0
+        agent = MagicMock(
+            fullname="Ramesh Patel",
+            registration_draft={},
+            state_code="ap",
+            agent_slug="ramesh-patel",
+        )
+
+        def fake_create(session, plan_key):
+            session.registration_data["payment_link"] = "https://rzp.io/l/abc"
+            return {
+                "success": True,
+                "agent": agent,
+                "payment_link": "https://rzp.io/l/abc",
+            }
+
+        create_link.side_effect = fake_create
+        self.say("LIAFI")
+        self.say("1")
+        reply = self.say(FORM_REPLY)
+        self.assertEqual(self.session.session_context["liafi_step"], "profile")
+        self.assertEqual(self.session.registration_data["fullname"], "Ramesh Patel")
+        self.assertEqual(self.session.registration_data["email"], "ramesh@example.com")
+        self.assertEqual(agent.registration_draft["liafi"]["branch_code"], "VJA-01")
+        self.assertIn("ramesh-patel", reply)
+        self.assertEqual(
+            len(reply.interactive["action"]["sections"][0]["rows"]), 4
+        )  # profile menu
+
+    @patch("apps.agents.models.Agent.objects")
+    def test_bad_email_in_the_form_is_asked_again_in_chat(self, agents):
+        agents.filter.return_value.exclude.return_value.exists.return_value = False
+        self.say("LIAFI")
+        self.say("1")
+        reply = self.say(FORM_REPLY.replace("ramesh@example.com", "not-an-email"))
+        self.assertEqual(reply, liafi_flow._t("en", "emailRetry"))
+        self.assertEqual(self.session.session_context["liafi_step"], "email")
+        self.assertEqual(self.session.registration_data["fullname"], "Ramesh Patel")
+
+
+class SenderFallbackTests(unittest.TestCase):
+    def setUp(self):
+        cfg = patch.object(
+            message_sender,
+            "_get_config",
+            return_value={
+                "base_url": "https://wa.example",
+                "session_id": "s1",
+                "api_key": "k",
+            },
+        )
+        cfg.start()
+        self.addCleanup(cfg.stop)
+        log = patch.object(message_sender, "_log_outbound")
+        log.start()
+        self.addCleanup(log.stop)
+
+    @patch.object(message_sender.requests, "post")
+    def test_buttons_go_to_send_interactive(self, post):
+        post.return_value = MagicMock(status_code=201, text="{}", json=lambda: {})
+        reply = message_sender.with_choices("Pick", [("1", "A"), ("2", "B")])
+        self.assertTrue(
+            message_sender.send_text_message("919876543210", reply)["success"]
+        )
+        self.assertEqual(post.call_count, 1)
+        self.assertTrue(
+            post.call_args[0][0].endswith("/api/sessions/s1/messages/send-interactive")
+        )
+        self.assertEqual(post.call_args[1]["json"]["interactive"]["type"], "button")
+
+    @patch.object(message_sender.requests, "post")
+    def test_number_without_buttons_gets_the_text(self, post):
+        post.side_effect = [
+            MagicMock(status_code=400, text="official Cloud API only"),
+            MagicMock(status_code=201, text="{}", json=lambda: {}),
+        ]
+        reply = message_sender.with_choices("Pick\n1 A\n2 B", [("1", "A"), ("2", "B")])
+        self.assertTrue(
+            message_sender.send_text_message("919876543210", reply)["success"]
+        )
+        self.assertTrue(post.call_args[0][0].endswith("/send-text"))
+        self.assertEqual(post.call_args[1]["json"]["text"], "Pick\n1 A\n2 B")
+
+    def test_long_body_stays_plain_text(self):
+        text = "x" * (message_sender.INTERACTIVE_BODY_MAX + 1)
+        self.assertIsNone(
+            getattr(
+                message_sender.with_choices(text, [("1", "A")]), "interactive", None
+            )
+        )
+
+
+class CreateFormTests(unittest.TestCase):
+    @patch("apps.home.models.site_setting.SiteSetting.set_value")
+    @patch("requests.post")
+    @patch(
+        "apps.wa_agent_bot.services.openwa_admin_service.get_openwa_config",
+        return_value={
+            "base_url": "https://wa.example",
+            "session_id": "s1",
+            "api_key": "k",
+        },
+    )
+    def test_creates_publishes_and_saves_the_flow_id(self, _cfg, post, set_value):
+        post.side_effect = [
+            MagicMock(status_code=201, text="{}", json=lambda: {"id": "form-1"}),
+            MagicMock(
+                status_code=201,
+                text="{}",
+                json=lambda: {"published": True, "metaFlowId": "998877"},
+            ),
+        ]
+        ok, message = liafi_flow.create_registration_form()
+        self.assertTrue(ok, message)
+        self.assertEqual(
+            post.call_args_list[0][1]["json"]["definition"], liafi_flow.FORM_DEFINITION
+        )
+        self.assertTrue(
+            post.call_args_list[1][0][0].endswith("/api/whatsapp-forms/form-1/publish")
+        )
+        set_value.assert_called_once_with(
+            liafi_flow.SETTING_FORM_FLOW_ID, "998877", group="whatsapp"
+        )
+
+    @patch("apps.home.models.site_setting.SiteSetting.set_value")
+    @patch("requests.post")
+    @patch(
+        "apps.wa_agent_bot.services.openwa_admin_service.get_openwa_config",
+        return_value={
+            "base_url": "https://wa.example",
+            "session_id": "s1",
+            "api_key": "k",
+        },
+    )
+    def test_meta_rejection_is_reported_and_nothing_saved(self, _cfg, post, set_value):
+        post.side_effect = [
+            MagicMock(status_code=201, text="{}", json=lambda: {"id": "form-1"}),
+            MagicMock(
+                status_code=200,
+                text="{}",
+                json=lambda: {"published": False, "errors": ["Bad label"]},
+            ),
+        ]
+        ok, message = liafi_flow.create_registration_form()
+        self.assertFalse(ok)
+        self.assertIn("Bad label", message)
+        set_value.assert_not_called()
+
+    def test_hub_rejects_a_non_numeric_flow_id(self):
+        from apps.admin_panel.views import wa_bot_admin
+
+        req = RequestFactory().post(
+            "/admin/whatsapp/save-liafi/",
+            data=json.dumps({"form_flow_id": "abc"}),
+            content_type="application/json",
+        )
+        req.session = {}
+        with patch.object(wa_bot_admin, "_get_admin_from_session", return_value=1):
+            resp = (
+                wa_bot_admin.wa_bot_save_liafi.__wrapped__(req)
+                if hasattr(wa_bot_admin.wa_bot_save_liafi, "__wrapped__")
+                else wa_bot_admin.wa_bot_save_liafi(req)
+            )
+        self.assertIn("Flow", json.loads(resp.content)["error"])

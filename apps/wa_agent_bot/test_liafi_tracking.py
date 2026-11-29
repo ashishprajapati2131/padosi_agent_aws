@@ -313,3 +313,51 @@ class AdminEditableMessageTests(FreshSettings):
     def test_broken_edit_falls_back_to_built_in(self):
         SiteSetting.set_value(self.mt.TEMPLATES_SETTING, {"liafi_profile": "Hi {nme}, see {link}"})
         self.assertIn("Congratulations {name}", liafi_flow._t("en", "profile"))
+
+
+class CostingTests(FreshSettings):
+    """Hub → LIAFI cost & revenue: per-agent cost of the flow and what the event cost and earned."""
+
+    def test_one_paid_agent_breakdown(self):
+        rates = {"service_rate": 0.115, "gst_pct": 18.0, "gateway_pct": 2.0}
+        money = liafi_flow._money(1180, rates, 5)
+        self.assertAlmostEqual(money["gst"], 180)
+        self.assertAlmostEqual(money["gateway"], 1180 * 0.02 * 1.18)
+        self.assertAlmostEqual(money["whatsapp"], 5 * 0.115 * 1.18)
+        self.assertAlmostEqual(money["net"], 1000 - money["gateway"] - money["whatsapp"])
+
+    def test_counts_only_liafi_messages_and_the_monthly_free_allowance(self):
+        from apps.wa_agent_bot.models import WaBotMessageLog as Log
+
+        session = liafi_session()
+        other = WaBotSession.objects.create(phone_number="919800000009")
+        for status in (Log.STATUS_SENT, Log.STATUS_SENT, Log.STATUS_FAILED):
+            Log.objects.create(session=session, direction=Log.DIRECTION_OUT, status=status, content="x")
+        Log.objects.create(session=session, direction=Log.DIRECTION_IN, status=Log.STATUS_RECEIVED, content="hi")
+        Log.objects.create(session=other, direction=Log.DIRECTION_OUT, content="not LIAFI")
+        SiteSetting.set_value("liafi_cost_free_service", 1, group="whatsapp")
+
+        c = liafi_flow.costing(liafi_flow.analytics())
+        a, per_msg = c["actual"], c["one_run"]["per_msg"]
+        self.assertAlmostEqual(per_msg, 0.115 * 1.18)
+        self.assertEqual((a["users"], a["sent"], a["failed"], a["received"]), (1, 2, 1, 1))
+        self.assertAlmostEqual(a["whatsapp"], 2 * per_msg)
+        self.assertEqual((a["month_sent"], a["month_billable"]), (3, 2))  # whole number, minus 1 free
+        self.assertEqual(c["one_run"]["msgs_form"], 5)
+        self.assertEqual(c["one_run"]["msgs_typed"], 7)
+
+    def test_hub_saves_rates_and_rejects_bad_ones(self):
+        from apps.admin_panel.views import wa_bot_admin
+
+        def post(body):
+            req = RequestFactory().post("/admin/whatsapp/liafi-costs/", data=json.dumps(body),
+                                        content_type="application/json")
+            req.session = {}
+            with patch.object(wa_bot_admin, "_get_admin_from_session", return_value=1):
+                return json.loads(wa_bot_admin.wa_bot_save_liafi_costs(req).content)
+
+        good = {key: 1 for key, _, _ in liafi_flow.COST_SETTINGS}
+        self.assertFalse(post({**good, "liafi_cost_gst_pct": "abc"})["success"])
+        self.assertFalse(post({**good, "liafi_cost_gst_pct": -5})["success"])
+        self.assertTrue(post({**good, "liafi_cost_service_rate": 0.2})["success"])
+        self.assertEqual(liafi_flow.cost_rates()["service_rate"], 0.2)

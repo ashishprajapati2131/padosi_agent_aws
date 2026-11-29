@@ -1833,6 +1833,14 @@
   "access": "super_only",
   "name": "admin_wa_get_qr_ajax"
  },
+ "admin/whatsapp/liafi-costs/": {
+  "access": "super_only",
+  "name": "admin_wa_save_liafi_costs"
+ },
+ "admin/whatsapp/liafi-create-form/": {
+  "access": "super_only",
+  "name": "admin_wa_liafi_create_form"
+ },
  "admin/whatsapp/liafi-flow/": {
   "access": "super_only",
   "name": "admin_wa_liafi_flow"

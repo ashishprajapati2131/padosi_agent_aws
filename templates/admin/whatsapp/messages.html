@@ -65,6 +65,12 @@
         <div class="card shadow-sm border-0 rounded-4 h-100">
             <div class="card-header bg-white d-flex justify-content-between align-items-center">
                 <span class="fw-bold small">{{ tpl.label }}</span>
+                {% if tpl.key|slice:":6" == "liafi_" %}
+                <a href="{% url 'admin_wa_liafi_flow' %}#pricingRules" class="badge bg-success-subtle text-success border border-success-subtle text-decoration-none ms-auto me-2"
+                   title="Bot reply within 24 hours of the agent's message: free for the first {{ price.free_service }} each month, then this price incl. GST. Click for the WhatsApp pricing rules.">
+                    ₹{{ price.service|floatformat:2 }} / message · ₹0 under {{ price.free_service }}/month
+                </a>
+                {% endif %}
                 {% if tpl.customized %}
                 <span class="badge bg-primary-subtle text-primary border border-primary-subtle">Customized</span>
                 {% else %}
