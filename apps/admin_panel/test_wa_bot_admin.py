@@ -603,3 +603,36 @@ class WaBotMessageLanguageSaveTests(TestCase):
         )
         msgs.error.assert_called_once()
         self.assertFalse(SiteSetting.get_value("wa_message_templates_i18n"))
+
+
+class LiafiFlowPageTests(TestCase):
+    """Hub → LIAFI flow: every step's message is shown with an Edit link to its editor card."""
+
+    setUp = WaBotAdminTests.setUp  # same admin and request helper, without re-running that class's tests
+    _auth_request = WaBotAdminTests._auth_request
+
+    def test_flow_page_lists_steps_with_edit_links(self):
+        from apps.admin_panel.views.wa_bot_admin import wa_bot_liafi_flow
+        from apps.home.models.site_setting import SiteSetting
+        from apps.wa_agent_bot.services import message_templates as mt
+
+        SiteSetting.flush_cache()
+        self.addCleanup(SiteSetting.flush_cache)
+        SiteSetting.set_value(mt.TEMPLATES_SETTING, {"liafi_askName": "Your full name please:"})
+        req = self._auth_request(self.factory.get("/admin/whatsapp/liafi-flow/"))
+        with patch("apps.admin_panel.views.wa_bot_admin._get_admin_from_session", return_value=self.admin.pk):
+            resp = wa_bot_liafi_flow(req)
+        self.assertEqual(resp.status_code, 200)
+        for key in ("liafi_welcome", "liafi_askBranch", "liafi_activatedIntro", "liafi_reminderIntro"):
+            self.assertContains(resp, "#tpl-" + key)
+        self.assertContains(resp, "Your full name please:")
+        self.assertContains(resp, "Customized")
+
+    def test_flow_page_needs_admin_login(self):
+        from apps.admin_panel.views.wa_bot_admin import wa_bot_liafi_flow
+
+        req = self.factory.get("/admin/whatsapp/liafi-flow/")
+        req.session = {}
+        req.user = AnonymousUser()
+        resp = wa_bot_liafi_flow(req)
+        self.assertEqual(resp.status_code, 302)

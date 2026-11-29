@@ -79,6 +79,9 @@
         <a href="{% url 'admin_wa_messages' %}" class="btn btn-sm btn-outline-primary py-2 px-3 fw-bold">
             <i class="fa-solid fa-pen-to-square me-1"></i> Messages &amp; Keywords
         </a>
+        <a href="{% url 'admin_wa_liafi_flow' %}" class="btn btn-sm btn-outline-success py-2 px-3 fw-bold">
+            <i class="fa-solid fa-diagram-project me-1"></i> LIAFI flow
+        </a>
 
         <a href="{% url 'admin_wa_broadcast' %}" class="btn btn-sm btn-success py-2 px-3 fw-bold">
             <i class="fa-solid fa-bullhorn me-1"></i> Broadcast
@@ -311,6 +314,9 @@
                     Agents send <strong class="font-monospace">LIAFI</strong> to this WhatsApp number to register. Turn the flow and event mode on or off in <a href="#botFlows">Bot flows</a>.
                 </div>
             </div>
+            <a href="{% url 'admin_wa_liafi_flow' %}" class="btn btn-sm btn-success fw-bold">
+                <i class="fa-solid fa-diagram-project me-1"></i> View &amp; edit the flow messages
+            </a>
         </div>
 
         <div class="row g-3 mb-4 text-center">

@@ -841,6 +841,52 @@ def wa_bot_list_remote_sessions(request):
     )
 
 
+def wa_bot_liafi_flow(request):
+    """The LIAFI conversation drawn step by step, each step with its current message and an Edit link."""
+    admin_id = _get_admin_from_session(request)
+    if not admin_id:
+        return redirect("admin_login")
+    from apps.wa_agent_bot.services import message_templates as mt
+
+    overrides = mt.get_overrides()
+
+    def msg(key, note=""):
+        name = "liafi_" + key
+        return {
+            "key": name,
+            "label": mt.TEMPLATES[name]["label"].replace("LIAFI · ", ""),
+            "text": overrides.get(name) or mt.TEMPLATES[name]["default"],
+            "customized": bool(overrides.get(name)),
+            "note": note,
+        }
+
+    steps = [
+        {"title": "Start", "icon": "fa-play",
+         "note": "Agent sends LIAFI to the bot number (or any message while Event mode is ON).",
+         "settings": ("Bot flows switches", "#botFlows"), "messages": []},
+        {"title": "Welcome", "icon": "fa-hand", "note": "Reply 1 → registration · 2 → language list · 3 → contacts",
+         "messages": [msg("welcome"), msg("contacts", "Sent for option 3, and option 3 of the profile menu.")],
+         "settings": ("Sales / Support numbers", "#liafiPanel")},
+        {"title": "Name", "icon": "fa-user", "note": "Language chosen in option 2 applies from here on (8 languages).",
+         "messages": [msg("regIntro"), msg("askName")]},
+        {"title": "Email", "icon": "fa-envelope",
+         "messages": [msg("askEmail"), msg("emailRetry", "When the email looks wrong."),
+                      msg("emailTaken", "When the email already has an account.")]},
+        {"title": "LIAFI branch code", "icon": "fa-building", "messages": [msg("askBranch")]},
+        {"title": "Profile reserved", "icon": "fa-id-card",
+         "note": "Agent account + Razorpay link are created (highest plan). Menu: 1 Activate · 2 App · 3 Contact · 4 Change plan",
+         "messages": [msg("profile"), msg("activate", "Option 1: the payment link."), msg("app", "Option 2.")],
+         "settings": ("App link", "#liafiPanel")},
+        {"title": "After payment", "icon": "fa-circle-check",
+         "note": "Sent together with the login details once Razorpay confirms the payment.",
+         "messages": [msg("activatedIntro"), msg("activatedApp"), msg("activatedShare"), msg("activatedOutro")]},
+        {"title": "Reminder (stopped part-way)", "icon": "fa-bell",
+         "note": "Sent once per step after the hours set in the LIAFI panel, then the same question again.",
+         "messages": [msg("reminderIntro")], "settings": ("Reminder on/off and hours", "#liafiPanel")},
+    ]
+    return render(request, "admin/whatsapp/liafi_flow.html", {"steps": steps})
+
+
 def wa_bot_messages(request):
     """Edit WhatsApp notification templates and keyword auto-replies."""
     admin_id = _get_admin_from_session(request)

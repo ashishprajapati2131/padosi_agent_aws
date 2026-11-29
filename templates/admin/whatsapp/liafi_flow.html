@@ -1,0 +1,72 @@
+{% extends 'admin/base.html' %}
+
+{% block title %}LIAFI WhatsApp Flow — PadosiAgent Admin{% endblock %}
+{% block breadcrumb %}Communications &rsaquo; WhatsApp &amp; OpenWA &rsaquo; LIAFI flow{% endblock %}
+
+{% block content %}
+<style>
+    .flow-step { position: relative; padding-left: 56px; padding-bottom: 28px; }
+    .flow-step::before { content: ""; position: absolute; left: 21px; top: 44px; bottom: 0; width: 2px; background: #cbd5e1; }
+    .flow-step:last-child::before { display: none; }
+    .flow-dot { position: absolute; left: 0; top: 0; width: 44px; height: 44px; border-radius: 50%;
+                display: flex; align-items: center; justify-content: center; background: #e8f5ee; color: #198754; font-size: 18px; }
+    .flow-msg { white-space: pre-wrap; font-size: 13px; max-height: 180px; overflow: auto; background: #f0fdf4;
+                border-radius: 12px; border-top-left-radius: 2px; padding: 10px 12px; margin: 0; font-family: inherit; }
+</style>
+
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+    <div>
+        <h5 class="fw-bold mb-1"><i class="fa-solid fa-diagram-project text-success me-2"></i> LIAFI WhatsApp flow</h5>
+        <p class="text-muted mb-0" style="font-size: 13.5px;">
+            What the bot sends at each step. Press <strong>Edit</strong> on a message to change it (and its translations).
+        </p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{% url 'admin_wa_dashboard' %}" class="btn btn-sm btn-outline-dark fw-bold"><i class="fa-solid fa-gauge me-1"></i> Command Center</a>
+        <a href="{% url 'admin_wa_messages' %}" class="btn btn-sm btn-outline-primary fw-bold"><i class="fa-solid fa-pen-to-square me-1"></i> All messages</a>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm rounded-4">
+    <div class="card-body p-4">
+        {% for step in steps %}
+        <section class="flow-step" aria-labelledby="flow-step-{{ forloop.counter }}">
+            <div class="flow-dot" aria-hidden="true"><i class="fa-solid {{ step.icon }}"></i></div>
+            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+                <div>
+                    <h6 class="fw-bold mb-1" id="flow-step-{{ forloop.counter }}">{{ forloop.counter }}. {{ step.title }}</h6>
+                    {% if step.note %}<div class="small text-muted mb-2">{{ step.note }}</div>{% endif %}
+                </div>
+                {% if step.settings %}
+                <a href="{% url 'admin_wa_dashboard' %}{{ step.settings.1 }}" class="btn btn-sm btn-outline-secondary">
+                    <i class="fa-solid fa-sliders me-1"></i> {{ step.settings.0 }}
+                </a>
+                {% endif %}
+            </div>
+            <div class="row g-3">
+                {% for m in step.messages %}
+                <div class="col-lg-6">
+                    <div class="border rounded-3 p-3 h-100 d-flex flex-column">
+                        <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                            <span class="small fw-bold">{{ m.label }}</span>
+                            {% if m.customized %}
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle">Customized</span>
+                            {% else %}
+                            <span class="badge bg-light text-muted border">Default</span>
+                            {% endif %}
+                        </div>
+                        {% if m.note %}<div class="small text-muted mb-2">{{ m.note }}</div>{% endif %}
+                        <pre class="flow-msg flex-grow-1">{{ m.text }}</pre>
+                        <div class="mt-2">
+                            <a href="{% url 'admin_wa_messages' %}#tpl-{{ m.key }}" class="btn btn-sm btn-success fw-bold"
+                               aria-label="Edit {{ m.label }}"><i class="fa-solid fa-pen me-1"></i> Edit</a>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </section>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}
