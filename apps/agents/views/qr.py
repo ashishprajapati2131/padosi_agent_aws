@@ -162,7 +162,8 @@ def _hidden_from_public(agent):
 
 def _liafi_profile_preview(agent):
     """A LIAFI event signup may show its profile page before paying (the WhatsApp "Preview Your Profile"
-    link). Only the page: card, QR and lead capture stay behind _hidden_from_public."""
+    link). Only the page and its link-preview image (og-image): card downloads, QR and lead capture
+    stay behind _hidden_from_public."""
     from apps.agents.services.account_auth import agent_account_is_active
 
     draft = agent.registration_draft if isinstance(agent.registration_draft, dict) else {}

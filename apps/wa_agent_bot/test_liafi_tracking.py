@@ -413,3 +413,20 @@ class DeletedAgentTests(FreshSettings):
         self.assertIn("send your answer again", reply)
         self.assertIn(liafi_flow.DEFAULT_SUPPORT, reply)
         self.assertIn("step: branch", record.call_args[0][1])
+
+
+class LiafiPreviewImageTests(FreshSettings):
+    """The "Preview Your Profile" link shows the agent's card in WhatsApp before payment."""
+
+    def _image_status(self, **draft):
+        agent = Agent.objects.create(fullname="Parth Sadhu", email="parth@example.com", mobile="9800000031",
+                                     status="pending_payment", registration_draft=draft)
+        with patch("apps.agents.services.og_image.render_and_cache", return_value=b"jpeg-bytes"):
+            response = self.client.get(f"/og-image/{agent.id}/preview.jpg", HTTP_USER_AGENT="WhatsApp/2.23")
+        return response.status_code, response.get("Content-Type", "")
+
+    def test_unpaid_liafi_agent_card_image_is_served(self):
+        self.assertEqual(self._image_status(liafi={}), (200, "image/jpeg"))
+
+    def test_other_unpaid_agents_stay_hidden(self):
+        self.assertNotEqual(self._image_status(source="website")[0], 200)

@@ -484,13 +484,17 @@ def agent_og_image(request, agent_id=None, slug=None):
             except Exception:
                 pass
 
-    from apps.agents.views.qr import _card_viewer_is_privileged, _hidden_from_public
+    from apps.agents.views.qr import _card_viewer_is_privileged, _hidden_from_public, _liafi_profile_preview
 
     from apps.agents.services.account_auth import public_binary_unavailable_or_404
 
     if not agent:
         raise Http404("Agent not found")
-    if _hidden_from_public(agent) and not _card_viewer_is_privileged(request, agent):  # audit AG3
+    if (
+        _hidden_from_public(agent)
+        and not _card_viewer_is_privileged(request, agent)  # audit AG3
+        and not _liafi_profile_preview(agent)  # the preview page's own link-preview image in WhatsApp
+    ):
         return public_binary_unavailable_or_404(request, agent)
 
     cache_key = og_image_cache_key(agent.id)
