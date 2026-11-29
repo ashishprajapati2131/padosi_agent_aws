@@ -367,3 +367,49 @@ class CostingTests(FreshSettings):
             self.assertTrue(post({**good, "liafi_cost_service_rate": 0.2})["success"])
         set_value.assert_any_call("liafi_cost_service_rate", 0.2, group="whatsapp")
         self.assertEqual(set_value.call_count, len(liafi_flow.COST_SETTINGS))
+
+
+class DeletedAgentTests(FreshSettings):
+    """Testing from one phone: the agent made last time is deleted (admin, SQL), then LIAFI again."""
+
+    def _session_linked_to_deleted_agent(self, step="branch"):
+        from django.db import connection
+
+        old = Agent.objects.create(fullname="Old Test", email="old@example.com", mobile="9800000001",
+                                   status="pending_payment")
+        session = liafi_session(step=step, fullname="Ramesh Patel", email="ramesh@example.com")
+        session.agent = old
+        session.save()
+        with connection.cursor() as cursor:  # outside Django, so agent_id is left behind
+            cursor.execute("DELETE FROM agents WHERE id = %s", [old.id])
+        return WaBotSession.objects.get(pk=session.pk), old.id
+
+    def test_branch_code_after_the_agent_was_deleted_reserves_a_new_profile(self):
+        from apps.wa_agent_bot.services.state_machine import process_message
+
+        session, old_id = self._session_linked_to_deleted_agent()
+        reply = process_message(session, "VJA-01")
+        session.refresh_from_db()
+        self.assertEqual(session.session_context["liafi_step"], "profile")
+        self.assertNotEqual(session.agent_id, old_id)
+        self.assertEqual(session.agent.email, "ramesh@example.com")
+        self.assertIn("Ramesh Patel", reply)
+
+    def test_drop_missing_agent_clears_the_link(self):
+        session, _ = self._session_linked_to_deleted_agent()
+        session.is_registered = True
+        session.drop_missing_agent()
+        session.refresh_from_db()
+        self.assertIsNone(session.agent_id)
+        self.assertFalse(session.is_registered)
+
+    def test_any_failure_asks_again_with_support_numbers(self):
+        from apps.wa_agent_bot.services import webhook_trace
+
+        session = liafi_session(step="branch", fullname="Ramesh Patel", email="ramesh@example.com")
+        with patch.object(liafi_flow, "handle", side_effect=RuntimeError("boom")), \
+                patch.object(webhook_trace, "record") as record:
+            reply = liafi_flow.safe_handle(session, "VJA-01", "vja-01")
+        self.assertIn("send your answer again", reply)
+        self.assertIn(liafi_flow.DEFAULT_SUPPORT, reply)
+        self.assertIn("step: branch", record.call_args[0][1])

@@ -5,6 +5,7 @@ Tracks conversation state for each WhatsApp phone number through the
 registration flow and post-login command handling.
 """
 
+from django.core.exceptions import ObjectDoesNotExist
 from django.db import models
 from django.utils import timezone
 
@@ -121,6 +122,20 @@ class WaBotSession(models.Model):
         """Bump the message count and last-activity timestamp."""
         self.message_count += 1
         self.last_message_at = timezone.now()
+
+    def drop_missing_agent(self):
+        """Forget a linked agent that no longer exists. Agents are also deleted outside Django (admin
+        services, the mobile API, SQL), which leaves agent_id behind, and reading self.agent then raises
+        Agent.DoesNotExist mid-chat. The chat carries on as if never linked."""
+        if not self.agent_id:
+            return
+        try:
+            self.agent
+        except ObjectDoesNotExist:
+            self.agent = None
+            self.is_registered = False
+            self.is_logged_in = False
+            self.save(update_fields=["agent", "is_registered", "is_logged_in"])
 
 
 class WaBotMessageLog(models.Model):

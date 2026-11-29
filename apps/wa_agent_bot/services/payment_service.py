@@ -186,9 +186,9 @@ def create_or_update_pending_agent(registration_data, plan_key, owner_agent=None
     )
     if existing_agent and not owns_existing:
         raise EmailAlreadyTaken(email)
-    if owns_existing and existing_agent.user_id:
-        user = existing_agent.user
-    else:
+    # filter(), not .user: the login may have been deleted outside Django, leaving user_id behind.
+    user = User.objects.filter(pk=existing_agent.user_id).first() if owns_existing and existing_agent.user_id else None
+    if not user:
         if email_owned_by_non_agent_account(email) or User.objects.filter(
             Q(username__iexact=email) | Q(email__iexact=email)
         ).exists():
@@ -586,6 +586,8 @@ def activate_agent_subscription_after_payment(
                     defaults={"agent": agent, "state": WaBotSession.STATE_WELCOME},
                 )
 
+        if session:
+            session.drop_missing_agent()
         if session and not session.agent:
             session.agent = agent
             session.save()

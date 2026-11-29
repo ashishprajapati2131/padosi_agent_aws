@@ -411,6 +411,25 @@ def handle(session, text, text_lower):
     return _welcome(lang)
 
 
+def safe_handle(session, text, text_lower):
+    """handle(), but a failure mid-registration asks for the same answer again (with the support
+    numbers) instead of the generic "something went wrong, type restart"; the Hub still shows it."""
+    from django.db import transaction
+
+    from . import webhook_trace
+
+    try:
+        with transaction.atomic():  # a failed step leaves nothing half-saved
+            return handle(session, text, text_lower)
+    except Exception as e:
+        step = (session.session_context or {}).get("liafi_step", "menu")
+        logger.exception(f"[WA-Bot] LIAFI step {step} failed")
+        webhook_trace.record(webhook_trace.FAILED, f"Error in the LIAFI flow (step: {step}): "
+                             f"{type(e).__name__}: {str(e)[:150]}", session.phone_number, text)
+        lang = _lang(session)
+        return "\U0001f614 Sorry, that did not go through. Please send your answer again.\n\n" + _contacts(lang)
+
+
 def _too_many_accounts(session, mobile):
     from apps.agents.models import Agent
 

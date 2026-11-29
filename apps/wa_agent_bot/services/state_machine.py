@@ -293,6 +293,7 @@ def process_message(session, user_text):
     """
     text = user_text.strip()
     text_lower = text.lower()
+    session.drop_missing_agent()
     current_state = session.state
 
     # ── Deliver pending credentials if previous WhatsApp send had failed ──
@@ -389,7 +390,7 @@ def process_message(session, user_text):
     elif current_state == WaBotSession.STATE_LOGGED_IN:
         return _handle_logged_in(session, text)
     elif current_state == WaBotSession.STATE_LIAFI:
-        return liafi_flow.handle(session, text, text_lower)
+        return liafi_flow.safe_handle(session, text, text_lower)
     else:
         # Unknown state — reset to welcome
         logger.warning(
