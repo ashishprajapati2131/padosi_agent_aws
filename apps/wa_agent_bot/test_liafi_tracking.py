@@ -345,8 +345,8 @@ class CostingTests(FreshSettings):
         self.assertEqual((a["users"], a["sent"], a["failed"], a["received"]), (1, 2, 1, 1))
         self.assertAlmostEqual(a["whatsapp"], 2 * per_msg)
         self.assertEqual((a["month_sent"], a["month_billable"]), (3, 2))  # whole number, minus 1 free
-        self.assertEqual(c["one_run"]["msgs_form"], 5)
-        self.assertEqual(c["one_run"]["msgs_typed"], 7)
+        self.assertEqual(c["one_run"]["msgs_form"], 4)
+        self.assertEqual(c["one_run"]["msgs_typed"], 6)
 
     def test_hub_saves_rates_and_rejects_bad_ones(self):
         from apps.admin_panel.views import wa_bot_admin

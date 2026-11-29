@@ -79,6 +79,7 @@ class LiafiButtonTests(unittest.TestCase):
         self.assertEqual(self.session.registration_data["email"], "ramesh@example.com")
         self.assertEqual(agent.registration_draft["liafi"]["branch_code"], "VJA-01")
         self.assertIn("ramesh-patel", reply)
+        self.assertIn("https://rzp.io/l/abc", reply)  # payment link in the same message, no extra tap
         self.assertEqual(
             len(reply.interactive["action"]["sections"][0]["rows"]), 4
         )  # profile menu

@@ -650,7 +650,7 @@ class LiafiFlowPageTests(TestCase):
         self.assertContains(resp, "Customized")
         self.assertContains(resp, "When WhatsApp charges")
         self.assertContains(
-            resp, "5 messages = ₹0.68"
+            resp, "4 messages = ₹0.54"
         )  # whole flow with the form, default rates
         self.assertContains(resp, "₹0.14 / message")  # corner price on each message
         self.assertContains(resp, "no extra cost")  # parts sent inside another message

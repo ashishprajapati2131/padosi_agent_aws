@@ -437,7 +437,8 @@ def _reserve_profile(session, lang):
 
     _set_step(session, "profile")
     intro = _fill(_t(lang, "profile"), name=agent.fullname, link=_profile_url(agent))
-    return _profile_menu(lang, intro)
+    # The payment link rides along, saving the agent a tap and the bot a message.
+    return _profile_menu(lang, intro + "\n\n" + _activate_text(lang, session.registration_data or {}))
 
 
 def _handle_profile_menu(session, text_lower, lang):
@@ -672,8 +673,7 @@ COST_SETTINGS = (
 RUN_STEPS = (
     ("Agent sends LIAFI: welcome with 3 buttons", 1, 1),
     ("Taps Register: the form (typed: asks the name)", 1, 1),
-    ("Sends details: profile reserved + menu (typed: email and branch code questions first)", 1, 3),
-    ("Taps Activate: payment link", 1, 1),
+    ("Sends details: profile reserved + payment link + menu (typed: email and branch code questions first)", 1, 3),
     ("Pays: 'profile activated' message", 1, 1),
 )
 

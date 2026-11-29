@@ -921,8 +921,9 @@ def wa_bot_liafi_flow(request):
                       msg("emailTaken", "When the email already has an account.")]},
         {"title": "LIAFI branch code", "icon": "fa-building", "messages": [msg("askBranch")]},
         {"title": "Profile reserved", "icon": "fa-id-card",
-         "note": "Agent account + Razorpay link are created (highest plan). Menu: 1 Activate · 2 App · 3 Contact · 4 Change plan",
-         "messages": [msg("profile", kind=menu), msg("activate", "Option 1: the payment link.", menu),
+         "note": "Agent account + Razorpay link are created (highest plan) and sent in one message with the menu:"
+                 " 1 Activate (link again) · 2 App · 3 Contact · 4 Change plan",
+         "messages": [msg("profile", kind=menu), msg("activate", "Inside the profile-reserved message, and again for option 1.", menu),
                       msg("app", "Option 2.", menu)],
          "settings": ("App link", "#liafiPanel")},
         {"title": "After payment", "icon": "fa-circle-check",
