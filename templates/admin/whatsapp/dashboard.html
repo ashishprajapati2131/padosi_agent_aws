@@ -35,7 +35,7 @@
         </p>
     </div>
 
-    <!-- Quick Navigation & Master Switch -->
+    <!-- On / off switches -->
     <div class="d-flex align-items-center gap-2 flex-wrap">
         <!-- Master Switch -->
         <button id="btnToggleBot" onclick="toggleBotService()" class="btn btn-sm {% if bot_enabled %}btn-success{% else %}btn-outline-danger{% endif %} fw-bold px-3 py-2">
@@ -72,401 +72,66 @@
             </form>
         </div>
 
-        <a href="{% url 'admin_wa_sessions_list' %}" class="btn btn-sm btn-outline-primary py-2 px-3 fw-bold">
+    </div>
+</div>
+
+<!-- Pages of the WhatsApp module -->
+<nav class="d-flex gap-2 flex-wrap mb-3" aria-label="WhatsApp pages">
+        <a href="{% url 'admin_wa_sessions_list' %}" class="btn btn-sm btn-light border fw-semibold">
             <i class="fa-solid fa-users me-1"></i> Sessions ({{ stats.total_sessions }})
         </a>
 
-        <a href="{% url 'admin_wa_messages' %}" class="btn btn-sm btn-outline-primary py-2 px-3 fw-bold">
+        <a href="{% url 'admin_wa_messages' %}" class="btn btn-sm btn-light border fw-semibold">
             <i class="fa-solid fa-pen-to-square me-1"></i> Messages &amp; Keywords
         </a>
-        <a href="{% url 'admin_wa_liafi_flow' %}" class="btn btn-sm btn-outline-success py-2 px-3 fw-bold">
+        <a href="{% url 'admin_wa_liafi_flow' %}" class="btn btn-sm btn-light border fw-semibold">
             <i class="fa-solid fa-diagram-project me-1"></i> LIAFI flow
         </a>
 
-        <a href="{% url 'admin_wa_broadcast' %}" class="btn btn-sm btn-success py-2 px-3 fw-bold">
+        <a href="{% url 'admin_wa_broadcast' %}" class="btn btn-sm btn-light border fw-semibold">
             <i class="fa-solid fa-bullhorn me-1"></i> Broadcast
         </a>
 
-        <a href="{% url 'admin_wa_logs_list' %}" class="btn btn-sm btn-outline-secondary py-2 px-3 fw-bold">
+        <a href="{% url 'admin_wa_logs_list' %}" class="btn btn-sm btn-light border fw-semibold">
             <i class="fa-solid fa-clock-rotate-left me-1"></i> Message Logs
         </a>
 
-        <a href="{% url 'admin_wa_security_status' %}" class="btn btn-sm btn-outline-dark py-2 px-3 fw-bold">
+        <a href="{% url 'admin_wa_security_status' %}" class="btn btn-sm btn-light border fw-semibold">
             <i class="fa-solid fa-shield-halved me-1"></i> Security Audit
         </a>
 
-        <a href="/wa-bot/simulator/" target="_blank" class="btn btn-sm btn-success py-2 px-3 fw-bold">
+        <a href="/wa-bot/simulator/" target="_blank" class="btn btn-sm btn-light border fw-semibold">
             <i class="fa-solid fa-comments me-1"></i> Web Simulator
         </a>
-    </div>
-</div>
+</nav>
 
-<!-- Multi-Server & Cross-Domain Bridge Banner -->
-<div class="card border-0 shadow-sm rounded-4 mb-4" style="background: linear-gradient(135deg, #f0fdf4 0%, #ffffff 100%); border-left: 5px solid #10b981 !important;">
-    <div class="card-body py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
-        <div class="d-flex align-items-center gap-3">
-            <div style="width: 46px; height: 46px; border-radius: 12px; background: rgba(16, 185, 129, 0.15); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-                <i class="fa-solid fa-network-wired text-success fs-5"></i>
-            </div>
-            <div>
-                <div class="fw-bold text-dark d-flex align-items-center gap-2">
-                    <span>Multi-Server / Cross-Domain Bridge</span>
-                    {% if openwa_status.online %}
-                    <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 rounded-pill" style="font-size: 11px;">
-                        <i class="fa-solid fa-circle-check me-1"></i> OpenWA Connected ({{ openwa_status.latency_ms }}ms)
-                    </span>
-                    {% else %}
-                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 rounded-pill" style="font-size: 11px;">
-                        <i class="fa-solid fa-triangle-exclamation me-1"></i> OpenWA Unreachable
-                    </span>
-                    {% endif %}
-                </div>
-                <div class="text-muted small mt-1">
-                    <span class="me-3">
-                        <i class="fa-solid fa-server text-muted me-1"></i> OpenWA Host: <strong class="font-monospace text-primary">{{ openwa_config.base_url }}</strong>
-                    </span>
-                    <span>
-                        <i class="fa-solid fa-satellite-dish text-muted me-1"></i> Webhook Inbound: <strong class="font-monospace text-dark" id="displayWebhookUrl">{{ current_webhook_url }}</strong>
-                        <button type="button" class="btn btn-link btn-sm p-0 ms-1 text-decoration-none" onclick="copyWebhookUrl()" title="Copy Webhook URL">
-                            <i class="fa-regular fa-copy text-muted"></i>
-                        </button>
-                    </span>
-                </div>
-            </div>
-        </div>
-        <div class="d-flex align-items-center gap-2">
-            <button type="button" class="btn btn-sm btn-outline-success fw-bold px-3 py-2" id="btnSyncWebhook" onclick="syncWebhookToOpenWA()">
-                <i class="fa-solid fa-cloud-arrow-up me-1"></i> 1-Click Sync Webhook
-            </button>
-            <button type="button" class="btn btn-sm btn-dark fw-bold px-3 py-2" data-bs-toggle="modal" data-bs-target="#remoteConfigModal">
-                <i class="fa-solid fa-sliders me-1"></i> Server Settings
-            </button>
-        </div>
-    </div>
-</div>
+<!-- Sections -->
+<style>#hubTabContent [id] { scroll-margin-top: 90px; } /* headings clear the sticky top bar */</style>
+<ul class="nav nav-pills wa-hub-tabs mb-4 gap-2 flex-wrap p-1 bg-white border rounded-3 shadow-sm" id="hubTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active fw-semibold text-nowrap" id="tab-overview-btn" data-bs-toggle="tab" data-bs-target="#tab-overview" type="button" role="tab" aria-controls="tab-overview" aria-selected="true">
+            <i class="fa-solid fa-gauge me-1"></i> Overview
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link fw-semibold text-nowrap" id="tab-liafi-btn" data-bs-toggle="tab" data-bs-target="#tab-liafi" type="button" role="tab" aria-controls="tab-liafi" aria-selected="false">
+            <i class="fa-solid fa-calendar-check me-1"></i> LIAFI event
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link fw-semibold text-nowrap" id="tab-flows-btn" data-bs-toggle="tab" data-bs-target="#tab-flows" type="button" role="tab" aria-controls="tab-flows" aria-selected="false">
+            <i class="fa-solid fa-toggle-on me-1"></i> Bot flows
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link fw-semibold text-nowrap" id="tab-connection-btn" data-bs-toggle="tab" data-bs-target="#tab-connection" type="button" role="tab" aria-controls="tab-connection" aria-selected="false">
+            <i class="fa-solid fa-plug me-1"></i> Connection &amp; diagnostics
+        </button>
+    </li>
+</ul>
 
-<!-- Live diagnostics: every link between WhatsApp and the bot, and what happened to recent messages -->
-<div class="card border-0 shadow-sm rounded-4 mb-4" id="liveDiagnostics">
-    <div class="card-body p-4">
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
-            <div>
-                <h5 class="fw-bold mb-1"><i class="fa-solid fa-stethoscope text-primary me-2"></i>Live diagnostics</h5>
-                <div class="text-muted small">Send a WhatsApp message to the bot number, then press Refresh to see what happened to it.</div>
-            </div>
-            <div class="d-flex gap-2">
-                <button type="button" class="btn btn-sm btn-primary fw-bold" id="btnPipelineTest" onclick="runPipelineTest()"><i class="fa-solid fa-vial me-1"></i> Run full connection test</button>
-                <a href="#liveDiagnostics" onclick="location.reload(); return false;" class="btn btn-sm btn-outline-primary fw-bold"><i class="fa-solid fa-rotate me-1"></i> Refresh</a>
-            </div>
-        </div>
-        <div id="pipelineResult" class="mb-3" role="status" aria-live="polite" hidden>
-            <ul class="list-group mb-2" id="pipelineSteps"></ul>
-            <div class="alert mb-0 fw-bold" id="pipelineVerdict"></div>
-        </div>
-
-        <ul class="list-group list-group-flush mb-3">
-            <li class="list-group-item px-0 d-flex gap-2">
-                {% if diag.bot_on %}<span class="text-success" aria-hidden="true">✔</span>{% else %}<span class="text-danger" aria-hidden="true">✘</span>{% endif %}
-                <span><strong>Bot master switch:</strong> {% if diag.bot_on %}ON{% else %}OFF — press the Bot button above{% endif %}</span>
-            </li>
-            <li class="list-group-item px-0 d-flex gap-2">
-                {% if diag.secret_set %}<span class="text-success" aria-hidden="true">✔</span>{% else %}<span class="text-danger" aria-hidden="true">✘</span>{% endif %}
-                <span><strong>Webhook secret on this server:</strong> {% if diag.secret_set %}set{% else %}NOT set — add WA_BOT_WEBHOOK_SECRET to the server .env and restart{% endif %}</span>
-            </li>
-            <li class="list-group-item px-0 d-flex gap-2">
-                {% if diag.openwa_connected %}<span class="text-success" aria-hidden="true">✔</span>{% else %}<span class="text-danger" aria-hidden="true">✘</span>{% endif %}
-                <span><strong>OpenWA WhatsApp session:</strong> {{ diag.openwa_status }}{% if not diag.openwa_connected %} — open OpenWA and scan the QR{% endif %}</span>
-            </li>
-            <li class="list-group-item px-0 d-flex gap-2">
-                {% if diag.bot_phone %}<span class="text-success" aria-hidden="true">✔</span>{% else %}<span class="text-danger" aria-hidden="true">✘</span>{% endif %}
-                <span><strong>Bot WhatsApp number:</strong> {% if diag.bot_phone %}<span class="font-monospace fs-6">+{{ diag.bot_phone }}</span> — test by messaging exactly this number{% else %}unknown (session not linked){% endif %}</span>
-            </li>
-            <li class="list-group-item px-0 d-flex gap-2">
-                {% if diag.last_seen %}<span class="text-success" aria-hidden="true">✔</span>{% else %}<span class="text-warning" aria-hidden="true">!</span>{% endif %}
-                <span><strong>Last request from OpenWA:</strong> {% if diag.last_seen %}{{ diag.last_seen.at }}{% if diag.last_seen.event %} ({{ diag.last_seen.event }}){% endif %}{% else %}none recorded yet — if you just messaged the bot, OpenWA is not delivering: press 1-Click Sync Webhook{% endif %}</span>
-            </li>
-            <li class="list-group-item px-0 d-flex gap-2">
-                {% if diag.liafi_on %}<span class="text-success" aria-hidden="true">✔</span>{% else %}<span class="text-warning" aria-hidden="true">!</span>{% endif %}
-                <span><strong>LIAFI flow:</strong> {% if diag.liafi_on %}ON — send <span class="font-monospace">LIAFI</span> to start it{% else %}OFF — turn it on in Bot flows{% endif %}</span>
-            </li>
-        </ul>
-
-        <h6 class="fw-bold">Recent WhatsApp messages received</h6>
-        {% if diag.events %}
-        <div class="table-responsive">
-            <table class="table table-sm align-middle small mb-0">
-                <thead><tr><th scope="col">Time</th><th scope="col">From</th><th scope="col">Message</th><th scope="col">Result</th><th scope="col">Why</th></tr></thead>
-                <tbody>
-                {% for e in diag.events %}
-                <tr>
-                    <td class="text-nowrap">{{ e.at }}</td>
-                    <td class="font-monospace">{{ e.phone|default:"—" }}</td>
-                    <td>{{ e.text|default:"—" }}</td>
-                    <td>
-                        {% if e.outcome == "processed" %}<span class="badge bg-success">Replied</span>
-                        {% elif e.outcome == "reply_failed" %}<span class="badge bg-danger">Reply failed</span>
-                        {% elif e.outcome == "rejected" %}<span class="badge bg-danger">Rejected</span>
-                        {% else %}<span class="badge bg-secondary">Ignored</span>{% endif %}
-                    </td>
-                    <td>{{ e.detail }}</td>
-                </tr>
-                {% endfor %}
-                </tbody>
-            </table>
-        </div>
-        {% else %}
-        <div class="text-muted small">Nothing yet. Every WhatsApp message the bot receives will show here with what happened to it.</div>
-        {% endif %}
-    </div>
-</div>
-
-<!-- LIAFI analytics: where registrations stop, who is stuck, which plans were bought -->
-<div class="card border-0 shadow-sm rounded-4 mb-4" id="liafiAnalytics">
-    <div class="card-body p-4">
-        <h5 class="fw-bold mb-1"><i class="fa-solid fa-chart-column text-primary me-2"></i>LIAFI analytics</h5>
-        <div class="text-muted small mb-3">How far each WhatsApp registration got. Refresh the page for the latest numbers.</div>
-
-        <h6 class="fw-bold">Funnel</h6>
-        <div class="mb-4">
-            {% for row in liafi_analytics.funnel %}
-            <div class="d-flex align-items-center gap-2 mb-2">
-                <div class="small fw-bold" style="width: 190px;">{{ row.label }}</div>
-                <div class="progress flex-grow-1" style="height: 22px;" role="progressbar" aria-label="{{ row.label }}" aria-valuenow="{{ row.pct }}" aria-valuemin="0" aria-valuemax="100">
-                    <div class="progress-bar {% if forloop.last %}bg-success{% endif %}" style="width: {{ row.pct }}%;">{{ row.reached }}</div>
-                </div>
-                <div class="small text-muted" style="width: 48px;">{{ row.pct }}%</div>
-            </div>
-            {% endfor %}
-        </div>
-
-        <h6 class="fw-bold">Plans bought</h6>
-        {% if liafi_analytics.plans %}
-        <div class="table-responsive mb-4">
-            <table class="table table-sm align-middle small mb-0">
-                <thead><tr><th scope="col">Plan</th><th scope="col">Paid</th><th scope="col">Revenue (₹)</th></tr></thead>
-                <tbody>
-                {% for p in liafi_analytics.plans %}
-                <tr><td>{{ p.selected_plan|default:"—" }}</td><td>{{ p.count }}</td><td>{{ p.revenue|floatformat:0 }}</td></tr>
-                {% endfor %}
-                <tr class="fw-bold"><td>Total</td><td></td><td>{{ liafi_analytics.revenue|floatformat:0 }}</td></tr>
-                </tbody>
-            </table>
-        </div>
-        {% else %}
-        <div class="text-muted small mb-4">No LIAFI payments yet.</div>
-        {% endif %}
-
-        <h6 class="fw-bold">Stopped part-way ({{ liafi_analytics.stuck|length }})</h6>
-        {% if liafi_analytics.stuck %}
-        <div class="table-responsive">
-            <table class="table table-sm align-middle small mb-0">
-                <thead><tr><th scope="col">WhatsApp</th><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Stopped at</th><th scope="col">Last reply</th><th scope="col">Reminder sent</th></tr></thead>
-                <tbody>
-                {% for s in liafi_analytics.stuck %}
-                <tr>
-                    <td class="text-nowrap"><a href="https://wa.me/{{ s.phone }}" target="_blank" rel="noopener" class="font-monospace">+{{ s.phone }}</a></td>
-                    <td>{{ s.name|default:"—" }}</td>
-                    <td>{{ s.email|default:"—" }}</td>
-                    <td>{{ s.step }}{% if s.plan %} <span class="text-muted">({{ s.plan }})</span>{% endif %}</td>
-                    <td class="text-nowrap">{% if s.idle_hours is not None %}{{ s.idle_hours }} h ago{% else %}—{% endif %}</td>
-                    <td class="text-nowrap">{{ s.reminded|default:"—" }}</td>
-                </tr>
-                {% endfor %}
-                </tbody>
-            </table>
-        </div>
-        {% else %}
-        <div class="text-muted small">Nobody is stuck right now.</div>
-        {% endif %}
-    </div>
-</div>
-
-<!-- Bot flows: switch each WhatsApp conversation flow on or off -->
-<div class="card border-0 shadow-sm rounded-4 mb-4" id="botFlows">
-    <div class="card-body p-4">
-        <h5 class="fw-bold mb-1"><i class="fa-solid fa-toggle-on text-success me-2"></i>Bot flows</h5>
-        <div class="text-muted small mb-3">Turning a flow off stops new chats from starting it. Anyone already in the middle of it can still finish.</div>
-        <div class="list-group list-group-flush">
-            {% for flow in flows %}
-            <div class="list-group-item d-flex justify-content-between align-items-center gap-3 px-0">
-                <div>
-                    <label class="fw-bold mb-0" for="flow_{{ flow.key }}">{{ flow.label }}</label>
-                    <div class="small text-muted">{{ flow.help }}</div>
-                </div>
-                <div class="form-check form-switch m-0">
-                    <input class="form-check-input" type="checkbox" role="switch" style="width: 3em; height: 1.5em;"
-                           id="flow_{{ flow.key }}" data-flow="{{ flow.key }}" {% if flow.enabled %}checked{% endif %}
-                           onchange="toggleFlow(this)" aria-describedby="flowState_{{ flow.key }}">
-                    <span class="visually-hidden" id="flowState_{{ flow.key }}">{% if flow.enabled %}On{% else %}Off{% endif %}</span>
-                </div>
-            </div>
-            {% endfor %}
-        </div>
-    </div>
-</div>
-
-<!-- LIAFI cost & revenue: what one registration costs, and what the event cost and earned -->
-{% with c=liafi_costing r=liafi_costing.one_run a=liafi_costing.actual %}
-<div class="card border-0 shadow-sm rounded-4 mb-4" id="liafiCosts">
-    <div class="card-body p-4">
-        <h5 class="fw-bold mb-1"><i class="fa-solid fa-indian-rupee-sign text-success me-2"></i>LIAFI cost &amp; revenue</h5>
-        <p class="small text-muted mb-4">
-            Estimates for the official WhatsApp API number. The whole flow is the agent chatting with the bot, so every bot reply is a
-            <strong>service message</strong>. Meta lets the first {{ c.rates.free_service|floatformat:0 }} of these each month go free,
-            then charges ₹{{ c.rates.service_rate }} + {{ c.rates.gst_pct|floatformat:0 }}% GST each (₹{{ r.per_msg|floatformat:3 }}).
-            The figures below assume the free allowance is used up (worst case).
-        </p>
-
-        <h6 class="fw-bold">One agent, start to paid</h6>
-        <div class="table-responsive mb-3">
-            <table class="table table-sm align-middle mb-0" style="font-size: 13px;">
-                <thead><tr><th scope="col">Step</th><th scope="col" class="text-end">Bot messages (form)</th><th scope="col" class="text-end">Bot messages (typed)</th></tr></thead>
-                <tbody>
-                    {% for s in r.steps %}
-                    <tr><td>{{ forloop.counter }}. {{ s.label }}</td><td class="text-end">{{ s.form }}</td><td class="text-end">{{ s.typed }}</td></tr>
-                    {% endfor %}
-                    <tr class="fw-bold"><td>Messages per agent</td><td class="text-end">{{ r.msgs_form }}</td><td class="text-end">{{ r.msgs_typed }}</td></tr>
-                    <tr><td>WhatsApp cost per agent</td><td class="text-end">₹{{ r.form.whatsapp|floatformat:2 }}</td><td class="text-end">₹{{ r.typed.whatsapp|floatformat:2 }}</td></tr>
-                </tbody>
-            </table>
-        </div>
-
-        <div class="table-responsive mb-2">
-            <table class="table table-sm align-middle mb-0" style="font-size: 13px;">
-                <thead><tr><th scope="col">Plan (agent pays)</th><th scope="col" class="text-end">Collected</th><th scope="col" class="text-end">GST to govt</th><th scope="col" class="text-end">Razorpay fee</th><th scope="col" class="text-end">WhatsApp</th><th scope="col" class="text-end">You keep</th></tr></thead>
-                <tbody>
-                    {% for p in r.plans %}
-                    <tr{% if forloop.first %} class="fw-bold"{% endif %}>
-                        <td>{{ p.name }}{% if forloop.first %} <span class="badge bg-success-subtle text-success border border-success-subtle">LIAFI default</span>{% endif %}</td>
-                        <td class="text-end">₹{{ p.money.collected|floatformat:0 }}</td>
-                        <td class="text-end">₹{{ p.money.gst|floatformat:2 }}</td>
-                        <td class="text-end">₹{{ p.money.gateway|floatformat:2 }}</td>
-                        <td class="text-end">₹{{ p.money.whatsapp|floatformat:2 }}</td>
-                        <td class="text-end text-success">₹{{ p.money.net|floatformat:2 }}</td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-        <p class="small text-muted mb-4">
-            Razorpay: {{ c.rates.gateway_pct }}% of the amount + {{ c.rates.gst_pct|floatformat:0 }}% GST on that fee. A drop-off reminder adds one service message (₹{{ r.per_msg|floatformat:2 }}).
-            A message sent more than 24 hours after the agent's last message needs an approved <em>utility template</em> (₹{{ c.rates.utility_rate }} + GST); the bot sends plain replies, so on the official API it cannot reach that agent until they write again.
-        </p>
-
-        <h6 class="fw-bold">So far</h6>
-        <div class="row g-2 text-center mb-3">
-            <div class="col-6 col-md-3"><div class="border rounded-3 p-2"><div class="fs-5 fw-bold">{{ a.users }}</div><div class="small text-muted">Agents started</div></div></div>
-            <div class="col-6 col-md-3"><div class="border rounded-3 p-2"><div class="fs-5 fw-bold">{{ a.paid }} <span class="small text-muted">({{ a.conversion }}%)</span></div><div class="small text-muted">Paid</div></div></div>
-            <div class="col-6 col-md-3"><div class="border rounded-3 p-2"><div class="fs-5 fw-bold">{{ a.sent }}</div><div class="small text-muted">Bot messages sent ({{ a.per_user }} / agent)</div></div></div>
-            <div class="col-6 col-md-3"><div class="border rounded-3 p-2"><div class="fs-5 fw-bold">{{ a.received }}</div><div class="small text-muted">Messages from agents</div></div></div>
-        </div>
-        <div class="table-responsive mb-3">
-            <table class="table table-sm align-middle mb-0" style="font-size: 13px;">
-                <tbody>
-                    <tr><td>Collected from LIAFI agents (incl. GST)</td><td class="text-end">₹{{ a.revenue|floatformat:2 }}</td></tr>
-                    <tr><td>GST to pay the government</td><td class="text-end">− ₹{{ a.gst|floatformat:2 }}</td></tr>
-                    <tr><td>Razorpay fees</td><td class="text-end">− ₹{{ a.gateway|floatformat:2 }}</td></tr>
-                    <tr><td>WhatsApp messages ({{ a.sent }} × ₹{{ r.per_msg|floatformat:3 }}, incl. {{ a.reminders }} reminders)</td><td class="text-end">− ₹{{ a.whatsapp|floatformat:2 }}</td></tr>
-                    <tr class="fw-bold"><td>You keep</td><td class="text-end text-success">₹{{ a.net|floatformat:2 }}</td></tr>
-                    <tr><td>WhatsApp cost per agent who started / per paid agent</td><td class="text-end">₹{{ a.per_user_cost|floatformat:2 }} / ₹{{ a.per_paid_cost|floatformat:2 }}</td></tr>
-                    <tr><td>This month, whole bot number: {{ a.month_sent }} messages sent, {{ a.month_billable }} over the free {{ c.rates.free_service|floatformat:0 }}</td><td class="text-end">₹{{ a.month_bill|floatformat:2 }}</td></tr>
-                    {% if a.failed %}<tr class="text-danger"><td>Messages that failed to send (not charged)</td><td class="text-end">{{ a.failed }}</td></tr>{% endif %}
-                </tbody>
-            </table>
-        </div>
-
-        <details>
-            <summary class="small fw-bold">Rates (check your Meta and Razorpay rate cards)</summary>
-            <form class="row g-2 mt-2" onsubmit="saveLiafiCosts(event)">
-                {% for s in c.settings %}
-                <div class="col-md-4">
-                    <label class="form-label small" for="cost_{{ s.key }}">{{ s.label }}</label>
-                    <input type="number" step="any" min="0" class="form-control form-control-sm liafi-cost" id="cost_{{ s.key }}" data-key="{{ s.key }}" value="{{ s.value }}">
-                </div>
-                {% endfor %}
-                <div class="col-12 d-flex justify-content-end">
-                    <button type="submit" class="btn btn-sm btn-success fw-bold" id="btnSaveLiafiCosts">Save rates</button>
-                </div>
-            </form>
-        </details>
-    </div>
-</div>
-{% endwith %}
-
-<!-- LIAFI General Council Meeting: WhatsApp registration flow -->
-<div class="card border-0 shadow-sm rounded-4 mb-4" id="liafiPanel">
-    <div class="card-body p-4">
-        <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
-            <div>
-                <h5 class="fw-bold mb-1"><i class="fa-solid fa-calendar-check text-success me-2"></i>LIAFI Event Flow</h5>
-                <div class="text-muted small">
-                    Agents send <strong class="font-monospace">LIAFI</strong> to this WhatsApp number to register. Turn the flow and event mode on or off in <a href="#botFlows">Bot flows</a>.
-                </div>
-            </div>
-            <a href="{% url 'admin_wa_liafi_flow' %}" class="btn btn-sm btn-success fw-bold">
-                <i class="fa-solid fa-diagram-project me-1"></i> View &amp; edit the flow messages
-            </a>
-        </div>
-
-        <div class="row g-3 mb-4 text-center">
-            <div class="col-6 col-md">
-                <div class="border rounded-3 p-3"><div class="fs-4 fw-bold">{{ liafi_stats.registered }}</div><div class="small text-muted">Registered</div></div>
-            </div>
-            <div class="col-6 col-md">
-                <div class="border rounded-3 p-3"><div class="fs-4 fw-bold text-success">{{ liafi_stats.paid }}</div><div class="small text-muted">Paid</div></div>
-            </div>
-        </div>
-
-        <form id="liafiForm" onsubmit="saveLiafi(event)">
-            <div class="row g-3">
-                <div class="col-md-6">
-                    <label class="form-label small fw-bold" for="liafiApp">App download link</label>
-                    <input type="url" class="form-control" id="liafiApp" placeholder="{{ liafi.app_link|default:'https://play.google.com/store/apps/details?id=...' }}" value="{{ liafi.app_link_override }}">
-                    <div class="form-text">Leave empty to use the Android store link from App Version{% if liafi.app_link %} ({{ liafi.app_link }}){% else %} (none set){% endif %}.</div>
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label small fw-bold" for="liafiSales">PadosiAgent Sales number</label>
-                    <input type="tel" class="form-control" id="liafiSales" placeholder="+91 98765 43210" value="{{ liafi.sales_number }}">
-                    <div class="form-text">Shown to agents: {{ liafi.sales_effective|default:"— (not set)" }}</div>
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label small fw-bold" for="liafiSupport">PadosiAgent Support number</label>
-                    <input type="tel" class="form-control" id="liafiSupport" placeholder="+91 98765 43210" value="{{ liafi.support_number }}">
-                    <div class="form-text">Shown to agents: {{ liafi.support_effective|default:"— (not set)" }}</div>
-                </div>
-                <div class="col-md-6">
-                    <div class="form-check form-switch mt-md-4">
-                        <input class="form-check-input" type="checkbox" role="switch" id="liafiReminderOn" {% if liafi_analytics.reminders.enabled %}checked{% endif %}>
-                        <label class="form-check-label fw-bold" for="liafiReminderOn">Send a WhatsApp reminder to people who stop part-way</label>
-                    </div>
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label small fw-bold" for="liafiReminderHours">Remind after (hours without a reply)</label>
-                    <input type="number" class="form-control" id="liafiReminderHours" min="1" max="72" step="1" value="{{ liafi_analytics.reminders.hours }}">
-                    <div class="form-text">One reminder per step, only 9 am–9 pm, never to people who already paid.</div>
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label small fw-bold" for="liafiContactImage">Contact Us picture (optional)</label>
-                    <input type="url" class="form-control" id="liafiContactImage" placeholder="https://.../visiting-card.jpg" value="{{ liafi.contact_image }}">
-                    <div class="form-text">When an agent taps <em>Contact Us</em>, this picture is sent first, then Sales and Support as contact cards they can save in one tap. Leave empty to send only the cards.{% if liafi.contact_image %} <a href="{{ liafi.contact_image }}" target="_blank" rel="noopener">View picture</a>{% endif %}</div>
-                </div>
-                <div class="col-md-6">
-                    <label class="form-label small fw-bold" for="liafiFormFlowId">Registration form (WhatsApp Flow ID)</label>
-                    <div class="input-group">
-                        <input type="text" inputmode="numeric" class="form-control" id="liafiFormFlowId" placeholder="Empty = name, email, branch code asked one by one" value="{{ liafi.form_flow_id }}">
-                        <button type="button" class="btn btn-outline-success fw-bold" id="btnLiafiCreateForm" onclick="createLiafiForm()">Create form on WhatsApp</button>
-                    </div>
-                    <div class="form-text">Official WhatsApp (Cloud API) number only. Agents tap <em>Fill details</em> and enter name, email and branch code in one form. Menus are sent as buttons on that number too.</div>
-                </div>
-                <div class="col-12 d-flex justify-content-end">
-                    <button type="submit" class="btn btn-success fw-bold px-4" id="btnSaveLiafi">
-                        <i class="fa-solid fa-floppy-disk me-1"></i> Save LIAFI settings
-                    </button>
-                </div>
-            </div>
-        </form>
-    </div>
-</div>
-
+<div class="tab-content" id="hubTabContent">
+<div class="tab-pane fade show active" id="tab-overview" role="tabpanel" aria-labelledby="tab-overview-btn" tabindex="0">
 <!-- Row 1: Live OpenWA Device Connection & QR Code Hub -->
 <div class="row g-4 mb-4">
     <!-- Server & Session Health Details -->
@@ -498,7 +163,7 @@
                         <div class="p-3 bg-light rounded-3">
                             <div class="text-muted small fw-semibold">Connected WhatsApp Number</div>
                             <div class="fw-bold text-success mt-1" style="font-size: 14px;">
-                                {% if openwa_status.phone %}+{{ openwa_status.phone }}{% else %}<span class="text-muted">Unlinked (Scan QR)</span>{% endif %}
+                                {% if openwa_status.phone %}{% if openwa_status.phone|slice:":1" != "+" %}+{% endif %}{{ openwa_status.phone }}{% else %}<span class="text-muted">Unlinked (Scan QR)</span>{% endif %}
                             </div>
                         </div>
                     </div>
@@ -553,7 +218,7 @@
                             <i class="fa-solid fa-check text-success" style="font-size: 32px;"></i>
                         </div>
                         <h6 class="fw-bold text-success mb-1">WhatsApp Connected &amp; Online!</h6>
-                        <p class="text-muted small mb-0">Active Phone: <strong>+{{ openwa_status.phone }}</strong></p>
+                        <p class="text-muted small mb-0">Active Phone: <strong>{% if openwa_status.phone|slice:":1" != "+" %}+{% endif %}{{ openwa_status.phone }}</strong></p>
                         <div class="mt-3">
                             <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2 rounded-pill">
                                 Ready for Outbound &amp; Inbound Messages
@@ -717,6 +382,402 @@
         </div>
     </div>
 </div>
+</div>
+
+<div class="tab-pane fade" id="tab-liafi" role="tabpanel" aria-labelledby="tab-liafi-btn" tabindex="0">
+<!-- LIAFI General Council Meeting: WhatsApp registration flow -->
+<div class="card border-0 shadow-sm rounded-4 mb-4" id="liafiPanel">
+    <div class="card-body p-4">
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 mb-3">
+            <div>
+                <h5 class="fw-bold mb-1"><i class="fa-solid fa-calendar-check text-success me-2"></i>LIAFI Event Flow</h5>
+                <div class="text-muted small">
+                    Agents send <strong class="font-monospace">LIAFI</strong> to this WhatsApp number to register. Turn the flow and event mode on or off in <a href="#botFlows">Bot flows</a>.
+                </div>
+            </div>
+            <a href="{% url 'admin_wa_liafi_flow' %}" class="btn btn-sm btn-success fw-bold">
+                <i class="fa-solid fa-diagram-project me-1"></i> View &amp; edit the flow messages
+            </a>
+        </div>
+
+        <div class="row g-3 mb-4 text-center">
+            <div class="col-6 col-md">
+                <div class="border rounded-3 p-3"><div class="fs-4 fw-bold">{{ liafi_stats.registered }}</div><div class="small text-muted">Registered</div></div>
+            </div>
+            <div class="col-6 col-md">
+                <div class="border rounded-3 p-3"><div class="fs-4 fw-bold text-success">{{ liafi_stats.paid }}</div><div class="small text-muted">Paid</div></div>
+            </div>
+        </div>
+
+        <form id="liafiForm" onsubmit="saveLiafi(event)">
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold" for="liafiApp">App download link</label>
+                    <input type="url" class="form-control" id="liafiApp" placeholder="{{ liafi.app_link|default:'https://play.google.com/store/apps/details?id=...' }}" value="{{ liafi.app_link_override }}">
+                    <div class="form-text">Leave empty to use the Android store link from App Version{% if liafi.app_link %} ({{ liafi.app_link }}){% else %} (none set){% endif %}.</div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold" for="liafiSales">PadosiAgent Sales number</label>
+                    <input type="tel" class="form-control" id="liafiSales" placeholder="+91 98765 43210" value="{{ liafi.sales_number }}">
+                    <div class="form-text">Shown to agents: {{ liafi.sales_effective|default:"— (not set)" }}</div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold" for="liafiSupport">PadosiAgent Support number</label>
+                    <input type="tel" class="form-control" id="liafiSupport" placeholder="+91 98765 43210" value="{{ liafi.support_number }}">
+                    <div class="form-text">Shown to agents: {{ liafi.support_effective|default:"— (not set)" }}</div>
+                </div>
+                <div class="col-md-6">
+                    <div class="form-check form-switch mt-md-4">
+                        <input class="form-check-input" type="checkbox" role="switch" id="liafiReminderOn" {% if liafi_analytics.reminders.enabled %}checked{% endif %}>
+                        <label class="form-check-label fw-bold" for="liafiReminderOn">Send a WhatsApp reminder to people who stop part-way</label>
+                    </div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold" for="liafiReminderHours">Remind after (hours without a reply)</label>
+                    <input type="number" class="form-control" id="liafiReminderHours" min="1" max="72" step="1" value="{{ liafi_analytics.reminders.hours }}">
+                    <div class="form-text">One reminder per step, only 9 am–9 pm, never to people who already paid.</div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold" for="liafiContactImage">Contact Us picture (optional)</label>
+                    <input type="url" class="form-control" id="liafiContactImage" placeholder="https://.../visiting-card.jpg" value="{{ liafi.contact_image }}">
+                    <div class="form-text">When an agent taps <em>Contact Us</em>, this picture is sent first, then Sales and Support as contact cards they can save in one tap. Leave empty to send only the cards.{% if liafi.contact_image %} <a href="{{ liafi.contact_image }}" target="_blank" rel="noopener">View picture</a>{% endif %}</div>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label small fw-bold" for="liafiFormFlowId">Registration form (WhatsApp Flow ID)</label>
+                    <div class="input-group">
+                        <input type="text" inputmode="numeric" class="form-control" id="liafiFormFlowId" placeholder="Empty = name, email, branch code asked one by one" value="{{ liafi.form_flow_id }}">
+                        <button type="button" class="btn btn-outline-success fw-bold" id="btnLiafiCreateForm" onclick="createLiafiForm()">Create form on WhatsApp</button>
+                    </div>
+                    <div class="form-text">Official WhatsApp (Cloud API) number only. Agents tap <em>Fill details</em> and enter name, email and branch code in one form. Menus are sent as buttons on that number too.</div>
+                </div>
+                <div class="col-12 d-flex justify-content-end">
+                    <button type="submit" class="btn btn-success fw-bold px-4" id="btnSaveLiafi">
+                        <i class="fa-solid fa-floppy-disk me-1"></i> Save LIAFI settings
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- LIAFI analytics: where registrations stop, who is stuck, which plans were bought -->
+<div class="card border-0 shadow-sm rounded-4 mb-4" id="liafiAnalytics">
+    <div class="card-body p-4">
+        <h5 class="fw-bold mb-1"><i class="fa-solid fa-chart-column text-primary me-2"></i>LIAFI analytics</h5>
+        <div class="text-muted small mb-3">How far each WhatsApp registration got. Refresh the page for the latest numbers.</div>
+
+        <h6 class="fw-bold">Funnel</h6>
+        <div class="mb-4">
+            {% for row in liafi_analytics.funnel %}
+            <div class="d-flex align-items-center gap-2 mb-2">
+                <div class="small fw-bold" style="width: 190px;">{{ row.label }}</div>
+                <div class="progress flex-grow-1" style="height: 22px;" role="progressbar" aria-label="{{ row.label }}" aria-valuenow="{{ row.pct }}" aria-valuemin="0" aria-valuemax="100">
+                    <div class="progress-bar {% if forloop.last %}bg-success{% endif %}" style="width: {{ row.pct }}%;">{{ row.reached }}</div>
+                </div>
+                <div class="small text-muted" style="width: 48px;">{{ row.pct }}%</div>
+            </div>
+            {% endfor %}
+        </div>
+
+        <h6 class="fw-bold">Plans bought</h6>
+        {% if liafi_analytics.plans %}
+        <div class="table-responsive mb-4">
+            <table class="table table-sm align-middle small mb-0">
+                <thead><tr><th scope="col">Plan</th><th scope="col">Paid</th><th scope="col">Revenue (₹)</th></tr></thead>
+                <tbody>
+                {% for p in liafi_analytics.plans %}
+                <tr><td>{{ p.selected_plan|default:"—" }}</td><td>{{ p.count }}</td><td>{{ p.revenue|floatformat:0 }}</td></tr>
+                {% endfor %}
+                <tr class="fw-bold"><td>Total</td><td></td><td>{{ liafi_analytics.revenue|floatformat:0 }}</td></tr>
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-muted small mb-4">No LIAFI payments yet.</div>
+        {% endif %}
+
+        <h6 class="fw-bold">Stopped part-way ({{ liafi_analytics.stuck|length }})</h6>
+        {% if liafi_analytics.stuck %}
+        <div class="table-responsive">
+            <table class="table table-sm align-middle small mb-0">
+                <thead><tr><th scope="col">WhatsApp</th><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Stopped at</th><th scope="col">Last reply</th><th scope="col">Reminder sent</th></tr></thead>
+                <tbody>
+                {% for s in liafi_analytics.stuck %}
+                <tr>
+                    <td class="text-nowrap"><a href="https://wa.me/{{ s.phone }}" target="_blank" rel="noopener" class="font-monospace">+{{ s.phone }}</a></td>
+                    <td>{{ s.name|default:"—" }}</td>
+                    <td>{{ s.email|default:"—" }}</td>
+                    <td>{{ s.step }}{% if s.plan %} <span class="text-muted">({{ s.plan }})</span>{% endif %}</td>
+                    <td class="text-nowrap">{% if s.idle_hours is not None %}{{ s.idle_hours }} h ago{% else %}—{% endif %}</td>
+                    <td class="text-nowrap">{{ s.reminded|default:"—" }}</td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-muted small">Nobody is stuck right now.</div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- LIAFI cost & revenue: what one registration costs, and what the event cost and earned -->
+{% with c=liafi_costing r=liafi_costing.one_run a=liafi_costing.actual %}
+<div class="card border-0 shadow-sm rounded-4 mb-4" id="liafiCosts">
+    <div class="card-body p-4">
+        <h5 class="fw-bold mb-1"><i class="fa-solid fa-indian-rupee-sign text-success me-2"></i>LIAFI cost &amp; revenue</h5>
+        <p class="small text-muted mb-4">
+            Estimates for the official WhatsApp API number. The whole flow is the agent chatting with the bot, so every bot reply is a
+            <strong>service message</strong>. Meta lets the first {{ c.rates.free_service|floatformat:0 }} of these each month go free,
+            then charges ₹{{ c.rates.service_rate }} + {{ c.rates.gst_pct|floatformat:0 }}% GST each (₹{{ r.per_msg|floatformat:3 }}).
+            The figures below assume the free allowance is used up (worst case).
+        </p>
+
+        <h6 class="fw-bold">One agent, start to paid</h6>
+        <div class="table-responsive mb-3">
+            <table class="table table-sm align-middle mb-0" style="font-size: 13px;">
+                <thead><tr><th scope="col">Step</th><th scope="col" class="text-end">Bot messages (form)</th><th scope="col" class="text-end">Bot messages (typed)</th></tr></thead>
+                <tbody>
+                    {% for s in r.steps %}
+                    <tr><td>{{ forloop.counter }}. {{ s.label }}</td><td class="text-end">{{ s.form }}</td><td class="text-end">{{ s.typed }}</td></tr>
+                    {% endfor %}
+                    <tr class="fw-bold"><td>Messages per agent</td><td class="text-end">{{ r.msgs_form }}</td><td class="text-end">{{ r.msgs_typed }}</td></tr>
+                    <tr><td>WhatsApp cost per agent</td><td class="text-end">₹{{ r.form.whatsapp|floatformat:2 }}</td><td class="text-end">₹{{ r.typed.whatsapp|floatformat:2 }}</td></tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="table-responsive mb-2">
+            <table class="table table-sm align-middle mb-0" style="font-size: 13px;">
+                <thead><tr><th scope="col">Plan (agent pays)</th><th scope="col" class="text-end">Collected</th><th scope="col" class="text-end">GST to govt</th><th scope="col" class="text-end">Razorpay fee</th><th scope="col" class="text-end">WhatsApp</th><th scope="col" class="text-end">You keep</th></tr></thead>
+                <tbody>
+                    {% for p in r.plans %}
+                    <tr{% if forloop.first %} class="fw-bold"{% endif %}>
+                        <td>{{ p.name }}{% if forloop.first %} <span class="badge bg-success-subtle text-success border border-success-subtle">LIAFI default</span>{% endif %}</td>
+                        <td class="text-end">₹{{ p.money.collected|floatformat:0 }}</td>
+                        <td class="text-end">₹{{ p.money.gst|floatformat:2 }}</td>
+                        <td class="text-end">₹{{ p.money.gateway|floatformat:2 }}</td>
+                        <td class="text-end">₹{{ p.money.whatsapp|floatformat:2 }}</td>
+                        <td class="text-end text-success">₹{{ p.money.net|floatformat:2 }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="small text-muted mb-4">
+            Razorpay: {{ c.rates.gateway_pct }}% of the amount + {{ c.rates.gst_pct|floatformat:0 }}% GST on that fee. A drop-off reminder adds one service message (₹{{ r.per_msg|floatformat:2 }}).
+            A message sent more than 24 hours after the agent's last message needs an approved <em>utility template</em> (₹{{ c.rates.utility_rate }} + GST); the bot sends plain replies, so on the official API it cannot reach that agent until they write again.
+        </p>
+
+        <h6 class="fw-bold">So far</h6>
+        <div class="row g-2 text-center mb-3">
+            <div class="col-6 col-md-3"><div class="border rounded-3 p-2"><div class="fs-5 fw-bold">{{ a.users }}</div><div class="small text-muted">Agents started</div></div></div>
+            <div class="col-6 col-md-3"><div class="border rounded-3 p-2"><div class="fs-5 fw-bold">{{ a.paid }} <span class="small text-muted">({{ a.conversion }}%)</span></div><div class="small text-muted">Paid</div></div></div>
+            <div class="col-6 col-md-3"><div class="border rounded-3 p-2"><div class="fs-5 fw-bold">{{ a.sent }}</div><div class="small text-muted">Bot messages sent ({{ a.per_user }} / agent)</div></div></div>
+            <div class="col-6 col-md-3"><div class="border rounded-3 p-2"><div class="fs-5 fw-bold">{{ a.received }}</div><div class="small text-muted">Messages from agents</div></div></div>
+        </div>
+        <div class="table-responsive mb-3">
+            <table class="table table-sm align-middle mb-0" style="font-size: 13px;">
+                <tbody>
+                    <tr><td>Collected from LIAFI agents (incl. GST)</td><td class="text-end">₹{{ a.revenue|floatformat:2 }}</td></tr>
+                    <tr><td>GST to pay the government</td><td class="text-end">− ₹{{ a.gst|floatformat:2 }}</td></tr>
+                    <tr><td>Razorpay fees</td><td class="text-end">− ₹{{ a.gateway|floatformat:2 }}</td></tr>
+                    <tr><td>WhatsApp messages ({{ a.sent }} × ₹{{ r.per_msg|floatformat:3 }}, incl. {{ a.reminders }} reminders)</td><td class="text-end">− ₹{{ a.whatsapp|floatformat:2 }}</td></tr>
+                    <tr class="fw-bold"><td>You keep</td><td class="text-end text-success">₹{{ a.net|floatformat:2 }}</td></tr>
+                    <tr><td>WhatsApp cost per agent who started / per paid agent</td><td class="text-end">₹{{ a.per_user_cost|floatformat:2 }} / ₹{{ a.per_paid_cost|floatformat:2 }}</td></tr>
+                    <tr><td>This month, whole bot number: {{ a.month_sent }} messages sent, {{ a.month_billable }} over the free {{ c.rates.free_service|floatformat:0 }}</td><td class="text-end">₹{{ a.month_bill|floatformat:2 }}</td></tr>
+                    {% if a.failed %}<tr class="text-danger"><td>Messages that failed to send (not charged)</td><td class="text-end">{{ a.failed }}</td></tr>{% endif %}
+                </tbody>
+            </table>
+        </div>
+
+        <details>
+            <summary class="small fw-bold">Rates (check your Meta and Razorpay rate cards)</summary>
+            <form class="row g-2 mt-2" onsubmit="saveLiafiCosts(event)">
+                {% for s in c.settings %}
+                <div class="col-md-4">
+                    <label class="form-label small" for="cost_{{ s.key }}">{{ s.label }}</label>
+                    <input type="number" step="any" min="0" class="form-control form-control-sm liafi-cost" id="cost_{{ s.key }}" data-key="{{ s.key }}" value="{{ s.value }}">
+                </div>
+                {% endfor %}
+                <div class="col-12 d-flex justify-content-end">
+                    <button type="submit" class="btn btn-sm btn-success fw-bold" id="btnSaveLiafiCosts">Save rates</button>
+                </div>
+            </form>
+        </details>
+    </div>
+</div>
+{% endwith %}
+</div>
+
+<div class="tab-pane fade" id="tab-flows" role="tabpanel" aria-labelledby="tab-flows-btn" tabindex="0">
+<!-- Bot flows: switch each WhatsApp conversation flow on or off -->
+<div class="card border-0 shadow-sm rounded-4 mb-4" id="botFlows">
+    <div class="card-body p-4">
+        <h5 class="fw-bold mb-1"><i class="fa-solid fa-toggle-on text-success me-2"></i>Bot flows</h5>
+        <div class="text-muted small mb-3">Turning a flow off stops new chats from starting it. Anyone already in the middle of it can still finish.</div>
+        <div class="list-group list-group-flush">
+            {% for flow in flows %}
+            <div class="list-group-item d-flex justify-content-between align-items-center gap-3 px-0">
+                <div>
+                    <label class="fw-bold mb-0" for="flow_{{ flow.key }}">{{ flow.label }}</label>
+                    <div class="small text-muted">{{ flow.help }}</div>
+                </div>
+                <div class="form-check form-switch m-0">
+                    <input class="form-check-input" type="checkbox" role="switch" style="width: 3em; height: 1.5em;"
+                           id="flow_{{ flow.key }}" data-flow="{{ flow.key }}" {% if flow.enabled %}checked{% endif %}
+                           onchange="toggleFlow(this)" aria-describedby="flowState_{{ flow.key }}">
+                    <span class="visually-hidden" id="flowState_{{ flow.key }}">{% if flow.enabled %}On{% else %}Off{% endif %}</span>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+</div>
+
+<div class="tab-pane fade" id="tab-connection" role="tabpanel" aria-labelledby="tab-connection-btn" tabindex="0">
+<!-- Multi-Server & Cross-Domain Bridge Banner -->
+<div class="card border-0 shadow-sm rounded-4 mb-4" style="background: linear-gradient(135deg, #f0fdf4 0%, #ffffff 100%); border-left: 5px solid #10b981 !important;">
+    <div class="card-body py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
+        <div class="d-flex align-items-center gap-3">
+            <div style="width: 46px; height: 46px; border-radius: 12px; background: rgba(16, 185, 129, 0.15); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                <i class="fa-solid fa-network-wired text-success fs-5"></i>
+            </div>
+            <div>
+                <div class="fw-bold text-dark d-flex align-items-center gap-2">
+                    <span>Multi-Server / Cross-Domain Bridge</span>
+                    {% if openwa_status.online %}
+                    <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 rounded-pill" style="font-size: 11px;">
+                        <i class="fa-solid fa-circle-check me-1"></i> OpenWA Connected ({{ openwa_status.latency_ms }}ms)
+                    </span>
+                    {% else %}
+                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 rounded-pill" style="font-size: 11px;">
+                        <i class="fa-solid fa-triangle-exclamation me-1"></i> OpenWA Unreachable
+                    </span>
+                    {% endif %}
+                </div>
+                <div class="text-muted small mt-1">
+                    <span class="me-3">
+                        <i class="fa-solid fa-server text-muted me-1"></i> OpenWA Host: <strong class="font-monospace text-primary">{{ openwa_config.base_url }}</strong>
+                    </span>
+                    <span>
+                        <i class="fa-solid fa-satellite-dish text-muted me-1"></i> Webhook Inbound: <strong class="font-monospace text-dark" id="displayWebhookUrl">{{ current_webhook_url }}</strong>
+                        <button type="button" class="btn btn-link btn-sm p-0 ms-1 text-decoration-none" onclick="copyWebhookUrl()" title="Copy Webhook URL">
+                            <i class="fa-regular fa-copy text-muted"></i>
+                        </button>
+                    </span>
+                </div>
+            </div>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-outline-success fw-bold px-3 py-2" id="btnSyncWebhook" onclick="syncWebhookToOpenWA()">
+                <i class="fa-solid fa-cloud-arrow-up me-1"></i> 1-Click Sync Webhook
+            </button>
+            <button type="button" class="btn btn-sm btn-dark fw-bold px-3 py-2" data-bs-toggle="modal" data-bs-target="#remoteConfigModal">
+                <i class="fa-solid fa-sliders me-1"></i> Server Settings
+            </button>
+        </div>
+    </div>
+</div>
+
+<!-- Live diagnostics: every link between WhatsApp and the bot, and what happened to recent messages -->
+<div class="card border-0 shadow-sm rounded-4 mb-4" id="liveDiagnostics">
+    <div class="card-body p-4">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <div>
+                <h5 class="fw-bold mb-1"><i class="fa-solid fa-stethoscope text-primary me-2"></i>Live diagnostics</h5>
+                <div class="text-muted small">Send a WhatsApp message to the bot number, then press Refresh to see what happened to it.</div>
+            </div>
+            <div class="d-flex gap-2">
+                <button type="button" class="btn btn-sm btn-primary fw-bold" id="btnPipelineTest" onclick="runPipelineTest()"><i class="fa-solid fa-vial me-1"></i> Run full connection test</button>
+                <a href="#liveDiagnostics" onclick="location.reload(); return false;" class="btn btn-sm btn-outline-primary fw-bold"><i class="fa-solid fa-rotate me-1"></i> Refresh</a>
+            </div>
+        </div>
+        <div id="pipelineResult" class="mb-3" role="status" aria-live="polite" hidden>
+            <ul class="list-group mb-2" id="pipelineSteps"></ul>
+            <div class="alert mb-0 fw-bold" id="pipelineVerdict"></div>
+        </div>
+
+        <ul class="list-group list-group-flush mb-3">
+            <li class="list-group-item px-0 d-flex gap-2">
+                {% if diag.bot_on %}<span class="text-success" aria-hidden="true">✔</span>{% else %}<span class="text-danger" aria-hidden="true">✘</span>{% endif %}
+                <span><strong>Bot master switch:</strong> {% if diag.bot_on %}ON{% else %}OFF — press the Bot button above{% endif %}</span>
+            </li>
+            <li class="list-group-item px-0 d-flex gap-2">
+                {% if diag.secret_set %}<span class="text-success" aria-hidden="true">✔</span>{% else %}<span class="text-danger" aria-hidden="true">✘</span>{% endif %}
+                <span><strong>Webhook secret on this server:</strong> {% if diag.secret_set %}set{% else %}NOT set — add WA_BOT_WEBHOOK_SECRET to the server .env and restart{% endif %}</span>
+            </li>
+            <li class="list-group-item px-0 d-flex gap-2">
+                {% if diag.openwa_connected %}<span class="text-success" aria-hidden="true">✔</span>{% else %}<span class="text-danger" aria-hidden="true">✘</span>{% endif %}
+                <span><strong>OpenWA WhatsApp session:</strong> {{ diag.openwa_status }}{% if not diag.openwa_connected %} — open OpenWA and scan the QR{% endif %}</span>
+            </li>
+            <li class="list-group-item px-0 d-flex gap-2">
+                {% if diag.bot_phone %}<span class="text-success" aria-hidden="true">✔</span>{% else %}<span class="text-danger" aria-hidden="true">✘</span>{% endif %}
+                <span><strong>Bot WhatsApp number:</strong> {% if diag.bot_phone %}<span class="font-monospace fs-6">+{{ diag.bot_phone }}</span> — test by messaging exactly this number{% else %}unknown (session not linked){% endif %}</span>
+            </li>
+            <li class="list-group-item px-0 d-flex gap-2">
+                {% if diag.last_seen %}<span class="text-success" aria-hidden="true">✔</span>{% else %}<span class="text-warning" aria-hidden="true">!</span>{% endif %}
+                <span><strong>Last request from OpenWA:</strong> {% if diag.last_seen %}{{ diag.last_seen.at }}{% if diag.last_seen.event %} ({{ diag.last_seen.event }}){% endif %}{% else %}none recorded yet — if you just messaged the bot, OpenWA is not delivering: press 1-Click Sync Webhook{% endif %}</span>
+            </li>
+            <li class="list-group-item px-0 d-flex gap-2">
+                {% if diag.liafi_on %}<span class="text-success" aria-hidden="true">✔</span>{% else %}<span class="text-warning" aria-hidden="true">!</span>{% endif %}
+                <span><strong>LIAFI flow:</strong> {% if diag.liafi_on %}ON — send <span class="font-monospace">LIAFI</span> to start it{% else %}OFF — turn it on in Bot flows{% endif %}</span>
+            </li>
+        </ul>
+
+        <h6 class="fw-bold">Recent WhatsApp messages received</h6>
+        {% if diag.events %}
+        <div class="table-responsive">
+            <table class="table table-sm align-middle small mb-0">
+                <thead><tr><th scope="col">Time</th><th scope="col">From</th><th scope="col">Message</th><th scope="col">Result</th><th scope="col">Why</th></tr></thead>
+                <tbody>
+                {% for e in diag.events %}
+                <tr>
+                    <td class="text-nowrap">{{ e.at }}</td>
+                    <td class="font-monospace">{{ e.phone|default:"—" }}</td>
+                    <td>{{ e.text|default:"—" }}</td>
+                    <td>
+                        {% if e.outcome == "processed" %}<span class="badge bg-success">Replied</span>
+                        {% elif e.outcome == "reply_failed" %}<span class="badge bg-danger">Reply failed</span>
+                        {% elif e.outcome == "rejected" %}<span class="badge bg-danger">Rejected</span>
+                        {% else %}<span class="badge bg-secondary">Ignored</span>{% endif %}
+                    </td>
+                    <td>{{ e.detail }}</td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="text-muted small">Nothing yet. Every WhatsApp message the bot receives will show here with what happened to it.</div>
+        {% endif %}
+    </div>
+</div>
+</div>
+</div>
+
+<script>
+    // Tabs follow the URL hash, so links like #liafiPanel, #botFlows or #tab-liafi open the right tab.
+    (function () {
+        function openFor(hash) {
+            var target = hash && document.getElementById(hash.slice(1));
+            if (!target) return;
+            var pane = target.classList.contains('tab-pane') ? target : target.closest('.tab-pane');
+            if (!pane) return;
+            var button = document.querySelector('[data-bs-target="#' + pane.id + '"]');
+            if (button) bootstrap.Tab.getOrCreateInstance(button).show();
+            if (target !== pane) setTimeout(function () { target.scrollIntoView({behavior: 'smooth', block: 'start'}); }, 200);
+        }
+        document.querySelectorAll('#hubTabs [data-bs-toggle="tab"]').forEach(function (button) {
+            button.addEventListener('shown.bs.tab', function () {
+                history.replaceState(null, '', button.getAttribute('data-bs-target'));
+            });
+        });
+        window.addEventListener('hashchange', function () { openFor(location.hash); });
+        openFor(location.hash);
+    })();
+</script>
 
 <!-- Modal: Send Test Message -->
 <div class="modal fade" id="testMessageModal" tabindex="-1" aria-hidden="true">
