@@ -7,6 +7,7 @@ from ..views.invoices import (
     admin_verify_promo,
     preview_invoice,
     edit_invoice,
+    delete_invoice,
     download_invoice,
     save_sheet_url,
     sync_sheet,
@@ -20,6 +21,8 @@ urlpatterns = [
     path("admin/invoices/verify-promo/", admin_verify_promo, name="admin_invoices_verify_promo"),
     path("admin/invoices/<int:invoice_id>/preview/", preview_invoice, name="admin_invoice_preview"),
     path("admin/invoices/<int:invoice_id>/edit/", edit_invoice, name="admin_invoice_edit"),
+    # Super Admin only (not in registry.ROUTE_PERMISSIONS).
+    path("admin/invoices/<int:invoice_id>/delete/", delete_invoice, name="admin_invoice_delete"),
     path("admin/invoices/<int:invoice_id>/download/", download_invoice, name="admin_invoice_download"),
     path("admin/invoices/settings/url/", save_sheet_url, name="admin_invoice_save_sheet_url"),
     path("admin/invoices/sync/", sync_sheet, name="admin_invoice_sync_sheet"),

@@ -184,3 +184,52 @@ class PrivateFileCacheTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("no-store", response["Cache-Control"])
         self.assertIn("private", response["Cache-Control"])
+
+
+class InvoiceDeleteTests(TestCase):
+    def setUp(self):
+        self.agent = Agent.objects.create(fullname="Test", email="d@example.com", mobile="9800000053",
+                                          status="active")
+        self.invoice = Invoice.objects.create(
+            invoice_number="PA/26-27/00072", agent=self.agent, agent_name="Test", agent_email="d@example.com",
+            plan_name="Plan", plan_type="professional", base_amount=Decimal("100"), gst_amount=Decimal("18"),
+            total_amount=Decimal("118"), discount_folder="no_discount", razorpay_payment_id="pay_TESTDEL1")
+
+    def _delete(self, typed):
+        req = RequestFactory().post(f"/admin/invoices/{self.invoice.pk}/delete/", {"confirm_number": typed})
+        req.session = {}
+        req._messages = FallbackStorage(req)
+        with patch.object(views, "_get_admin_from_session", return_value=1):
+            views.delete_invoice(req, self.invoice.pk)
+        return [str(m) for m in req._messages]
+
+    def _drop_agent(self):
+        from django.db import connection
+
+        with connection.cursor() as cursor:  # as on the live site: deleted outside Django
+            cursor.execute("DELETE FROM agents WHERE id = %s", [self.agent.pk])
+
+    def test_wrong_number_typed_keeps_it(self):
+        self._drop_agent()
+        self._delete("PA/26-27/0007")
+        self.assertTrue(Invoice.objects.filter(pk=self.invoice.pk).exists())
+
+    def test_test_invoice_of_a_deleted_agent_is_deleted_and_logged(self):
+        from apps.admin_panel.models import AdminActivityLog
+
+        self._drop_agent()
+        notes = self._delete("PA/26-27/00072")
+        self.assertFalse(Invoice.objects.filter(pk=self.invoice.pk).exists())
+        self.assertIn("next new invoice", notes[-1])
+        log = AdminActivityLog.objects.filter(action="delete_invoice").last()
+        self.assertIsNotNone(log)
+
+    def test_paid_invoice_of_an_existing_agent_is_refused(self):
+        from apps.agents.models import AgentSubscription
+
+        AgentSubscription.objects.create(agent=self.agent, selected_plan="Plan", registration_amount=Decimal("118"),
+                                         payment_status="completed", status="active",
+                                         razorpay_payment_id="pay_TESTDEL1")
+        notes = self._delete("PA/26-27/00072")
+        self.assertTrue(Invoice.objects.filter(pk=self.invoice.pk).exists())
+        self.assertIn("created again automatically", notes[-1])

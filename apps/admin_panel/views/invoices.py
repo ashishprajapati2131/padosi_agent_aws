@@ -8,7 +8,7 @@ from django.contrib import messages
 import logging
 import os
 from decimal import Decimal, InvalidOperation
-from apps.agents.models import Invoice, PromoCode
+from apps.agents.models import Agent, Invoice, PromoCode
 from apps.agents.services.invoice import (
     generate_invoice_number,
     get_pdf_absolute_path,
@@ -224,6 +224,51 @@ def edit_invoice(request, invoice_id):
             previous_invoice_number=before["invoice_number"],
         ):
             messages.info(request, "Google Sheet updated: see the Invoice_edit column.")
+    return redirect("admin_invoices")
+
+
+@require_http_methods(["POST"])
+def delete_invoice(request, invoice_id):
+    """Delete an invoice (Super Admin only: the route is not in registry.ROUTE_PERMISSIONS).
+    The admin types the invoice number to confirm; the full record goes to the activity log and
+    the PDF file stays on the server."""
+    if not _get_admin_from_session(request):
+        return redirect("admin_login_page")
+    invoice = Invoice.objects.filter(pk=invoice_id).first()
+    if invoice is None:
+        raise Http404("Invoice not found")
+    if request.POST.get("confirm_number", "").strip() != invoice.invoice_number:
+        messages.error(request, f"Not deleted: type {invoice.invoice_number} exactly to confirm.")
+        return redirect("admin_invoices")
+
+    from apps.agents.models import AgentSubscription
+
+    # The hourly invoice retry job re-creates (and re-emails) the invoice of a paid subscription
+    # whose agent still exists, under a new number.
+    if invoice.razorpay_payment_id and AgentSubscription.objects.filter(
+        razorpay_payment_id=invoice.razorpay_payment_id, payment_status="completed", agent__isnull=False
+    ).filter(agent__in=Agent.objects.all()).exists():
+        messages.error(request, f"Not deleted: {invoice.invoice_number} belongs to a paid subscription of an "
+                                "existing agent, so it would be created again automatically. Edit it instead, "
+                                "or delete the agent first.")
+        return redirect("admin_invoices")
+
+    number = invoice.invoice_number
+    snapshot = {f.name: str(getattr(invoice, f.attname)) for f in Invoice._meta.concrete_fields}
+    try:
+        from ..models import AdminActivityLog
+
+        AdminActivityLog.log("delete_invoice", "Invoice", invoice.pk, details=f"Deleted invoice {number}",
+                             request=request, severity="WARNING", snapshot=snapshot)
+    except Exception:
+        logger.warning("Could not log the invoice delete", exc_info=True)
+    invoice.delete()
+    messages.success(
+        request,
+        f"Invoice {number} deleted (a copy of its details is in the Activity Log). The next new invoice "
+        f"will be {generate_invoice_number()}."
+        + (" Also delete its row in the Google Sheet." if snapshot.get("synced_to_sheet") == "True" else ""),
+    )
     return redirect("admin_invoices")
 
 

@@ -248,6 +248,14 @@
                                     <a href="{% url 'admin_invoice_edit' inv.id %}" class="btn btn-outline-warning btn-sm" title="Edit invoice" aria-label="Edit invoice {{ inv.invoice_number }}" style="padding: 4px 8px; font-size: 11px;">
                                         ✏️
                                     </a>
+                                    {% if is_super_admin %}
+                                    <form action="{% url 'admin_invoice_delete' inv.id %}" method="POST" class="d-inline m-0"
+                                          onsubmit="return confirmInvoiceDelete(this, '{{ inv.invoice_number|escapejs }}')">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="confirm_number" value="">
+                                        <button type="submit" class="btn btn-outline-danger btn-sm" title="Delete invoice" aria-label="Delete invoice {{ inv.invoice_number }}" style="padding: 4px 8px; font-size: 11px;">🗑</button>
+                                    </form>
+                                    {% endif %}
                                 </div>
                             </td>
                         </tr>
@@ -522,6 +530,15 @@ function doPost(e) {
     </div>
 </div>
 
+<script>
+    // Delete: the admin types the invoice number; the server checks it again.
+    function confirmInvoiceDelete(form, number) {
+        var typed = prompt('This permanently deletes invoice ' + number + '. Type the invoice number to confirm:');
+        if (typed === null) return false;
+        form.confirm_number.value = typed.trim();
+        return true;
+    }
+</script>
 <script src="{% static 'admin_panel/inline/invoices/index.1.js' %}"></script>
 
 {% endblock %}
