@@ -277,3 +277,39 @@ class BotErrorVisibilityTests(FreshSettings):
         Agent.objects.create(fullname="Legacy", email="legacy@example.com", mobile="9800000032", registration_draft="")
         session = liafi_session(phone="919800000032", step="branch")
         self.assertFalse(liafi_flow._too_many_accounts(session, "9800000032"))
+
+
+class AdminEditableMessageTests(FreshSettings):
+    """LIAFI texts can be edited in Hub → Messages & Keywords (same store as the other bot messages)."""
+
+    def setUp(self):
+        super().setUp()
+        from apps.wa_agent_bot.services import message_templates as mt
+
+        self.mt = mt
+
+    def test_every_liafi_message_is_listed_with_a_valid_default(self):
+        names = [k for k in self.mt.TEMPLATES if k.startswith("liafi_")]
+        self.assertIn("liafi_welcome", names)
+        self.assertIn("liafi_activatedIntro", names)
+        for name in names:
+            self.assertEqual(self.mt.template_errors(name, self.mt.TEMPLATES[name]["default"]), [], name)
+
+    def test_welcome_has_no_gift_or_lucky_draw(self):
+        welcome = liafi_flow._t("en", "welcome")
+        self.assertNotIn("Gift", welcome)
+        self.assertNotIn("Lucky", welcome)
+        self.assertIn("1️⃣ 🚀 Register Now", welcome)
+
+    def test_admin_english_edit_is_used(self):
+        SiteSetting.set_value(self.mt.TEMPLATES_SETTING, {"liafi_askName": "Your full name please:"})
+        self.assertEqual(liafi_flow._t("en", "askName"), "Your full name please:")
+
+    def test_admin_translation_is_used_for_that_language_only(self):
+        SiteSetting.set_value(self.mt.I18N_SETTING, {"liafi_askName": {"gu": "તમારું નામ લખો:"}})
+        self.assertEqual(liafi_flow._t("gu", "askName"), "તમારું નામ લખો:")
+        self.assertIn("पूरा नाम", liafi_flow._t("hi", "askName"))  # built-in Hindi untouched
+
+    def test_broken_edit_falls_back_to_built_in(self):
+        SiteSetting.set_value(self.mt.TEMPLATES_SETTING, {"liafi_profile": "Hi {nme}, see {link}"})
+        self.assertIn("Congratulations {name}", liafi_flow._t("en", "profile"))

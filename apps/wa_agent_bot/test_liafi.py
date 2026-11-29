@@ -105,10 +105,8 @@ class LiafiFlowTests(unittest.TestCase):
 
         self.assertIn("https://rzp.io/l/abc", self.say("1"))
         self.assertIn("https://play.example/app", self.say("2"))
-        # No group link set yet: option 3 falls back to the contact numbers.
-        self.assertIn("PadosiAgent સેલ્સ", self.say("3"))
-        self.values[liafi_flow.SETTING_GROUP_LINK] = "https://chat.whatsapp.com/xyz"
-        self.assertIn("https://chat.whatsapp.com/xyz", self.say("3"))
+        self.assertIn("PadosiAgent સેલ્સ", self.say("3"))  # contacts
+        self.assertNotIn("ગ્રુપ", self.say("3"))  # no contest group any more
 
     @patch("apps.agents.models.Agent.objects")
     def test_email_already_used_is_refused(self, agents):
@@ -190,13 +188,14 @@ class LiafiFlowTests(unittest.TestCase):
         for text in ("LIAFI", "1", "Ramesh Patel", "ramesh@example.com", "VJA-01"):
             reply = self.say(text)
         self.assertEqual(create_link.call_args[0][1], "professional")
-        self.assertIn("5️⃣ Change plan", reply)
+        self.assertIn("4️⃣ Change plan", reply)
+        self.assertNotIn("Contest", reply)
 
         reply = self.say("1")
         self.assertIn(f"*{plans['professional']['name']}* — ₹{plans['professional']['total']}", reply)
         self.assertIn("https://rzp.io/l/professional", reply)
 
-        menu = self.say("5")
+        menu = self.say("4")
         self.assertIn(f"1️⃣ *{plans['professional']['name']}*", menu)
         self.assertIn(f"2️⃣ *{plans['starter']['name']}* — ₹{plans['starter']['total']}", menu)
         self.assertIn("Choose your plan", self.say("9"))  # not a plan number: menu again
@@ -245,18 +244,14 @@ class LiafiActivationMessageTests(unittest.TestCase):
         self.assertIsNone(liafi_flow.activated_message(session, self.agent))
 
     @patch.object(liafi_flow, "app_link", return_value="https://play.example/app")
-    def test_steps_renumber_when_group_link_missing(self, _app):
+    def test_activated_steps_are_app_then_share_without_contest_group(self, _app):
         session = MagicMock(registration_data={"liafi": {"language": "hi"}})
         msg = liafi_flow.activated_message(session, self.agent)
         self.assertIn("बधाई हो Ramesh Patel", msg)
         self.assertIn("स्टेप 1:* PadosiAgent ऐप", msg)
         self.assertIn("स्टेप 2:* अपनी डिजिटल प्रोफाइल", msg)
-        self.assertNotIn("कॉन्टेस्ट ग्रुप", msg)
-
-        self.values[liafi_flow.SETTING_GROUP_LINK] = "https://chat.whatsapp.com/xyz"
-        msg = liafi_flow.activated_message(session, self.agent)
-        self.assertIn("स्टेप 2:* रजिस्ट्रेशन", msg)
-        self.assertIn("स्टेप 3:*", msg)
+        self.assertNotIn("कॉन्टेस्ट", msg)
+        self.assertNotIn("स्टेप 3", msg)
 
 
 class LiafiTranslationTests(unittest.TestCase):
@@ -321,8 +316,7 @@ class LiafiHubSaveTests(unittest.TestCase):
         data, set_value = self._post(
             {
                 "event_mode": True,
-                "group_link": "https://chat.whatsapp.com/xyz",
-                "app_link": "",
+                "app_link": "https://play.google.com/store/apps/details?id=x",
                 "sales_number": "+91 98765 43210",
                 "support_number": "",
             }
@@ -332,7 +326,7 @@ class LiafiHubSaveTests(unittest.TestCase):
         self.assertEqual(saved[liafi_flow.SETTING_SALES], "+91 98765 43210")
 
     def test_rejects_non_https_links_and_bad_numbers(self):
-        data, set_value = self._post({"group_link": "javascript:alert(1)"})
+        data, set_value = self._post({"app_link": "javascript:alert(1)"})
         self.assertFalse(data["success"])
         set_value.assert_not_called()
         data, _ = self._post({"sales_number": "call me"})

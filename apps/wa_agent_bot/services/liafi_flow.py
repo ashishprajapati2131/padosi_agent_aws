@@ -4,7 +4,7 @@ WhatsApp flow for the LIAFI General Council Meeting (Vijayawada).
 An agent types LIAFI (or anything, while event mode is ON in Admin → WhatsApp & OpenWA Hub):
 welcome offer → optional language → name, email, LIAFI branch code → the agent and a Razorpay
 link are created (same path as the bot's plan step) → profile-reserved menu
-(activate / app / contest group / contacts). After payment, payment_service sends the
+(activate / app / contacts / change plan). After payment, payment_service sends the
 "activated" message from here.
 
 Progress lives in session.session_context["liafi_step"]; the agent row carries
@@ -24,11 +24,8 @@ from . import flow_switches
 logger = logging.getLogger(__name__)
 
 TRIGGER_KEYWORD = "liafi"
-FIRST_GIFT_COUNT = 150
-DRAW_EVERY = 15
 
 # SiteSetting keys, edited in the Hub's LIAFI panel.
-SETTING_GROUP_LINK = "liafi_group_link"
 SETTING_SALES = "liafi_sales_number"
 SETTING_SUPPORT = "liafi_support_number"
 SETTING_APP_LINK = "liafi_app_link"
@@ -70,25 +67,6 @@ with open(
 ) as _f:
     TEXT = json.load(_f)
 
-WELCOME = (
-    "Hello {name}! 👋\n\n"
-    "PadosiAgent warmly welcomes you to Vijayawada for the *LIAFI General Council Meeting*.\n\n"
-    "🤝 LIAFI is fighting for your Rights.\n"
-    "🚀 PadosiAgent empowers you with Digital Powers.\n\n"
-    "In just 6 months, we have become the Digital Partner of *1,200+ Expert Insurance Agents*, "
-    "helping them build relationships with *1,500+ new nearby customers*.\n\n"
-    "Today, customers searching online for insurance services need experienced insurance professionals like YOU!\n"
-    "It's time to become visible where your customers are searching.\n\n"
-    "🎁 *SPECIAL EVENT OFFER*\n"
-    "• Special Gift for the First 150 Expert Agents.\n"
-    "• Exciting Lucky Draw after every 15 registrations!\n\n"
-    "Let's get you started.\n\n"
-    "1️⃣ 🚀 Register Now\n"
-    "2️⃣ 🌐 Change Language\n"
-    "3️⃣ 📞 Contact Us\n\n"
-    "👉 Reply 1, 2 or 3"
-)
-
 LANGUAGE_MENU = (
     "Choose your preferred language to continue.\nPlease select your language. 👇\n\n"
     + "\n".join(f"{i}. {label}" for i, (_, label) in enumerate(LANGUAGES, 1))
@@ -128,7 +106,6 @@ def contact_numbers():
 def get_settings():
     sales, support = contact_numbers()
     return {
-        "group_link": _setting(SETTING_GROUP_LINK),
         "sales_number": _setting(SETTING_SALES),
         "support_number": _setting(SETTING_SUPPORT),
         "app_link_override": _setting(SETTING_APP_LINK),
@@ -147,7 +124,16 @@ def _lang(session):
 
 
 def _t(lang, key):
-    return TEXT.get(lang, TEXT["en"]).get(key) or TEXT["en"][key]
+    """Admin edit (Hub → Messages & Keywords) for this language first, else the built-in text."""
+    from . import message_templates as mt
+
+    name = "liafi_" + key
+    if name in mt.TEMPLATES:
+        edited = mt.get_overrides().get(name) if lang == "en" else (mt.get_translations().get(name) or {}).get(lang)
+        if isinstance(edited, str) and edited.strip() and not mt.template_errors(name, edited):
+            return edited
+    built_in = TEXT.get(lang, TEXT["en"]).get(key) or TEXT["en"].get(key)
+    return built_in if built_in is not None else mt.TEMPLATES[name]["default"]
 
 
 def _fill(text, **values):
@@ -164,7 +150,7 @@ def _contacts(lang):
 def _profile_menu(lang, intro=""):
     labels = _t(lang, "profileButtons") + [_t(lang, "contactLabel"), _t(lang, "changePlanLabel")]
     menu = "\n".join(f"{i}️⃣ {label}" for i, label in enumerate(labels, 1))
-    return (intro + "\n\n" if intro else "") + menu + "\n\n👉 1 / 2 / 3 / 4 / 5"
+    return (intro + "\n\n" if intro else "") + menu + "\n\n👉 1 / 2 / 3 / 4"
 
 
 def _plans_by_price():
@@ -216,7 +202,7 @@ def start(session):
     session.registration_data = {"liafi": {"language": "en"}}
     session.session_context = {**(session.session_context or {}), "liafi_step": "menu"}
     session.save()
-    return _fill(WELCOME, name="there")
+    return _t("en", "welcome")
 
 
 def _set_step(session, step):
@@ -238,7 +224,7 @@ def handle(session, text, text_lower):
             return LANGUAGE_MENU
         if text_lower in ("3", "contact", "contact us"):
             return _contacts(lang) + "\n\n👉 1 / 2 / 3"
-        return _fill(WELCOME, name="there")
+        return _t(lang, "welcome")
 
     if step == "lang":
         codes = [code for code, _ in LANGUAGES]
@@ -309,7 +295,7 @@ def handle(session, text, text_lower):
         return _make_payment_link(session, lang, plans[int(text) - 1]["key"])
 
     _set_step(session, "menu")
-    return _fill(WELCOME, name="there")
+    return _t(lang, "welcome")
 
 
 def _too_many_accounts(session, mobile):
@@ -367,13 +353,8 @@ def _handle_profile_menu(session, text_lower, lang):
             lang, _fill(_t(lang, "app"), url=link) if link else _contacts(lang)
         )
     if text_lower == "3":
-        link = _setting(SETTING_GROUP_LINK)
-        return _profile_menu(
-            lang, _fill(_t(lang, "group"), url=link) if link else _contacts(lang)
-        )
-    if text_lower == "4":
         return _profile_menu(lang, _contacts(lang))
-    if text_lower in ("5", "plan", "change plan", "change"):
+    if text_lower in ("4", "plan", "change plan", "change"):
         _set_step(session, "plan")
         return _plan_menu(lang)
     return _profile_menu(lang)
@@ -398,22 +379,18 @@ def activated_message(session, agent):
     lang = liafi.get("language") if liafi.get("language") in TEXT else "en"
     plan = (session.registration_data or {}).get("plan_name") or ""
     parts = [_fill(_t(lang, "activatedIntro"), name=agent.fullname, plan=plan)]
-    steps = [
-        ("activatedApp", app_link()),
-        ("activatedGroup", _setting(SETTING_GROUP_LINK)),
-    ]
     n = 0
-    for key, url in steps:
-        if url:
-            n += 1
-            parts.append(_fill(_t(lang, key), n=n, url=url))
+    link = app_link()
+    if link:
+        n = 1
+        parts.append(_fill(_t(lang, "activatedApp"), n=n, url=link))
     parts.append(_fill(_t(lang, "activatedShare"), n=n + 1, link=_profile_url(agent)))
     parts.append(_t(lang, "activatedOutro"))
     return "\n\n".join(parts)
 
 
 def stats():
-    """Counts for the Hub panel: registrations, paid, first-150 gifts and lucky-draw progress."""
+    """Counts for the Hub panel: registrations and paid."""
     from apps.agents.models import Agent
 
     registered = Agent.objects.filter(pk__in=list(liafi_agent_ids()))
@@ -422,9 +399,6 @@ def stats():
     return {
         "registered": total,
         "paid": paid,
-        "gifts_left": max(FIRST_GIFT_COUNT - total, 0),
-        "draws_due": total // DRAW_EVERY,
-        "to_next_draw": DRAW_EVERY - (total % DRAW_EVERY),
     }
 
 

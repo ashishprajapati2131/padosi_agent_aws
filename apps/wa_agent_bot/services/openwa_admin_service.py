@@ -8,6 +8,7 @@ and dispatch administrator test messages directly from the Admin Panel.
 
 import logging
 import os
+import threading
 import time
 from urllib.parse import urlencode
 
@@ -131,38 +132,48 @@ def run_pipeline_test(target_webhook_url):
     if not step("Webhook registered in OpenWA", ok, message) or not webhook_id:
         return done("OpenWA would not accept the webhook. Check the Session ID and API key in Server Settings.")
 
+    # Fired from a background thread: OpenWA delivers the test back to this server, and on a host
+    # with one or two workers that callback would wait for the very worker blocked here (timeout).
+    threading.Thread(
+        target=deliver_test_webhook, args=(webhook_id, target_webhook_url), daemon=True, name="wa-pipeline-test"
+    ).start()
+    step(
+        "OpenWA → this server (test delivery)",
+        True,
+        "requested: the result appears under Recent WhatsApp messages within ~30 seconds",
+    )
+    if not connected:
+        return done("The link is set up, but the WhatsApp session is not connected: open OpenWA and scan the QR code.")
+    return done(
+        "All checks passed. In ~30 seconds press Refresh: 'Connection test from OpenWA received' should appear under "
+        f"Recent WhatsApp messages. Then send LIAFI from another phone to +{status.get('phone')}."
+    )
+
+
+def deliver_test_webhook(webhook_id, target_webhook_url):
+    """Ask OpenWA to fire its test webhook at us and record the outcome in the Hub trace."""
+    from apps.wa_agent_bot.services import webhook_trace
+
     started = time.time()
     try:
-        res = requests.post(f"{_webhooks_api()}/{webhook_id}/test", headers=_get_headers(), timeout=25)
+        res = requests.post(f"{_webhooks_api()}/{webhook_id}/test", headers=_get_headers(), timeout=40)
         result = res.json() if res.status_code in (200, 201) else {"success": False, "error": f"OpenWA test call failed: HTTP {res.status_code}"}
     except Exception as e:
         result = {"success": False, "error": f"OpenWA test call failed: {e}"}
 
-    seen = webhook_trace.last_seen() or {}
-    arrived = float(seen.get("ts") or 0) >= started
-    code = result.get("statusCode")
     if result.get("success"):
-        step("OpenWA → this server (test delivery)", True, f"delivered, HTTP {code or 200}")
-        if not connected:
-            return done("The link works, but the WhatsApp session is not connected: open OpenWA and scan the QR code.")
-        return done(
-            f"Everything is connected. Send LIAFI from another phone to +{status.get('phone')} "
-            "and it will appear under Recent WhatsApp messages."
-        )
-
+        return  # the webhook itself recorded "Connection test from OpenWA received"
+    code = result.get("statusCode")
+    arrived = float((webhook_trace.last_seen() or {}).get("ts") or 0) >= started
     detail = f"HTTP {code}" if code else str(result.get("error") or "failed")
-    step("OpenWA → this server (test delivery)", False, detail)
     if arrived:
-        events = webhook_trace.recent()
-        why = events[0]["detail"] if events else "rejected"
-        return done(f"The test reached this server but was refused: {why}")
-    if code in (403, 429, 503):
-        return done(
-            f"The test was blocked with HTTP {code} BEFORE it reached this server. That is Cloudflare (or the host firewall) "
-            "blocking the OpenWA server. In Cloudflare: Security → WAF → Custom rules → add a rule "
-            "'URI Path equals /wa-bot/webhook/' with action Skip (all security features), then run this test again."
-        )
-    return done(f"OpenWA could not deliver the test ({detail}) and nothing reached this server. Check that OpenWA can reach {target_webhook_url}.")
+        why = "this server refused it (see the line below)"
+    elif code in (403, 429, 503):
+        why = (f"blocked with HTTP {code} before reaching this server: Cloudflare or the host firewall. In Cloudflare add a "
+               "rule 'URI Path equals /wa-bot/webhook/' → Skip, or turn off Bot Fight Mode")
+    else:
+        why = f"nothing reached this server; check that OpenWA can reach {target_webhook_url}"
+    webhook_trace.record(webhook_trace.FAILED, f"Connection test failed ({detail}): {why}")
 
 
 def _get_headers():

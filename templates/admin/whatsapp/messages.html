@@ -41,9 +41,24 @@
     Use the placeholders shown under each message, e.g. <code>{customer_name}</code>. A line whose placeholder has no value
     (for example no email given) is left out automatically. WhatsApp formatting: <code>*bold*</code>, <code>_italic_</code>.
 </p>
+<div class="mb-3" style="max-width: 640px;">
+    <label class="form-label small fw-bold" for="tplPicker">Choose a message to edit</label>
+    <select class="form-select" id="tplPicker">
+        <optgroup label="Bot messages">
+            {% for tpl in templates %}{% if tpl.key|slice:":6" != "liafi_" %}
+            <option value="{{ tpl.key }}">{{ tpl.label }}{% if tpl.customized %} (Customized){% endif %}</option>
+            {% endif %}{% endfor %}
+        </optgroup>
+        <optgroup label="LIAFI event flow">
+            {% for tpl in templates %}{% if tpl.key|slice:":6" == "liafi_" %}
+            <option value="{{ tpl.key }}">{{ tpl.label }}{% if tpl.customized %} (Customized){% endif %}</option>
+            {% endif %}{% endfor %}
+        </optgroup>
+    </select>
+</div>
 <div class="row g-3 mb-5">
     {% for tpl in templates %}
-    <div class="col-lg-6" id="tpl-{{ tpl.key }}">
+    <div class="col-12 tpl-editor" id="tpl-{{ tpl.key }}" {% if not forloop.first %}hidden{% endif %}>
         <div class="card shadow-sm border-0 rounded-4 h-100">
             <div class="card-header bg-white d-flex justify-content-between align-items-center">
                 <span class="fw-bold small">{{ tpl.label }}</span>
@@ -80,6 +95,21 @@
     </div>
     {% endfor %}
 </div>
+
+<script>
+    // Show only the chosen message; after Save the page returns with #tpl-<key>, so reopen that one.
+    (function () {
+        var picker = document.getElementById('tplPicker');
+        function show(key) {
+            document.querySelectorAll('.tpl-editor').forEach(function (el) { el.hidden = el.id !== 'tpl-' + key; });
+            picker.value = key;
+        }
+        var fromHash = (location.hash || '').replace('#tpl-', '');
+        if (fromHash && document.getElementById('tpl-' + fromHash)) { show(fromHash); }
+        else { show(picker.value); }
+        picker.addEventListener('change', function () { show(picker.value); history.replaceState(null, '', '#tpl-' + picker.value); });
+    })();
+</script>
 
 <!-- Keyword auto-replies -->
 <div class="card shadow-sm border-0 rounded-4" id="keywords">

@@ -220,7 +220,7 @@ def wa_bot_dashboard(request):
 
 @require_POST
 def wa_bot_save_liafi(request):
-    """Save the LIAFI event panel: contest group link, sales/support numbers, app link."""
+    """Save the LIAFI event panel: sales/support numbers, app link, reminders."""
     admin_id = _get_admin_from_session(request)
     if not admin_id:
         return JsonResponse({"success": False, "error": "Unauthorized"}, status=401)
@@ -230,11 +230,9 @@ def wa_bot_save_liafi(request):
     except ValueError:
         return JsonResponse({"success": False, "error": "Invalid request"}, status=400)
 
-    group_link = str(data.get("group_link", "")).strip()
     app_link = str(data.get("app_link", "")).strip()
-    for link in (group_link, app_link):
-        if link and not link.startswith("https://"):
-            return JsonResponse({"success": False, "error": "Links must start with https://"})
+    if app_link and not app_link.startswith("https://"):
+        return JsonResponse({"success": False, "error": "Links must start with https://"})
     numbers = {}
     for field in ("sales_number", "support_number"):
         value = str(data.get(field, "")).strip()
@@ -242,7 +240,6 @@ def wa_bot_save_liafi(request):
             return JsonResponse({"success": False, "error": "Enter phone numbers like +91 98765 43210"})
         numbers[field] = value
 
-    SiteSetting.set_value(liafi_flow.SETTING_GROUP_LINK, group_link, group="whatsapp")
     SiteSetting.set_value(liafi_flow.SETTING_APP_LINK, app_link, group="whatsapp")
     SiteSetting.set_value(liafi_flow.SETTING_SALES, numbers["sales_number"], group="whatsapp")
     SiteSetting.set_value(liafi_flow.SETTING_SUPPORT, numbers["support_number"], group="whatsapp")

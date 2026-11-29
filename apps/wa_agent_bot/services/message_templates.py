@@ -107,6 +107,62 @@ TEMPLATES = {
     },
 }
 
+
+# ── LIAFI event flow (services/liafi_flow.py) ─────────────────────────────
+# Editable here like the messages above. The English default comes from liafi_i18n.json, which also
+# holds the built-in copy for the agent's language; an admin translation for that language wins.
+LIAFI_WELCOME = (
+    "Hello! 👋\n\n"
+    "PadosiAgent warmly welcomes you to Vijayawada for the *LIAFI General Council Meeting*.\n\n"
+    "🤝 LIAFI is fighting for your Rights.\n"
+    "🚀 PadosiAgent empowers you with Digital Powers.\n\n"
+    "In just 6 months, we have become the Digital Partner of *1,200+ Expert Insurance Agents*, "
+    "helping them build relationships with *1,500+ new nearby customers*.\n\n"
+    "Today, customers searching online for insurance services need experienced insurance professionals like YOU!\n"
+    "It's time to become visible where your customers are searching.\n\n"
+    "Let's get you started.\n\n"
+    "1️⃣ 🚀 Register Now\n"
+    "2️⃣ 🌐 Change Language\n"
+    "3️⃣ 📞 Contact Us\n\n"
+    "👉 Reply 1, 2 or 3"
+)
+
+_LIAFI_MESSAGES = (
+    ("welcome", "01 Welcome (first message; keep the 1 / 2 / 3 menu)", []),
+    ("regIntro", "03 Registration intro", []),
+    ("askName", "Ask full name", []),
+    ("askEmail", "Ask email", []),
+    ("emailRetry", "Email looks invalid", []),
+    ("emailTaken", "Email already registered", []),
+    ("askBranch", "Ask LIAFI branch code", []),
+    ("profile", "04 Profile reserved", ["name", "link"]),
+    ("activate", "Payment link", ["url"]),
+    ("app", "App download link", ["url"]),
+    ("contacts", "07 Save our contacts", ["sales", "support"]),
+    ("activatedIntro", "05 Activated (after payment): opening", ["name", "plan"]),
+    ("activatedApp", "05 Activated: app step", ["n", "url"]),
+    ("activatedShare", "05 Activated: share-profile step", ["n", "link"]),
+    ("activatedOutro", "05 Activated: closing", []),
+    ("reminderIntro", "Reminder to people who stopped part-way (first line)", []),
+)
+
+
+def _register_liafi_messages():
+    import json
+    import os
+
+    with open(os.path.join(os.path.dirname(__file__), "liafi_i18n.json"), encoding="utf-8") as f:
+        english = json.load(f)["en"]
+    for key, label, placeholders in _LIAFI_MESSAGES:
+        TEMPLATES["liafi_" + key] = {
+            "label": "LIAFI · " + label,
+            "placeholders": placeholders,
+            "default": LIAFI_WELCOME if key == "welcome" else english[key],
+        }
+
+
+_register_liafi_messages()
+
 # Anything inside braces, so {name.attr} / {name:fmt} are rejected rather than formatted.
 _PLACEHOLDER_RE = re.compile(r'{([^{}]*)}')
 

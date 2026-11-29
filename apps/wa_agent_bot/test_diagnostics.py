@@ -176,7 +176,8 @@ class WebhookSyncAndPipelineTests(SimpleTestCase):
         self.assertEqual(patch_call.call_args.kwargs["json"]["url"], HOOK + "?token=s3cret")
         self.assertIn("Removed 1 duplicate", message)
 
-    def _run(self, test_result, arrived, reason=""):
+    def _deliver(self, test_result, arrived, reason=""):
+        """Run the background delivery inline and return the newest trace line."""
         def fake_post(url, **kw):
             if arrived:
                 webhook_trace.seen("test")
@@ -184,27 +185,37 @@ class WebhookSyncAndPipelineTests(SimpleTestCase):
                     webhook_trace.record(webhook_trace.REJECTED, reason)
             return _Resp(200, test_result)
 
+        with patch.object(self.svc.requests, "post", side_effect=fake_post):
+            self.svc.deliver_test_webhook("w1", HOOK)
+        events = webhook_trace.recent()
+        return events[0] if events else None
+
+    def test_all_green_returns_at_once_and_fires_the_test_in_background(self):
         status = {"online": True, "is_connected": True, "phone": "919000000001", "latency_ms": 5, "status": "ready"}
         with patch("apps.wa_agent_bot.views.is_wa_bot_enabled", return_value=True), patch.object(
             self.svc, "get_openwa_session_status", return_value=status
         ), patch.object(self.svc, "sync_openwa_webhook", return_value=(True, "ok", "w1")), patch.object(
-            self.svc.requests, "post", side_effect=fake_post
-        ):
-            return self.svc.run_pipeline_test(HOOK)
-
-    def test_all_green_names_the_bot_number(self):
-        result = self._run({"success": True, "statusCode": 200}, arrived=True)
+            self.svc.threading, "Thread"
+        ) as thread, patch.object(self.svc.requests, "post") as post:
+            result = self.svc.run_pipeline_test(HOOK)
         self.assertTrue(result["ok"])
         self.assertIn("+919000000001", result["verdict"])
+        post.assert_not_called()  # never waits on OpenWA inside the admin request
+        self.assertIs(thread.call_args.kwargs["target"], self.svc.deliver_test_webhook)
+        thread.return_value.start.assert_called_once()
+
+    def test_successful_delivery_adds_no_failure_line(self):
+        self.assertIsNone(self._deliver({"success": True, "statusCode": 200}, arrived=True))
 
     def test_403_that_never_arrived_blames_cloudflare(self):
-        result = self._run({"success": False, "statusCode": 403}, arrived=False)
-        self.assertFalse(result["ok"])
-        self.assertIn("Cloudflare", result["verdict"])
+        line = self._deliver({"success": False, "statusCode": 403}, arrived=False)
+        self.assertEqual(line["outcome"], webhook_trace.FAILED)
+        self.assertIn("Cloudflare", line["detail"])
 
-    def test_403_that_arrived_reports_our_own_reason(self):
-        result = self._run({"success": False, "statusCode": 403}, arrived=True, reason="Wrong or missing webhook token")
-        self.assertIn("Wrong or missing webhook token", result["verdict"])
+    def test_403_that_arrived_points_at_our_own_refusal(self):
+        line = self._deliver({"success": False, "statusCode": 403}, arrived=True, reason="Wrong or missing webhook token")
+        self.assertIn("this server refused it", line["detail"])
+        self.assertIn("Wrong or missing webhook token", webhook_trace.recent()[1]["detail"])
 
     def test_stops_early_when_bot_is_off(self):
         with patch("apps.wa_agent_bot.views.is_wa_bot_enabled", return_value=False):

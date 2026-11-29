@@ -320,24 +320,10 @@
             <div class="col-6 col-md">
                 <div class="border rounded-3 p-3"><div class="fs-4 fw-bold text-success">{{ liafi_stats.paid }}</div><div class="small text-muted">Paid</div></div>
             </div>
-            <div class="col-6 col-md">
-                <div class="border rounded-3 p-3"><div class="fs-4 fw-bold">{{ liafi_stats.gifts_left }}</div><div class="small text-muted">Gifts left (first 150)</div></div>
-            </div>
-            <div class="col-6 col-md">
-                <div class="border rounded-3 p-3"><div class="fs-4 fw-bold">{{ liafi_stats.draws_due }}</div><div class="small text-muted">Lucky draws due</div></div>
-            </div>
-            <div class="col-12 col-md">
-                <div class="border rounded-3 p-3"><div class="fs-4 fw-bold">{{ liafi_stats.to_next_draw }}</div><div class="small text-muted">Registrations to next draw</div></div>
-            </div>
         </div>
 
         <form id="liafiForm" onsubmit="saveLiafi(event)">
             <div class="row g-3">
-                <div class="col-md-6">
-                    <label class="form-label small fw-bold" for="liafiGroup">Contest WhatsApp group link</label>
-                    <input type="url" class="form-control" id="liafiGroup" placeholder="https://chat.whatsapp.com/..." value="{{ liafi.group_link }}">
-                    {% if not liafi.group_link %}<div class="form-text text-danger">Not set: the "Join Contest Group" option sends the contact numbers instead.</div>{% endif %}
-                </div>
                 <div class="col-md-6">
                     <label class="form-label small fw-bold" for="liafiApp">App download link</label>
                     <input type="url" class="form-control" id="liafiApp" placeholder="{{ liafi.app_link|default:'https://play.google.com/store/apps/details?id=...' }}" value="{{ liafi.app_link_override }}">
@@ -780,7 +766,6 @@
             method: 'POST',
             headers: { 'X-CSRFToken': '{{ csrf_token }}', 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                group_link: document.getElementById('liafiGroup').value,
                 app_link: document.getElementById('liafiApp').value,
                 sales_number: document.getElementById('liafiSales').value,
                 support_number: document.getElementById('liafiSupport').value,
