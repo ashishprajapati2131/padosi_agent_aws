@@ -150,6 +150,18 @@ def with_choices(text, choices, button="Choose", body=None):
     return RichReply(text, interactive)
 
 
+def with_intro(intro, reply):
+    """`intro` above `reply`, keeping the reply's buttons, list or form (plain `+` would drop them)."""
+    text = f"{intro}\n\n{reply}"
+    interactive = getattr(reply, "interactive", None)
+    if not interactive:
+        return text
+    body = f"{intro}\n\n{interactive['body']['text']}"
+    if len(body) > INTERACTIVE_BODY_MAX:
+        return text
+    return RichReply(text, {**interactive, "body": {"text": body}})
+
+
 def with_form(text, flow_id, body, button, token="padosi"):
     """A WhatsApp Form (Meta Flow) opening on its first screen; `text` is the typed-answers fallback."""
     if not flow_id or len(body) > INTERACTIVE_BODY_MAX:
@@ -209,6 +221,13 @@ def send_text_message(phone_number, text, category="bot", session=None):
     result = _send_interactive(phone_number, interactive) if interactive else None
     if result and not result["success"]:
         logger.warning(f"[WA-Bot] Buttons/form not sent to {mask_phone(phone_number)}, sending text: {result['error']}")
+        try:  # shown in Hub → Connection & diagnostics, with WhatsApp's reason
+            from . import webhook_trace
+
+            webhook_trace.record(webhook_trace.BUTTONS_FAILED, f"Sent as plain text: {result['error'][:200]}",
+                                 phone_number, str(text)[:60])
+        except Exception:
+            pass
     if not (result and result["success"]):
         result = _send(phone_number, str(text))
     _log_outbound(phone_number, text, category, session, result)

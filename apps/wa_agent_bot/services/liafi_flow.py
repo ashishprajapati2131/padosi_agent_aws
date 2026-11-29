@@ -19,7 +19,7 @@ import re
 from ..models import WaBotSession
 from .validators import validate_email, validate_fullname, validate_mobile
 from .site_url import bot_site_url
-from .message_sender import with_choices, with_form
+from .message_sender import with_choices, with_form, with_intro
 from . import flow_switches
 
 logger = logging.getLogger(__name__)
@@ -373,7 +373,7 @@ def _old_button(session, menu, number, step, lang):
         _send_contact_cards(session)
         if step == "profile":
             return _profile_menu(lang, _contacts(lang))
-        return _contacts(lang) + "\n\n" + _current(session, lang)
+        return with_intro(_contacts(lang), _current(session, lang))
     if menu == "lang":
         codes = [code for code, _ in LANGUAGES]
         if 1 <= int(number) <= len(codes):
@@ -639,15 +639,15 @@ def reminder_text(session):
     step = (session.session_context or {}).get("liafi_step", "menu")
     data = session.registration_data or {}
     prompts = {
-        "menu": _t(lang, "reminderMenu"),
-        "lang": LANGUAGE_MENU,
+        "menu": _welcome(lang, _t(lang, "reminderMenu")),
+        "lang": _language_menu(),
         "name": _t(lang, "askName"),
         "email": _t(lang, "askEmail"),
         "branch": _t(lang, "askBranch"),
         "profile": _profile_menu(lang, _activate_text(lang, data)),
         "plan": _plan_menu(lang),
     }
-    return _t(lang, "reminderIntro") + "\n\n" + prompts.get(step, prompts["menu"])
+    return with_intro(_t(lang, "reminderIntro"), prompts.get(step, prompts["menu"]))
 
 
 def send_due_reminders(now=None):

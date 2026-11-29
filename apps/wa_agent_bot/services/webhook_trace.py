@@ -24,6 +24,7 @@ PROCESSED = "processed"
 IGNORED = "ignored"
 REJECTED = "rejected"
 FAILED = "reply_failed"
+BUTTONS_FAILED = "buttons_failed"  # replied, but as plain text: WhatsApp refused the buttons
 
 
 def _now():

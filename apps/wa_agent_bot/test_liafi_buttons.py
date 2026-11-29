@@ -341,3 +341,34 @@ class ContactCardTests(unittest.TestCase):
                                                      "contactName": "PadosiAgent Sales",
                                                      "contactNumber": "+91 9898555837"})
         self.assertIn("[Contact card]", log.call_args[0][1])
+
+
+class KeepButtonsTests(unittest.TestCase):
+    """Messages put together from parts keep their buttons; a refused list is shown in diagnostics."""
+
+    def test_intro_keeps_the_list(self):
+        menu = message_sender.with_choices("Pick\n1️⃣ A\n2️⃣ B\n3️⃣ C\n4️⃣ D", [("p:1", "A"), ("p:2", "B"), ("p:3", "C"), ("p:4", "D")])
+        reply = message_sender.with_intro("⏳ Not complete yet", menu)
+        self.assertEqual(reply.interactive["type"], "list")
+        self.assertTrue(reply.interactive["body"]["text"].startswith("⏳ Not complete yet\n\nPick"))
+        self.assertIn("1️⃣ A", reply)  # the plain-text version keeps the numbers
+
+    def test_reminder_at_the_profile_step_is_a_list(self):
+        session = MagicMock(phone_number="919800000088", registration_data={"liafi": {"language": "gu"},
+                            "payment_link": "https://rzp.io/x"}, session_context={"liafi_step": "profile"})
+        with patch("apps.home.models.site_setting.SiteSetting.get_value", side_effect=lambda k, d=None: d):
+            reply = liafi_flow.reminder_text(session)
+        self.assertEqual(reply.interactive["type"], "list")
+        self.assertEqual(len(reply.interactive["action"]["sections"][0]["rows"]), 4)
+        self.assertNotIn("1️⃣", reply.interactive["body"]["text"])
+
+    @patch.object(message_sender, "_log_outbound")
+    @patch.object(message_sender, "_send", return_value={"success": True})
+    @patch.object(message_sender, "_send_interactive", return_value={"success": False, "error": "HTTP 400 — bad row"})
+    def test_refused_buttons_show_in_diagnostics(self, _interactive, _send, _log):
+        from apps.wa_agent_bot.services import webhook_trace
+
+        with patch.object(webhook_trace, "record") as record:
+            message_sender.send_text_message("919800000088", message_sender.with_choices("Pick", [("1", "A")]))
+        self.assertEqual(record.call_args[0][0], webhook_trace.BUTTONS_FAILED)
+        self.assertIn("bad row", record.call_args[0][1])

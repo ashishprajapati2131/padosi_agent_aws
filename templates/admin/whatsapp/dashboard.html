@@ -740,6 +740,7 @@
                     <td>
                         {% if e.outcome == "processed" %}<span class="badge bg-success">Replied</span>
                         {% elif e.outcome == "reply_failed" %}<span class="badge bg-danger">Reply failed</span>
+                        {% elif e.outcome == "buttons_failed" %}<span class="badge bg-warning text-dark">Buttons not shown</span>
                         {% elif e.outcome == "rejected" %}<span class="badge bg-danger">Rejected</span>
                         {% else %}<span class="badge bg-secondary">Ignored</span>{% endif %}
                     </td>
