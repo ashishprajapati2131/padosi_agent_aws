@@ -23,7 +23,7 @@ class LiafiButtonTests(unittest.TestCase):
             "1️⃣ 🚀 Register Now", reply
         )  # the text fallback keeps the numbered menu
         buttons = reply.interactive["action"]["buttons"]
-        self.assertEqual([b["reply"]["id"] for b in buttons], ["1", "2", "3"])
+        self.assertEqual([b["reply"]["id"] for b in buttons], ["menu:1", "menu:2", "menu:3"])
         self.assertTrue(all(len(b["reply"]["title"]) <= 20 for b in buttons))
 
     def test_language_menu_is_a_list_of_eight(self):
@@ -32,7 +32,7 @@ class LiafiButtonTests(unittest.TestCase):
         self.assertEqual(reply.interactive["type"], "list")
         rows = reply.interactive["action"]["sections"][0]["rows"]
         self.assertEqual(len(rows), 8)
-        self.assertEqual(rows[2], {"id": "3", "title": "ગુજરાતી"})
+        self.assertEqual(rows[2], {"id": "lang:3", "title": "ગુજરાતી"})
 
     def test_register_without_a_form_asks_the_name_in_chat(self):
         self.say("LIAFI")
@@ -85,6 +85,22 @@ class LiafiButtonTests(unittest.TestCase):
         self.assertEqual(
             len(reply.interactive["action"]["sections"][0]["rows"]), 4
         )  # profile menu
+
+        # Old welcome message, "Change Language": the language list, not profile option 2 (app).
+        reply = self.say("menu:2")
+        self.assertEqual(reply.interactive["type"], "list")
+        self.assertEqual(self.session.session_context["liafi_step"], "lang")
+        # Gujarati: back on the profile menu in Gujarati, registration not restarted.
+        reply = self.say("lang:3")
+        self.assertEqual(self.session.session_context["liafi_step"], "profile")
+        self.assertIn(liafi_flow._t("gu", "profileButtons")[0], reply)
+        self.assertIn("https://rzp.io/l/abc", reply)
+        # Old "Register Now": shows the profile menu again, nothing new is created.
+        self.say("menu:1")
+        self.assertEqual(create_link.call_count, 1)
+        self.assertEqual(self.session.session_context["liafi_step"], "profile")
+        # A button of the current menu and its typed number do the same.
+        self.assertEqual(self.say("profile:3"), self.say("3"))
 
     @patch("apps.agents.models.Agent.objects")
     def test_bad_email_in_the_form_is_asked_again_in_chat(self, agents):

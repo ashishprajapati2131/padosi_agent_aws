@@ -218,10 +218,10 @@ def _profile_menu(lang, intro=""):
     labels = _t(lang, "profileButtons") + [_t(lang, "contactLabel"), _t(lang, "changePlanLabel")]
     menu = "\n".join(f"{i}️⃣ {label}" for i, label in enumerate(labels, 1))
     text = (intro + "\n\n" if intro else "") + menu + "\n\n👉 1 / 2 / 3 / 4"
-    return with_choices(text, [(str(i), label) for i, label in enumerate(labels, 1)], "Options")
+    return with_choices(text, [(f"profile:{i}", label) for i, label in enumerate(labels, 1)], "Options")
 
 
-WELCOME_CHOICES = [("1", "🚀 Register Now"), ("2", "🌐 Change Language"), ("3", "📞 Contact Us")]
+WELCOME_CHOICES = [("menu:1", "🚀 Register Now"), ("menu:2", "🌐 Change Language"), ("menu:3", "📞 Contact Us")]
 
 
 def _welcome(lang, text=None):
@@ -229,7 +229,7 @@ def _welcome(lang, text=None):
 
 
 def _language_menu():
-    return with_choices(LANGUAGE_MENU, [(str(i), label) for i, (_, label) in enumerate(LANGUAGES, 1)], "Language")
+    return with_choices(LANGUAGE_MENU, [(f"lang:{i}", label) for i, (_, label) in enumerate(LANGUAGES, 1)], "Language")
 
 
 def _ask_details(lang):
@@ -270,7 +270,7 @@ def _plans_by_price():
 def _plan_menu(lang):
     plans = _plans_by_price()
     lines = [f"{i}️⃣ *{p['name']}* — ₹{p['total']}" for i, p in enumerate(plans, 1)]
-    choices = [(str(i), p["name"], f"₹{p['total']}") for i, p in enumerate(plans, 1)]
+    choices = [(f"plan:{i}", p["name"], f"₹{p['total']}") for i, p in enumerate(plans, 1)]
     return with_choices(_t(lang, "choosePlan") + "\n\n" + "\n".join(lines), choices, "Plans")
 
 
@@ -319,6 +319,58 @@ def _set_step(session, step):
     session.save()
 
 
+BUTTON_ID = re.compile(r"(menu|lang|profile|plan):(\d+)")
+STEP_OF_MENU = {"menu": "menu", "lang": "lang", "profile": "profile", "plan": "plan"}
+
+
+def _current(session, lang):
+    """The open question or menu of this chat's step, in `lang`."""
+    step = (session.session_context or {}).get("liafi_step", "menu")
+    data = session.registration_data or {}
+    if step == "lang":
+        return _language_menu()
+    if step in ("name", "email", "branch"):
+        return _t(lang, {"name": "askName", "email": "askEmail", "branch": "askBranch"}[step])
+    if step == "profile":
+        return _profile_menu(lang, _activate_text(lang, data))
+    if step == "plan":
+        return _plan_menu(lang)
+    return _welcome(lang)
+
+
+def _old_button(session, menu, number, step, lang):
+    """A button tapped on an earlier message than the current step's: do what that button says
+    without losing the agent's place."""
+    if menu == "menu" and step == "lang":  # welcome buttons while the language list is open
+        _set_step(session, "menu")
+        return handle(session, number, number)
+    if menu == "menu" and number == "2":  # change language, then come back here
+        _set_step(session, "lang")
+        session.session_context = {**session.session_context, "liafi_return": step}
+        session.save()
+        return _language_menu()
+    if menu == "menu" and number == "3":
+        if step == "profile":
+            return _profile_menu(lang, _contacts(lang))
+        return _contacts(lang) + "\n\n" + _current(session, lang)
+    if menu == "lang":
+        codes = [code for code, _ in LANGUAGES]
+        if 1 <= int(number) <= len(codes):
+            data = session.registration_data or {}
+            data.setdefault("liafi", {})["language"] = codes[int(number) - 1]
+            session.registration_data = data
+            session.save()
+            lang = codes[int(number) - 1]
+        return _current(session, lang)
+    if menu == "profile" and step == "plan":
+        _set_step(session, "profile")
+        return _handle_profile_menu(session, number, lang)
+    if menu == "plan" and step == "profile":
+        _set_step(session, "plan")
+        return handle(session, number, number)
+    return _current(session, lang)  # e.g. Register again while already registering
+
+
 def handle(session, text, text_lower):
     step = (session.session_context or {}).get("liafi_step", "menu")
     lang = _lang(session)
@@ -327,6 +379,13 @@ def handle(session, text, text_lower):
     answers = _form_answers(text) if step in ("name", "email", "branch") else None
     if answers:
         return _apply_form(session, answers)
+
+    tapped = BUTTON_ID.fullmatch(text_lower)
+    if tapped:
+        menu, number = tapped.groups()
+        if STEP_OF_MENU[menu] != step:
+            return _old_button(session, menu, number, step, lang)
+        text = text_lower = number  # a button of the current menu works like typing its number
 
     if step == "menu":
         if text_lower in ("1", "register", "register now"):
@@ -351,12 +410,12 @@ def handle(session, text, text_lower):
             return _language_menu()
         data.setdefault("liafi", {})["language"] = choice
         session.registration_data = data
-        session.session_context = {
-            **(session.session_context or {}),
-            "liafi_step": "name",
-        }
+        context = dict(session.session_context or {})
+        back = context.pop("liafi_return", None)  # language changed mid-way: back to that step
+        context["liafi_step"] = back or "name"
+        session.session_context = context
         session.save()
-        return _ask_details(choice)
+        return _current(session, choice) if back else _ask_details(choice)
 
     if step == "name":
         ok, result = validate_fullname(text)

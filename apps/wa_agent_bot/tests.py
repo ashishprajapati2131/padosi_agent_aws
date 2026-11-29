@@ -952,6 +952,13 @@ class SiteUrlTests(unittest.TestCase):
         with patch.dict("os.environ", {"WA_BOT_SITE_URL": "http://localhost:8000"}):
             self.assertEqual(bot_site_url(), "https://padosiagent.com")
 
+    @override_settings(DEBUG=True, APP_URL="http://localhost:8000")
+    def test_localhost_is_ignored_even_with_debug_on(self):
+        from apps.wa_agent_bot.services.site_url import bot_site_url
+
+        with patch.dict("os.environ", {"WA_BOT_SITE_URL": ""}):
+            self.assertEqual(bot_site_url(), "https://padosiagent.com")
+
     @override_settings(DEBUG=False, APP_URL="")
     def test_falls_back_to_canonical_origin(self):
         from apps.wa_agent_bot.services.site_url import bot_site_url

@@ -11,11 +11,12 @@ _LOCAL_HOSTS = {'localhost', '127.0.0.1', '0.0.0.0', '::1'}
 
 def bot_site_url():
     """
-    WA_BOT_SITE_URL, then APP_URL. A localhost value (e.g. copied from .env.example) is ignored
-    outside DEBUG, so agents never receive links that only work on a developer machine.
+    WA_BOT_SITE_URL, then APP_URL. A localhost value is always ignored, DEBUG or not: these links
+    are opened on the agent's phone, where localhost never works (production once ran with
+    DEBUG=True and sent http://localhost:8000 profile links).
     """
     for candidate in (os.environ.get('WA_BOT_SITE_URL', ''), getattr(settings, 'APP_URL', '')):
         url = (candidate or '').strip().rstrip('/')
-        if url and (settings.DEBUG or (urlparse(url).hostname or '').lower() not in _LOCAL_HOSTS):
+        if url and (urlparse(url).hostname or '').lower() not in _LOCAL_HOSTS:
             return url
-    return 'http://localhost:8000' if settings.DEBUG else CANONICAL_PADOSI_ORIGIN
+    return CANONICAL_PADOSI_ORIGIN
