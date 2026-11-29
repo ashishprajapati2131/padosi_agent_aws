@@ -24,6 +24,10 @@ class LiafiButtonTests(unittest.TestCase):
         )  # the text fallback keeps the numbered menu
         buttons = reply.interactive["action"]["buttons"]
         self.assertEqual([b["reply"]["id"] for b in buttons], ["menu:1", "menu:2", "menu:3"])
+        body = reply.interactive["body"]["text"]  # the buttons replace the numbered menu
+        self.assertIn("LIAFI General Council Meeting", body)
+        self.assertNotIn("Register Now", body)
+        self.assertNotIn("Reply 1", body)
         self.assertTrue(all(len(b["reply"]["title"]) <= 20 for b in buttons))
 
     def test_language_menu_is_a_list_of_eight(self):
@@ -32,6 +36,8 @@ class LiafiButtonTests(unittest.TestCase):
         self.assertEqual(reply.interactive["type"], "list")
         rows = reply.interactive["action"]["sections"][0]["rows"]
         self.assertEqual(len(rows), 8)
+        self.assertNotIn("1. English", reply.interactive["body"]["text"])
+        self.assertIn("1. English", reply)  # typed menu kept for numbers without buttons
         self.assertEqual(rows[2], {"id": "lang:3", "title": "ગુજરાતી"})
 
     def test_register_without_a_form_asks_the_name_in_chat(self):
@@ -287,3 +293,51 @@ class CreateFormTests(unittest.TestCase):
                 else wa_bot_admin.wa_bot_save_liafi(req)
             )
         self.assertIn("Flow", json.loads(resp.content)["error"])
+
+
+class ContactCardTests(unittest.TestCase):
+    """Contact Us: optional Hub picture, then Sales and Support as contact cards."""
+
+    setUp = test_liafi.LiafiFlowTests.setUp
+
+    def tap_contact_us(self):
+        self.session.phone_number = "919800000077"  # not the simulator's number
+        with patch.object(message_sender, "send_contact_message", return_value={"success": True}) as card, \
+                patch.object(message_sender, "send_image_message", return_value={"success": True}) as image:
+            test_liafi.LiafiFlowTests.say(self, "LIAFI")
+            reply = test_liafi.LiafiFlowTests.say(self, "menu:3")
+        return reply, card, image
+
+    def test_cards_for_sales_and_support_and_numbers_still_in_the_text(self):
+        reply, card, image = self.tap_contact_us()
+        self.assertEqual([c[0][1:3] for c in card.call_args_list],
+                         [("PadosiAgent Sales", liafi_flow.DEFAULT_SALES),
+                          ("PadosiAgent Support", liafi_flow.DEFAULT_SUPPORT)])
+        image.assert_not_called()  # no picture set in the Hub
+        self.assertIn(liafi_flow.DEFAULT_SALES, reply)
+
+    def test_hub_picture_goes_first(self):
+        self.values[liafi_flow.SETTING_CONTACT_IMAGE] = "https://example.com/card.jpg"
+        _, card, image = self.tap_contact_us()
+        self.assertEqual(image.call_args[0][1], "https://example.com/card.jpg")
+        self.assertEqual(card.call_count, 2)
+
+    def test_simulator_sends_nothing(self):
+        with patch.object(message_sender, "send_contact_message") as card:
+            test_liafi.LiafiFlowTests.say(self, "LIAFI")  # setUp's phone is the simulator's
+            test_liafi.LiafiFlowTests.say(self, "menu:3")
+        card.assert_not_called()
+
+    @patch.object(message_sender, "_log_outbound")
+    @patch.object(message_sender, "_get_config",
+                  return_value={"base_url": "https://wa.example", "session_id": "s1", "api_key": "k"})
+    @patch.object(message_sender.requests, "post")
+    def test_card_request(self, post, _cfg, log):
+        post.return_value = MagicMock(status_code=201, text="{}")
+        result = message_sender.send_contact_message("919800000077", "PadosiAgent Sales", "+91 9898555837")
+        self.assertTrue(result["success"])
+        self.assertTrue(post.call_args[0][0].endswith("/api/sessions/s1/messages/send-contact"))
+        self.assertEqual(post.call_args[1]["json"], {"chatId": "919800000077@c.us",
+                                                     "contactName": "PadosiAgent Sales",
+                                                     "contactNumber": "+91 9898555837"})
+        self.assertIn("[Contact card]", log.call_args[0][1])

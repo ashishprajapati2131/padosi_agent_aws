@@ -115,10 +115,20 @@ class RichReply(str):
         return obj
 
 
+# "1️⃣ Register", "1. English", "👉 Reply 1, 2 or 3": the typed-reply menu that buttons replace.
+_MENU_LINE = re.compile(r"^\s*(\d\ufe0f?\u20e3|\d+[.)]\s|\U0001f449)")
+
+
+def _without_menu(text):
+    """`text` minus its numbered menu and reply hint: the body shown above the buttons."""
+    kept = "\n".join(line for line in text.splitlines() if not _MENU_LINE.match(line))
+    return re.sub(r"\n{3,}", "\n\n", kept).strip() or "\U0001f447"
+
+
 def with_choices(text, choices, button="Choose", body=None):
     """`text` plus tap-able choices: up to 3 → reply buttons, more → a list (max 10).
     choices: (id, title) or (id, title, description); the id is what the bot receives, like a typed reply."""
-    body = body or text
+    body = body or _without_menu(text)  # `text` keeps the menu for numbers that cannot show buttons
     if not choices or len(body) > INTERACTIVE_BODY_MAX:
         return text
     if len(choices) <= 3:
@@ -272,6 +282,32 @@ def _send(phone_number, text):
 
 
 CAPTION_MAX = 1024  # WhatsApp/OpenWA limit for a photo caption
+
+
+def send_contact_message(phone_number, name, number, category="bot", session=None):
+    """A contact card (vCard): the agent saves the number in one tap."""
+    config = _get_config()
+    if not config["base_url"] or not config["session_id"]:
+        result = {"success": False, "error": "OpenWA Server URL / Session ID not configured"}
+    else:
+        base = config["base_url"].rstrip("/")
+        base = base if base.endswith("/api") else f"{base}/api"
+        try:
+            response = requests.post(
+                f"{base}/sessions/{config['session_id']}/messages/send-contact",
+                json={"chatId": _format_chat_id(phone_number), "contactName": name, "contactNumber": number},
+                headers=_build_headers(config["api_key"]),
+                timeout=30,
+            )
+            result = (
+                {"success": True}
+                if response.status_code in (200, 201)
+                else {"success": False, "error": f"OpenWA API error (send-contact): HTTP {response.status_code} — {response.text[:200]}"}
+            )
+        except RequestException as e:
+            result = {"success": False, "error": f"Network error sending contact: {e}"}
+    _log_outbound(phone_number, f"[Contact card] {name}: {number}", category, session, result)
+    return result
 
 
 def send_image_message(phone_number, image_url, caption, category="bot", session=None):

@@ -233,7 +233,8 @@ def wa_bot_save_liafi(request):
         return JsonResponse({"success": False, "error": "Invalid request"}, status=400)
 
     app_link = str(data.get("app_link", "")).strip()
-    if app_link and not app_link.startswith("https://"):
+    contact_image = str(data.get("contact_image", "")).strip()
+    if any(link and not link.startswith("https://") for link in (app_link, contact_image)):
         return JsonResponse({"success": False, "error": "Links must start with https://"})
     numbers = {}
     for field in ("sales_number", "support_number"):
@@ -248,6 +249,8 @@ def wa_bot_save_liafi(request):
     SiteSetting.set_value(liafi_flow.SETTING_APP_LINK, app_link, group="whatsapp")
     if "form_flow_id" in data:
         SiteSetting.set_value(liafi_flow.SETTING_FORM_FLOW_ID, form_flow_id, group="whatsapp")
+    if "contact_image" in data:
+        SiteSetting.set_value(liafi_flow.SETTING_CONTACT_IMAGE, contact_image, group="whatsapp")
     SiteSetting.set_value(liafi_flow.SETTING_SALES, numbers["sales_number"], group="whatsapp")
     SiteSetting.set_value(liafi_flow.SETTING_SUPPORT, numbers["support_number"], group="whatsapp")
     if "reminder_hours" in data:

@@ -32,6 +32,7 @@ SETTING_SUPPORT = "liafi_support_number"
 SETTING_APP_LINK = "liafi_app_link"
 SETTING_REMINDER_ON = "liafi_reminder_enabled"
 SETTING_REMINDER_HOURS = "liafi_reminder_hours"
+SETTING_CONTACT_IMAGE = "liafi_contact_image"  # optional picture sent before the contact cards
 # Meta Flow id of the name / email / branch code form (Hub -> LIAFI panel). Empty = typed questions.
 SETTING_FORM_FLOW_ID = "liafi_form_flow_id"
 # Field names in that form; the answers arrive as "full_name: ..." lines (OpenWA's form reply text).
@@ -118,6 +119,7 @@ def get_settings():
         "sales_effective": sales,
         "support_effective": support,
         "form_flow_id": _setting(SETTING_FORM_FLOW_ID),
+        "contact_image": _setting(SETTING_CONTACT_IMAGE),
     }
 
 
@@ -207,6 +209,24 @@ def _fill(text, **values):
     for key, value in values.items():
         text = text.replace("{" + key + "}", str(value))
     return text
+
+
+def _send_contact_cards(session):
+    """Contact Us: the Hub's contact picture, if one is set, then Sales and Support as contact cards
+    that save in one tap. The reply text after them still lists the numbers, so nothing is lost if a
+    card fails."""
+    from .message_sender import send_contact_message, send_image_message
+    from ..simulator_views import SIMULATOR_PHONE
+
+    if session.phone_number == SIMULATOR_PHONE:  # the admin Web Simulator: no real WhatsApp sends
+        return
+    sales, support = contact_numbers()
+    image = _setting(SETTING_CONTACT_IMAGE)
+    if image:
+        send_image_message(session.phone_number, image, "", session=session)
+    for name, number in (("PadosiAgent Sales", sales), ("PadosiAgent Support", support)):
+        if number:
+            send_contact_message(session.phone_number, name, number, session=session)
 
 
 def _contacts(lang):
@@ -350,6 +370,7 @@ def _old_button(session, menu, number, step, lang):
         session.save()
         return _language_menu()
     if menu == "menu" and number == "3":
+        _send_contact_cards(session)
         if step == "profile":
             return _profile_menu(lang, _contacts(lang))
         return _contacts(lang) + "\n\n" + _current(session, lang)
@@ -395,6 +416,7 @@ def handle(session, text, text_lower):
             _set_step(session, "lang")
             return _language_menu()
         if text_lower in ("3", "contact", "contact us"):
+            _send_contact_cards(session)
             return _welcome(lang, _contacts(lang) + "\n\n👉 1 / 2 / 3")
         return _welcome(lang)
 
@@ -545,6 +567,7 @@ def _handle_profile_menu(session, text_lower, lang):
             lang, _fill(_t(lang, "app"), url=link) if link else _contacts(lang)
         )
     if text_lower == "3":
+        _send_contact_cards(session)
         return _profile_menu(lang, _contacts(lang))
     if text_lower in ("4", "plan", "change plan", "change"):
         _set_step(session, "plan")

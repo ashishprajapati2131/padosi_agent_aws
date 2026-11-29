@@ -445,6 +445,11 @@
                     <div class="form-text">One reminder per step, only 9 am–9 pm, never to people who already paid.</div>
                 </div>
                 <div class="col-md-6">
+                    <label class="form-label small fw-bold" for="liafiContactImage">Contact Us picture (optional)</label>
+                    <input type="url" class="form-control" id="liafiContactImage" placeholder="https://.../visiting-card.jpg" value="{{ liafi.contact_image }}">
+                    <div class="form-text">When an agent taps <em>Contact Us</em>, this picture is sent first, then Sales and Support as contact cards they can save in one tap. Leave empty to send only the cards.{% if liafi.contact_image %} <a href="{{ liafi.contact_image }}" target="_blank" rel="noopener">View picture</a>{% endif %}</div>
+                </div>
+                <div class="col-md-6">
                     <label class="form-label small fw-bold" for="liafiFormFlowId">Registration form (WhatsApp Flow ID)</label>
                     <div class="input-group">
                         <input type="text" inputmode="numeric" class="form-control" id="liafiFormFlowId" placeholder="Empty = name, email, branch code asked one by one" value="{{ liafi.form_flow_id }}">
@@ -874,6 +879,7 @@
                 reminder_enabled: document.getElementById('liafiReminderOn').checked,
                 reminder_hours: document.getElementById('liafiReminderHours').value,
                 form_flow_id: document.getElementById('liafiFormFlowId').value,
+                contact_image: document.getElementById('liafiContactImage').value,
             })
         })
         .then(r => r.json())
