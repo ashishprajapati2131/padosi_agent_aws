@@ -212,37 +212,16 @@ def get_participant_roadmap(participant):
 # qualification service stores the row as paid (or later active).
 COMPLETED_PAYMENT_STATES = ('paid', 'active')
 SIMPLE_REFERRAL_STAGES = ('Invited', 'Registered', 'Payment', 'Completed')
-# Keys the Simple Referral road actually renders. The full roadmap also
-# carries slab and claim models, which this section never displays.
-_SIMPLE_ROAD_FIELDS = (
-    'index',
-    'is_unlocked',
-    'is_current_target',
-    'progress_percent',
-    'referrals_needed',
-    'threshold',
-    'title',
-    'can_request',
-    'status_label',
-    'image_path',
-)
 
 
 def build_simple_referral_dashboard(participant):
     """
     Read-only payload for the agent dashboard Simple Referral section.
 
-    The road uses the same milestone rules as the championship dashboard.
     The list is only referrals whose payment is completed. One joined read
     loads the name, phone, and stage dates. Nothing is written.
     """
     from apps.referral_championship.models import ChampionshipReferral
-
-    road = get_participant_roadmap(participant)
-    roadmap = [
-        {key: item.get(key) for key in _SIMPLE_ROAD_FIELDS}
-        for item in (road.get('roadmap') or [])
-    ]
 
     rows = (
         ChampionshipReferral.objects.filter(
@@ -286,9 +265,6 @@ def build_simple_referral_dashboard(participant):
         })
 
     return {
-        'roadmap': roadmap,
-        'score': road.get('count') or 0,
-        'milestone_count': len(roadmap),
         'referrals': referrals,
         'referral_count': len(referrals),
     }
