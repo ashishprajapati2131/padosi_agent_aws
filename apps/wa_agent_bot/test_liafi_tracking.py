@@ -138,6 +138,8 @@ class AnalyticsTests(FreshSettings):
             status="pending_approval",
             registration_draft={"liafi": {}},
         )
+        paid.agent = agent  # LIAFI agents are found through their bot session
+        paid.save()
         AgentSubscription.objects.create(
             agent=agent,
             selected_plan="professional",
@@ -249,3 +251,29 @@ class HardeningTests(FreshSettings):
         response = self.client.get(f"/profile/{agent.agent_slug}/")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.get("X-Robots-Tag"), "noindex, nofollow")
+
+
+class BotErrorVisibilityTests(FreshSettings):
+    @patch.dict("os.environ", {"WA_BOT_WEBHOOK_SECRET": "s3cret"})
+    def test_a_crash_in_the_bot_is_shown_in_hub_diagnostics(self):
+        from django.core.cache import cache
+
+        from apps.wa_agent_bot import views
+        from apps.wa_agent_bot.services import webhook_trace
+
+        cache.delete(webhook_trace.TRACE_KEY)
+        body = {"event": "message.received", "data": {"from": "919800000031@c.us", "body": "VJA-01", "id": "m-crash-1"}}
+        request = RequestFactory().post("/wa-bot/webhook/?token=s3cret", data=json.dumps(body), content_type="application/json")
+        with patch.object(views, "process_message", side_effect=RuntimeError("boom at branch")), patch.object(
+            views, "send_text_message", return_value={"success": True}
+        ) as send:
+            views.webhook_receiver(request)
+        self.assertIn("something went wrong", send.call_args[0][1])
+        event = webhook_trace.recent()[0]
+        self.assertEqual(event["outcome"], webhook_trace.FAILED)
+        self.assertIn("RuntimeError: boom at branch", event["detail"])
+
+    def test_per_number_cap_ignores_drafts_that_are_not_json_objects(self):
+        Agent.objects.create(fullname="Legacy", email="legacy@example.com", mobile="9800000032", registration_draft="")
+        session = liafi_session(phone="919800000032", step="branch")
+        self.assertFalse(liafi_flow._too_many_accounts(session, "9800000032"))

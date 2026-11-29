@@ -317,8 +317,18 @@ def _too_many_accounts(session, mobile):
 
     if not mobile:
         return False
-    others = Agent.objects.filter(mobile=mobile, registration_draft__has_key="liafi").exclude(pk=session.agent_id or 0)
-    return others.count() >= MAX_LIAFI_ACCOUNTS_PER_NUMBER
+    # Read the JSON in Python: on MySQL a JSON lookup over legacy agents rows fails outright when
+    # any row holds text that is not valid JSON.
+    drafts = Agent.objects.filter(mobile=mobile).exclude(pk=session.agent_id or 0).values_list("registration_draft", flat=True)
+    return sum(1 for d in drafts if isinstance(d, dict) and "liafi" in d) >= MAX_LIAFI_ACCOUNTS_PER_NUMBER
+
+
+def liafi_agent_ids():
+    """Agents created by the LIAFI flow, found through the bot's own sessions table (valid JSON),
+    never through a JSON query on the legacy agents table."""
+    return WaBotSession.objects.filter(registration_data__has_key="liafi", agent__isnull=False).values_list(
+        "agent_id", flat=True
+    )
 
 
 def _reserve_profile(session, lang):
@@ -406,7 +416,7 @@ def stats():
     """Counts for the Hub panel: registrations, paid, first-150 gifts and lucky-draw progress."""
     from apps.agents.models import Agent
 
-    registered = Agent.objects.filter(registration_draft__has_key="liafi")
+    registered = Agent.objects.filter(pk__in=list(liafi_agent_ids()))
     total = registered.count()
     paid = registered.exclude(status__in=("incomplete", "pending_payment")).count()
     return {
@@ -568,7 +578,7 @@ def analytics(stuck_limit=50):
         })
 
     plans = list(
-        AgentSubscription.objects.filter(agent__registration_draft__has_key="liafi", payment_status="completed")
+        AgentSubscription.objects.filter(agent_id__in=list(liafi_agent_ids()), payment_status="completed")
         .values("selected_plan").annotate(count=Count("id"), revenue=Sum("registration_amount")).order_by("-count")
     )
     return {"funnel": funnel, "stuck": stuck, "plans": plans,

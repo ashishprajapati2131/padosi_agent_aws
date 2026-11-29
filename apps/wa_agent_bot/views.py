@@ -340,12 +340,20 @@ def webhook_receiver(request):
         )
 
         # ── Process through state machine ───────────────────────────────
+        bot_error = False
         try:
             with transaction.atomic():  # savepoint: a DB error here can't break the outer transaction
                 reply = process_message(session, text)
         except Exception as e:
             logger.error(
                 f"[WA-Bot] Error processing message from {mask_phone(phone)}: {e}", exc_info=True
+            )
+            bot_error = True
+            webhook_trace.record(
+                webhook_trace.FAILED,
+                f"Error in the bot (flow step: {session.state}): {type(e).__name__}: {str(e)[:150]}",
+                phone,
+                text,
             )
             reply = (
                 "😔 Sorry, something went wrong on our end.\n"
@@ -368,7 +376,7 @@ def webhook_receiver(request):
             phone,
             text,
         )
-    else:
+    elif not bot_error:  # the apology after a crash must not bury the error line
         webhook_trace.record(
             webhook_trace.PROCESSED, f"Replied (flow step: {session.state})", phone, text
         )
