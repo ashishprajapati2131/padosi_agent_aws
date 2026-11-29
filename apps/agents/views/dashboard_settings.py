@@ -129,6 +129,10 @@ def serve_private_file(request, file_path):
     response["X-Content-Type-Options"] = "nosniff"
     if ext != ".pdf":  # same PDF exemption as the public media route (browser viewer)
         response["Content-Security-Policy"] = UPLOAD_SANDBOX_CSP
+    # Cloudflare caches .pdf/.jpg by extension: without this, one admin download made the
+    # invoice public to anyone with the link until the cache expired.
+    response["Cache-Control"] = "private, no-store, max-age=0"
+    response["CDN-Cache-Control"] = "no-store"
     return response
 
 

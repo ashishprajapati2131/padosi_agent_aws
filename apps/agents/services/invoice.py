@@ -443,7 +443,7 @@ class InvoiceService:
             return False
         return parsed.scheme == 'https' and (parsed.hostname or '').lower() == 'script.google.com'
 
-    def sync_to_google_sheet(self, invoice: Invoice) -> bool:
+    def sync_to_google_sheet(self, invoice: Invoice, edit_note: str = "", previous_invoice_number: str = "") -> bool:
         """
         Synchronize invoice details to Google Sheet using Web App Script URL.
         Non-blocking operation. Sends all 16 columns matching Google Sheet headers:
@@ -515,7 +515,9 @@ class InvoiceService:
                 safe_cell(v) for v in (agent_name, agent_email, plan_name, promo_code)
             )
 
-            pdf_url = f"{settings.MEDIA_URL}app/private/{pdf_path}" if pdf_path else ''
+            # The sheet links the Google Drive copy only: the site's /media/app/private/ link is for
+            # logged-in admins and must not be handed around in a spreadsheet.
+            pdf_url = ''
 
             payload = {
                 # Shared secret checked by doPost in google_apps_script/Code.gs
@@ -541,6 +543,10 @@ class InvoiceService:
                 'promo_code': promo_code or '',
                 'pdf_url': pdf_url,
                 'pdf_base64': pdf_base64,
+                # Admin edit: the script updates the row of the old number and adds this note plus the
+                # edited PDF's Drive link in the Invoice_edit column.
+                'invoice_edit': edit_note,
+                'previous_invoice_number': previous_invoice_number,
                 # Exact 16 Google Sheet Column Aliases matching user header format
                 'Invoice #': invoice_number,
                 'Date': formatted_date,
@@ -560,6 +566,16 @@ class InvoiceService:
             }
 
             response = requests.post(sheet_url, json=payload, timeout=30, allow_redirects=True)
+            try:
+                answer = response.json()
+            except ValueError:
+                answer = {}
+            if answer.get('status') == 'error':
+                # The script replies 200 even when it failed (bad token, sheet error): not synced.
+                logger.warning(f"[InvoiceService] Google Sheet script refused {invoice_number}: {answer.get('message')}")
+                return False
+            if str(answer.get('drive_url', '')).startswith('Drive Error'):
+                logger.warning(f"[InvoiceService] Invoice {invoice_number} not saved to Google Drive: {answer['drive_url']}")
 
             if response.status_code in (200, 302):
                 if hasattr(invoice, 'save') and hasattr(invoice, 'synced_to_sheet'):

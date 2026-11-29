@@ -284,6 +284,44 @@ def _send(phone_number, text):
 CAPTION_MAX = 1024  # WhatsApp/OpenWA limit for a photo caption
 
 
+def send_document_message(phone_number, file_path, filename, caption="", category="bot", session=None):
+    """A file (e.g. the invoice PDF) as a WhatsApp document. The bytes are sent, not a link, so the
+    file never needs a public URL."""
+    import base64
+    import mimetypes
+
+    config = _get_config()
+    if not config["base_url"] or not config["session_id"]:
+        result = {"success": False, "error": "OpenWA Server URL / Session ID not configured"}
+    else:
+        base = config["base_url"].rstrip("/")
+        base = base if base.endswith("/api") else f"{base}/api"
+        try:
+            with open(file_path, "rb") as f:
+                data = base64.b64encode(f.read()).decode("ascii")
+            response = requests.post(
+                f"{base}/sessions/{config['session_id']}/messages/send-document",
+                json={
+                    "chatId": _format_chat_id(phone_number),
+                    "base64": data,
+                    "mimetype": mimetypes.guess_type(filename)[0] or "application/octet-stream",
+                    "filename": filename,
+                    "caption": caption[:CAPTION_MAX],
+                },
+                headers=_build_headers(config["api_key"]),
+                timeout=60,
+            )
+            result = (
+                {"success": True}
+                if response.status_code in (200, 201)
+                else {"success": False, "error": f"OpenWA API error (send-document): HTTP {response.status_code} — {response.text[:200]}"}
+            )
+        except (OSError, RequestException) as e:
+            result = {"success": False, "error": f"Could not send {filename}: {e}"}
+    _log_outbound(phone_number, f"[Document] {filename}" + (f"\n{caption}" if caption else ""), category, session, result)
+    return result
+
+
 def send_contact_message(phone_number, name, number, category="bot", session=None):
     """A contact card (vCard): the agent saves the number in one tap."""
     config = _get_config()

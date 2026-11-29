@@ -87,6 +87,146 @@ def invoice_list(request):
     return render(request, "admin/invoices/index.html", context)
 
 
+EDITABLE_INVOICE_FIELDS = (
+    "invoice_number",
+    "plan_name",
+    "agent_name",
+    "agent_email",
+    "agent_mobile",
+    "agent_address",
+    "agent_state",
+    "base_amount",
+    "gst_amount",
+    "total_amount",
+)
+
+
+@require_http_methods(["GET", "POST"])
+def edit_invoice(request, invoice_id):
+    """Correct an invoice (number, client details, amounts) and rebuild its PDF."""
+    admin = _get_admin_from_session(request)
+    if not admin:
+        return redirect("admin_login_page")
+    invoice = Invoice.objects.filter(pk=invoice_id).first()
+    if invoice is None:
+        raise Http404("Invoice not found")
+    from apps.agents.models import Agent
+
+    form = {
+        f: getattr(invoice, f) if getattr(invoice, f) is not None else ""
+        for f in EDITABLE_INVOICE_FIELDS
+    }
+
+    def page(status=200):
+        context = {
+            "invoice": invoice,
+            "form": form,
+            "agent_exists": Agent.objects.filter(pk=invoice.agent_id).exists(),
+        }
+        return render(request, "admin/invoices/edit.html", context, status=status)
+
+    if request.method == "GET":
+        return page()
+
+    form = {f: request.POST.get(f, "").strip() for f in EDITABLE_INVOICE_FIELDS}
+
+    def error(message):
+        messages.error(request, message)
+        return page(status=400)
+
+    if not all(
+        form[f] for f in ("invoice_number", "plan_name", "agent_name", "agent_email")
+    ):
+        return error("Invoice number, plan, name and email are required.")
+    if (
+        Invoice.objects.filter(invoice_number=form["invoice_number"])
+        .exclude(pk=invoice.pk)
+        .exists()
+    ):
+        return error(
+            f"Invoice number {form['invoice_number']} is already used by another invoice."
+        )
+    try:
+        amounts = {
+            f: Decimal(form[f]) for f in ("base_amount", "gst_amount", "total_amount")
+        }
+    except (InvalidOperation, TypeError):
+        return error("Invalid amounts provided.")
+    if not all(a.is_finite() and a >= 0 for a in amounts.values()):
+        return error("Amounts must be zero or more.")
+    if abs(
+        amounts["base_amount"] + amounts["gst_amount"] - amounts["total_amount"]
+    ) > Decimal("1"):
+        return error("Base amount + GST must equal the total amount.")
+
+    before = {f: str(getattr(invoice, f) or "") for f in EDITABLE_INVOICE_FIELDS}
+    for field in EDITABLE_INVOICE_FIELDS:
+        value = amounts.get(field, form[field])
+        setattr(
+            invoice, field, None if value == "" else value
+        )  # blank optional fields (mobile, address, state)
+    invoice.discount_folder = Invoice.resolve_discount_folder(
+        invoice.discount_percent, invoice.total_amount
+    )
+    invoice.synced_to_sheet = False  # the sheet row must show the corrected invoice
+    invoice.save()
+
+    changes = "; ".join(
+        f"{f}: {before[f]} -> {getattr(invoice, f)}"
+        for f in EDITABLE_INVOICE_FIELDS
+        if before[f] != str(getattr(invoice, f) or "")
+    )
+    try:
+        from ..models import AdminActivityLog
+
+        AdminActivityLog.log(
+            "edit_invoice",
+            "Invoice",
+            invoice.pk,
+            details=changes[:1000],
+            request=request,
+        )
+    except Exception:
+        logger.warning("Could not log the invoice edit", exc_info=True)
+
+    try:
+        pdf_path = InvoiceService().generate_pdf(
+            invoice
+        )  # returns the path; it doesn't store it
+        if not pdf_path:
+            raise RuntimeError("generate_pdf returned no path")
+        invoice.pdf_path = (
+            pdf_path  # else Download keeps serving the old PDF (old number)
+        )
+        invoice.save(update_fields=["pdf_path"])
+        messages.success(
+            request, f"Invoice {invoice.invoice_number} saved and its PDF rebuilt."
+        )
+    except Exception:
+        pdf_path = None
+        logger.exception("PDF rebuild failed for invoice %s", invoice.pk)
+        messages.warning(
+            request,
+            f"Invoice {invoice.invoice_number} saved, but the PDF could not be rebuilt. "
+            "Use Download to try again.",
+        )
+
+    # The sheet row (found by the old number) gets the edit details and the edited PDF's Drive link.
+    if pdf_path:
+        from datetime import datetime
+
+        note = f"Edited {datetime.now():%d/%m/%Y %H:%M}: " + changes.replace(
+            " -> ", " → "
+        )
+        if InvoiceService().sync_to_google_sheet(
+            invoice,
+            edit_note=note[:1000],
+            previous_invoice_number=before["invoice_number"],
+        ):
+            messages.info(request, "Google Sheet updated: see the Invoice_edit column.")
+    return redirect("admin_invoices")
+
+
 @require_http_methods(["GET"])
 def preview_invoice(request, invoice_id):
     admin = _get_admin_from_session(request)
@@ -171,7 +311,11 @@ def download_invoice(request, invoice_id):
     # sanitization.
     filename = f"{invoice_number.replace('/', '-')}.pdf"
 
-    return FileResponse(open(abs_path, "rb"), as_attachment=True, filename=filename)
+    response = FileResponse(open(abs_path, "rb"), as_attachment=True, filename=filename)
+    response["Cache-Control"] = (
+        "private, no-store, max-age=0"  # never kept by Cloudflare
+    )
+    return response
 
 
 @require_http_methods(["POST"])

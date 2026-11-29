@@ -2,7 +2,8 @@
 
 import datetime
 import json
-from unittest.mock import patch
+import os
+from unittest.mock import MagicMock, patch
 
 from django.contrib.auth.models import User
 from django.test import RequestFactory, TestCase
@@ -430,3 +431,72 @@ class LiafiPreviewImageTests(FreshSettings):
 
     def test_other_unpaid_agents_stay_hidden(self):
         self.assertNotEqual(self._image_status(source="website")[0], 200)
+
+
+class InvoiceDeliveryTests(FreshSettings):
+    """After payment the invoice PDF goes by email (welcome email) and, for bot signups, on WhatsApp."""
+
+    def setUp(self):
+        super().setUp()
+        import tempfile
+
+        handle = tempfile.NamedTemporaryFile(suffix=".pdf", delete=False)
+        handle.write(b"%PDF-1.4 test")
+        handle.close()
+        self.pdf = handle.name
+        self.addCleanup(os.remove, self.pdf)
+        self.agent = Agent.objects.create(fullname="Parth Sadhu", email="parth@example.com", mobile="9800000041",
+                                          status="active")
+        self.invoice = MagicMock(invoice_number="PA/2026/0042", pk=42, pdf_path="invoices/x.pdf")
+
+    def _fulfil(self):
+        from apps.agents.services import post_payment
+
+        subscription = MagicMock(selected_plan="Professional", razorpay_payment_id="pay_ABC",
+                                 razorpay_order_id="plink_ABC", agent=self.agent)
+        with patch("apps.agents.services.invoice.invoice_service.generate_from_subscription",
+                   return_value=self.invoice), \
+                patch("apps.agents.services.invoice.invoice_service.sync_to_google_sheet"), \
+                patch("apps.agents.services.brevo.email_service.send_welcome", return_value=True) as email, \
+                patch.object(post_payment.os.path, "join", return_value=self.pdf), \
+                patch("apps.wa_agent_bot.services.message_sender.send_document_message",
+                      return_value={"success": True}) as whatsapp:
+            post_payment.fulfill_invoice_and_welcome(self.agent, subscription)
+        return email, whatsapp
+
+    def test_bot_signup_gets_the_pdf_on_whatsapp_and_by_email(self):
+        WaBotSession.objects.create(phone_number="919800000041", agent=self.agent)
+        email, whatsapp = self._fulfil()
+        self.assertEqual(email.call_args.kwargs["attachment_path"], self.pdf)  # email carries the PDF
+        phone, path, filename = whatsapp.call_args[0][:3]
+        self.assertEqual((phone, path), ("919800000041", self.pdf))
+        self.assertEqual(filename, "PadosiAgent-Invoice-PA-2026-0042.pdf")
+        self.assertIn("PA/2026/0042", whatsapp.call_args.kwargs["caption"])
+
+    def test_website_signup_gets_email_only(self):
+        email, whatsapp = self._fulfil()
+        email.assert_called_once()
+        whatsapp.assert_not_called()
+
+    def test_whatsapp_failure_never_breaks_fulfilment(self):
+        from apps.agents.services import post_payment
+
+        WaBotSession.objects.create(phone_number="919800000041", agent=self.agent)
+        with patch("apps.wa_agent_bot.services.message_sender.send_document_message", side_effect=RuntimeError):
+            self.assertIsNone(post_payment.send_invoice_on_whatsapp(self.agent, self.invoice, self.pdf))
+
+    @patch("apps.wa_agent_bot.services.message_sender._log_outbound")
+    @patch("apps.wa_agent_bot.services.message_sender._get_config",
+           return_value={"base_url": "https://wa.example", "session_id": "s1", "api_key": "k"})
+    @patch("apps.wa_agent_bot.services.message_sender.requests.post")
+    def test_document_request_sends_the_file_bytes(self, post, _cfg, _log):
+        import base64
+
+        from apps.wa_agent_bot.services.message_sender import send_document_message
+
+        post.return_value = MagicMock(status_code=201, text="{}")
+        self.assertTrue(send_document_message("919800000041", self.pdf, "inv.pdf", "Invoice")["success"])
+        body = post.call_args[1]["json"]
+        self.assertTrue(post.call_args[0][0].endswith("/messages/send-document"))
+        self.assertEqual(base64.b64decode(body["base64"]), b"%PDF-1.4 test")
+        self.assertEqual((body["mimetype"], body["filename"]), ("application/pdf", "inv.pdf"))

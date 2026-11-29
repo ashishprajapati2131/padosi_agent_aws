@@ -100,6 +100,9 @@ def fulfill_invoice_and_welcome(agent, subscription):
             "Welcome email failed for agent %s", getattr(agent, "id", None)
         )
 
+    if invoice and pdf_path:
+        send_invoice_on_whatsapp(agent, invoice, pdf_path)
+
     if invoice:
         try:
             invoice_service.sync_to_google_sheet(invoice)
@@ -109,6 +112,34 @@ def fulfill_invoice_and_welcome(agent, subscription):
                 getattr(invoice, "invoice_number", None),
             )
     return invoice
+
+
+def send_invoice_on_whatsapp(agent, invoice, pdf_path):
+    """The invoice PDF on WhatsApp, for agents who registered with the WhatsApp bot (they are in a
+    chat with it, so the message can go out). Website signups get it by email only. Never raises."""
+    try:
+        from apps.wa_agent_bot.models import WaBotSession
+        from apps.wa_agent_bot.services.message_sender import send_document_message
+
+        session = WaBotSession.objects.filter(agent=agent).order_by("-last_message_at").first()
+        if not session or not os.path.exists(pdf_path):
+            return None
+        number = str(invoice.invoice_number or invoice.pk)
+        safe_number = "".join(c if c.isalnum() or c in "-_" else "-" for c in number)
+        result = send_document_message(
+            session.phone_number,
+            pdf_path,
+            f"PadosiAgent-Invoice-{safe_number}.pdf",
+            caption=f"\U0001f9fe Your PadosiAgent invoice {number}",
+            category="welcome",
+            session=session,
+        )
+        if not result.get("success"):
+            logger.warning("Invoice %s not sent on WhatsApp: %s", number, result.get("error"))
+        return result
+    except Exception:
+        logger.exception("Invoice WhatsApp send failed for agent %s", getattr(agent, "id", None))
+        return None
 
 
 def _run_invoice_and_welcome(agent_id, subscription_id):

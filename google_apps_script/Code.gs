@@ -3,8 +3,11 @@
  * PADOSI AGENT — GOOGLE APPS SCRIPT FOR INVOICE & GOOGLE DRIVE SYNC
  * =========================================================================
  * 
- * 16 Exact Headers:
- * [Invoice #, Date, Agent, Email, Mobile, Plan Name, Place of Supply, Base Amount, CGST, SGST, IGST, Total Amount, Payment ID, Promo Code, Discount Folder, PDF Link]
+ * 17 Exact Headers:
+ * [Invoice #, Date, Agent, Email, Mobile, Plan Name, Place of Supply, Base Amount, CGST, SGST, IGST, Total Amount, Payment ID, Promo Code, Discount Folder, PDF Link, Invoice_edit]
+ *
+ * PDF Link     = the invoice PDF in Google Drive (never the website's private link).
+ * Invoice_edit = every admin edit: what changed, and the Drive link of that edited PDF.
  *
  * HOW TO SETUP:
  * 1. Open your Google Sheet.
@@ -20,9 +23,19 @@
  * 10. Click "Deploy", copy the Web App URL, and paste it into:
  *     Admin Panel > Invoices > Google Sheet Sync URL > Save URL.
  *
- * IMPORTANT: After pasting updated code, you MUST create a NEW deployment
- * (not just "Manage deployments"). Old deployments run old cached code.
+ * IMPORTANT: After pasting updated code, publish it: Deploy > Manage deployments > (pencil) Edit >
+ * Version: "New version" > Deploy. That keeps the same Web App URL. (A brand-new deployment
+ * also works, but then paste its new URL into the Admin Panel.)
+ *
+ * GOOGLE DRIVE ACCESS: once, in this editor, choose the function "authorizeDrive" at the top
+ * and press Run, then allow access. Without it the PDF Link column shows "Drive Error: ...".
  */
+
+/** Run once from the editor (Run button) to grant Google Drive access. */
+function authorizeDrive() {
+  DriveApp.getRootFolder();
+  Logger.log("Google Drive access OK");
+}
 
 // REPLACE WITH YOUR GOOGLE DRIVE FOLDER ID (Optional - defaults to "PadosiAgent Invoices"):
 var FOLDER_ID = "YOUR_GOOGLE_DRIVE_FOLDER_ID";
@@ -44,7 +57,8 @@ var CANONICAL_HEADERS = [
   "Payment ID",
   "Promo Code",
   "Discount Folder",
-  "PDF Link"
+  "PDF Link",
+  "Invoice_edit"
 ];
 
 /**
@@ -183,6 +197,7 @@ function doPost(e) {
     var colMap = ensureHeaders(sheet);
 
     // 2. Upload PDF to Google Drive if base64 provided
+    var isEdit = !!data.invoice_edit;
     var pdfDriveUrl = "";
     if (data.pdf_base64 && data.pdf_base64.length > 50) {
       try {
@@ -202,12 +217,15 @@ function doPost(e) {
 
         var bytes = Utilities.base64Decode(data.pdf_base64);
         var invNum = (data.invoice_number || data['Invoice #'] || "Invoice").toString().replace(/[\/\\:*?"<>|]/g, "_");
-        var fileName = invNum + ".pdf";
+        // An admin edit is saved as a new file, so the original invoice PDF stays in Drive.
+        var fileName = invNum + (isEdit
+          ? " - edited " + Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd HHmm")
+          : "") + ".pdf";
         var blob = Utilities.newBlob(bytes, "application/pdf", fileName);
 
-        // Remove old file versions safely to prevent binary PDF corruption with setContent
-        var existingFiles = targetFolder.getFilesByName(fileName);
-        while (existingFiles.hasNext()) {
+        // Re-sync of the same invoice: replace its file (never an edited copy)
+        var existingFiles = isEdit ? null : targetFolder.getFilesByName(fileName);
+        while (existingFiles && existingFiles.hasNext()) {
           var oldFile = existingFiles.next();
           try {
             oldFile.setTrashed(true);
@@ -220,10 +238,11 @@ function doPost(e) {
         // Invoices hold customer PII: keep the file private (owner + explicitly shared users only).
         pdfDriveUrl = file.getUrl();
       } catch (driveErr) {
-        pdfDriveUrl = data.pdf_url || ("Drive Error: " + driveErr.toString());
+        // Shown in the sheet so the cause can be fixed (usually: run authorizeDrive, or a wrong FOLDER_ID).
+        pdfDriveUrl = "Drive Error: " + driveErr.toString();
       }
     } else {
-      pdfDriveUrl = data.pdf_url || "";
+      pdfDriveUrl = "Drive Error: no PDF received";
     }
 
     // 3. Extract and parse data (dual key lookup: snake_case + exact header name)
@@ -249,10 +268,32 @@ function doPost(e) {
       mobileStr = "'" + mobileStr;
     }
 
-    // 4. Build rowData by column name (NOT hardcoded position)
-    // This ensures "Place of Supply" always lands in the correct column
+    // 4. Find this invoice's row: by its number, else by the number it had before an admin edit.
+    var invoiceCol = colMap["Invoice #"] || 1;
+    var existingRow = -1;
+    var lastRow = sheet.getLastRow();
+    var lookFor = [invoiceNumber, data.previous_invoice_number || ""];
+    if (lastRow > 1) {
+      var colValues = sheet.getRange(2, invoiceCol, lastRow - 1, 1).getValues();
+      for (var n = 0; n < lookFor.length && existingRow < 0; n++) {
+        var targetNum = lookFor[n].toString().trim().toLowerCase();
+        if (!targetNum) continue;
+        for (var i = 0; i < colValues.length; i++) {
+          if (colValues[i][0] && colValues[i][0].toString().trim().toLowerCase() === targetNum) {
+            existingRow = i + 2; // header is row 1
+            break;
+          }
+        }
+      }
+    }
+
+    // 5. Build rowData by column name (NOT hardcoded position), starting from the row's current values
     var totalCols = sheet.getLastColumn();
-    var rowData = new Array(totalCols).fill("");
+    var rowData = existingRow > 0
+      ? sheet.getRange(existingRow, 1, 1, totalCols).getValues()[0]
+      : new Array(totalCols).fill("");
+    var oldPdfLink = colMap["PDF Link"] ? rowData[colMap["PDF Link"] - 1] : "";
+    var oldEdits = colMap["Invoice_edit"] ? rowData[colMap["Invoice_edit"] - 1] : "";
 
     var fieldMap = {
       "Invoice #":       invoiceNumber,
@@ -270,8 +311,12 @@ function doPost(e) {
       "Payment ID":      paymentId,
       "Promo Code":      promoCode,
       "Discount Folder": discountFolder,
-      "PDF Link":        pdfDriveUrl
+      // An edit keeps the original invoice's link; its own PDF goes in Invoice_edit.
+      "PDF Link":        (isEdit && oldPdfLink) ? oldPdfLink : pdfDriveUrl
     };
+    if (isEdit) {
+      fieldMap["Invoice_edit"] = (oldEdits ? oldEdits + "\n\n" : "") + data.invoice_edit + "\n" + pdfDriveUrl;
+    }
 
     for (var fieldName in fieldMap) {
       var colIdx = colMap[fieldName];
@@ -280,21 +325,7 @@ function doPost(e) {
       }
     }
 
-    // 5. Prevent duplicate rows: Check if invoice already exists in Invoice # column
-    var invoiceCol = colMap["Invoice #"] || 1;
-    var existingRow = -1;
-    var lastRow = sheet.getLastRow();
-    if (lastRow > 1 && invoiceNumber) {
-      var colValues = sheet.getRange(2, invoiceCol, lastRow - 1, 1).getValues();
-      var targetNum = invoiceNumber.toString().trim().toLowerCase();
-      for (var i = 0; i < colValues.length; i++) {
-        if (colValues[i][0] && colValues[i][0].toString().trim().toLowerCase() === targetNum) {
-          existingRow = i + 2; // header is row 1
-          break;
-        }
-      }
-    }
-
+    // 6. Update the row (no duplicates), or add it
     if (existingRow > 0) {
       sheet.getRange(existingRow, 1, 1, rowData.length).setValues([rowData]);
     } else {

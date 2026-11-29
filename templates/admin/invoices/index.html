@@ -245,6 +245,9 @@
                                     <a href="{% url 'admin_invoice_preview' inv.id %}" target="_blank" class="btn btn-outline-secondary btn-sm" title="Preview" style="padding: 4px 8px; font-size: 11px;">
                                         👁
                                     </a>
+                                    <a href="{% url 'admin_invoice_edit' inv.id %}" class="btn btn-outline-warning btn-sm" title="Edit invoice" aria-label="Edit invoice {{ inv.invoice_number }}" style="padding: 4px 8px; font-size: 11px;">
+                                        ✏️
+                                    </a>
                                 </div>
                             </td>
                         </tr>

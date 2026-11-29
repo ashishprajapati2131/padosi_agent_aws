@@ -286,6 +286,7 @@ ROUTE_PERMISSIONS = {
     "admin_invoices_create": "invoices",
     "admin_invoices_verify_promo": "invoices",
     "admin_invoice_preview": "invoices",
+    "admin_invoice_edit": "invoices",
     "admin_invoice_download": "invoices",
     "admin_invoice_save_sheet_url": "invoices",
     "admin_invoice_sync_sheet": "invoices",

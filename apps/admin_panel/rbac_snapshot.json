@@ -1155,6 +1155,12 @@
   ],
   "name": "admin_invoice_download"
  },
+ "admin/invoices/<int:invoice_id>/edit/": {
+  "access": [
+   "invoices"
+  ],
+  "name": "admin_invoice_edit"
+ },
  "admin/invoices/<int:invoice_id>/preview/": {
   "access": [
    "invoices"
