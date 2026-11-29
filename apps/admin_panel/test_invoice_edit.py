@@ -188,6 +188,21 @@ class PrivateFileCacheTests(TestCase):
 
 class InvoiceDeleteTests(TestCase):
     def setUp(self):
+        import shutil
+        import tempfile
+
+        from django.test import override_settings
+
+        media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, media, True)
+        media_setting = override_settings(MEDIA_ROOT=media)
+        media_setting.enable()
+        self.addCleanup(media_setting.disable)
+        self.media = media
+        from apps.home.models.site_setting import SiteSetting
+
+        SiteSetting.flush_cache()
+        self.addCleanup(SiteSetting.flush_cache)
         self.agent = Agent.objects.create(fullname="Test", email="d@example.com", mobile="9800000053",
                                           status="active")
         self.invoice = Invoice.objects.create(
@@ -224,12 +239,35 @@ class InvoiceDeleteTests(TestCase):
         log = AdminActivityLog.objects.filter(action="delete_invoice").last()
         self.assertIsNotNone(log)
 
-    def test_paid_invoice_of_an_existing_agent_is_refused(self):
-        from apps.agents.models import AgentSubscription
+    def test_paid_invoice_is_deleted_backed_up_and_never_recreated(self):
+        import datetime
+        import json
+        import os
 
-        AgentSubscription.objects.create(agent=self.agent, selected_plan="Plan", registration_amount=Decimal("118"),
-                                         payment_status="completed", status="active",
-                                         razorpay_payment_id="pay_TESTDEL1")
+        from apps.agents.models import AgentSubscription
+        from apps.agents.services.background_jobs import retry_missing_invoices
+
+        self.invoice.razorpay_payment_id = "pay_RealDel1234567"
+        self.invoice.pdf_path = "invoices/no_discount/PA/26-27/00072.pdf"
+        self.invoice.save()
+        pdf_dir = os.path.join(self.media, "app", "private", "invoices", "no_discount", "PA", "26-27")
+        os.makedirs(pdf_dir)
+        with open(os.path.join(pdf_dir, "00072.pdf"), "wb") as f:
+            f.write(b"%PDF-1.4 invoice")
+        AgentSubscription.objects.create(
+            agent=self.agent, selected_plan="Plan", registration_amount=Decimal("118"), payment_status="completed",
+            status="active", razorpay_payment_id="pay_RealDel1234567",
+            starts_at=datetime.datetime.now() - datetime.timedelta(hours=1))
+
         notes = self._delete("PA/26-27/00072")
-        self.assertTrue(Invoice.objects.filter(pk=self.invoice.pk).exists())
-        self.assertIn("created again automatically", notes[-1])
+        self.assertFalse(Invoice.objects.filter(pk=self.invoice.pk).exists())
+        self.assertIn("Backup", notes[-1])
+        # Backup: details + PDF in invoices/deleted/<time>_<number>/
+        deleted = os.path.join(self.media, "app", "private", "invoices", "deleted")
+        (backup,) = os.listdir(deleted)
+        with open(os.path.join(deleted, backup, "invoice.json"), encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["invoice_number"], "PA/26-27/00072")
+        with open(os.path.join(deleted, backup, "PA-26-27-00072.pdf"), "rb") as f:
+            self.assertEqual(f.read(), b"%PDF-1.4 invoice")
+        # The hourly job does not bring it back (nor re-email the agent).
+        self.assertEqual(retry_missing_invoices(days=7, min_age_minutes=0), 0)

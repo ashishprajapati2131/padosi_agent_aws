@@ -8,7 +8,7 @@ from django.contrib import messages
 import logging
 import os
 from decimal import Decimal, InvalidOperation
-from apps.agents.models import Agent, Invoice, PromoCode
+from apps.agents.models import Invoice, PromoCode
 from apps.agents.services.invoice import (
     generate_invoice_number,
     get_pdf_absolute_path,
@@ -227,11 +227,32 @@ def edit_invoice(request, invoice_id):
     return redirect("admin_invoices")
 
 
+def _backup_deleted_invoice(invoice, snapshot):
+    """Copy a deleted invoice's details (invoice.json) and PDF to invoices/deleted/<time>_<number>/ under
+    the private media folder; returns that folder relative to it."""
+    import json
+    import shutil
+    from datetime import datetime
+
+    from django.conf import settings
+
+    safe = "".join(c if c.isalnum() or c in "-_" else "-" for c in invoice.invoice_number)
+    folder = f"invoices/deleted/{datetime.now():%Y%m%d-%H%M%S}_{safe}"
+    target = os.path.join(settings.MEDIA_ROOT, "app", "private", *folder.split("/"))
+    os.makedirs(target, exist_ok=True)
+    with open(os.path.join(target, "invoice.json"), "w", encoding="utf-8") as f:
+        json.dump(snapshot, f, ensure_ascii=False, indent=2)
+    pdf = get_pdf_absolute_path(invoice.pdf_path) if invoice.pdf_path else None
+    if pdf and os.path.exists(pdf):
+        shutil.copy2(pdf, os.path.join(target, f"{safe}.pdf"))
+    return folder
+
+
 @require_http_methods(["POST"])
 def delete_invoice(request, invoice_id):
     """Delete an invoice (Super Admin only: the route is not in registry.ROUTE_PERMISSIONS).
-    The admin types the invoice number to confirm; the full record goes to the activity log and
-    the PDF file stays on the server."""
+    The admin types the invoice number to confirm. Backup: the record (JSON) and its PDF are copied to
+    media/app/private/invoices/deleted/, and the record also goes to the activity log."""
     if not _get_admin_from_session(request):
         return redirect("admin_login_page")
     invoice = Invoice.objects.filter(pk=invoice_id).first()
@@ -241,32 +262,36 @@ def delete_invoice(request, invoice_id):
         messages.error(request, f"Not deleted: type {invoice.invoice_number} exactly to confirm.")
         return redirect("admin_invoices")
 
-    from apps.agents.models import AgentSubscription
-
-    # The hourly invoice retry job re-creates (and re-emails) the invoice of a paid subscription
-    # whose agent still exists, under a new number.
-    if invoice.razorpay_payment_id and AgentSubscription.objects.filter(
-        razorpay_payment_id=invoice.razorpay_payment_id, payment_status="completed", agent__isnull=False
-    ).filter(agent__in=Agent.objects.all()).exists():
-        messages.error(request, f"Not deleted: {invoice.invoice_number} belongs to a paid subscription of an "
-                                "existing agent, so it would be created again automatically. Edit it instead, "
-                                "or delete the agent first.")
-        return redirect("admin_invoices")
-
     number = invoice.invoice_number
     snapshot = {f.name: str(getattr(invoice, f.attname)) for f in Invoice._meta.concrete_fields}
     try:
+        backup = _backup_deleted_invoice(invoice, snapshot)
+    except OSError:
+        logger.exception("Invoice %s backup failed; not deleted", number)
+        messages.error(request, f"Not deleted: the backup of {number} could not be written. Try again.")
+        return redirect("admin_invoices")
+
+    if invoice.razorpay_payment_id:
+        # The hourly retry job re-creates (and re-emails) a paid subscription's missing invoice.
+        from apps.agents.services.background_jobs import DELETED_INVOICE_PAYMENTS, deleted_invoice_payments
+        from apps.home.models.site_setting import SiteSetting
+
+        paid = deleted_invoice_payments()
+        if invoice.razorpay_payment_id not in paid:
+            SiteSetting.set_value(DELETED_INVOICE_PAYMENTS, paid + [invoice.razorpay_payment_id], group="invoices")
+    try:
         from ..models import AdminActivityLog
 
-        AdminActivityLog.log("delete_invoice", "Invoice", invoice.pk, details=f"Deleted invoice {number}",
+        AdminActivityLog.log("delete_invoice", "Invoice", invoice.pk,
+                             details=f"Deleted invoice {number}; backup in media/app/private/{backup}",
                              request=request, severity="WARNING", snapshot=snapshot)
     except Exception:
         logger.warning("Could not log the invoice delete", exc_info=True)
     invoice.delete()
     messages.success(
         request,
-        f"Invoice {number} deleted (a copy of its details is in the Activity Log). The next new invoice "
-        f"will be {generate_invoice_number()}."
+        f"Invoice {number} deleted. Backup (PDF + details) kept on the server in {backup}, and in the "
+        f"Activity Log. The next new invoice will be {generate_invoice_number()}."
         + (" Also delete its row in the Google Sheet." if snapshot.get("synced_to_sheet") == "True" else ""),
     )
     return redirect("admin_invoices")

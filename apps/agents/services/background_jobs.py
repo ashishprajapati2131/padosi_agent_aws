@@ -80,6 +80,17 @@ def jobs_enabled():
     return bool(getattr(settings, "BACKGROUND_JOBS_ENABLED", default))
 
 
+# SiteSetting: payment ids whose invoice an admin deleted (Admin → Invoices → 🗑).
+DELETED_INVOICE_PAYMENTS = "invoice_deleted_payment_ids"
+
+
+def deleted_invoice_payments():
+    from apps.home.models.site_setting import SiteSetting
+
+    value = SiteSetting.get_value(DELETED_INVOICE_PAYMENTS, [])
+    return [str(v) for v in value] if isinstance(value, list) else []
+
+
 def retry_missing_invoices(
     days=7, min_age_minutes=15, apply=False, max_attempts=None, write=None
 ):
@@ -101,6 +112,7 @@ def retry_missing_invoices(
         .exclude(razorpay_payment_id__isnull=True)
         .exclude(razorpay_payment_id="")
         .exclude(razorpay_payment_id__startswith=TEST_PAYMENT_PREFIX)
+        .exclude(razorpay_payment_id__in=deleted_invoice_payments())  # deleted on purpose by an admin
         .exclude(agent__email__iendswith="@" + TEST_EMAIL_DOMAIN)
         .select_related("agent")
         .order_by("starts_at")
