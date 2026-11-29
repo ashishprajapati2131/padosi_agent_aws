@@ -335,9 +335,11 @@ class CostingTests(FreshSettings):
             Log.objects.create(session=session, direction=Log.DIRECTION_OUT, status=status, content="x")
         Log.objects.create(session=session, direction=Log.DIRECTION_IN, status=Log.STATUS_RECEIVED, content="hi")
         Log.objects.create(session=other, direction=Log.DIRECTION_OUT, content="not LIAFI")
-        SiteSetting.set_value("liafi_cost_free_service", 1, group="whatsapp")
-
-        c = liafi_flow.costing(liafi_flow.analytics())
+        # Rates are mocked, not saved: parallel test workers share the SiteSetting cache (CI on Linux).
+        rates = {**{k.removeprefix("liafi_cost_"): float(d) for k, _, d in liafi_flow.COST_SETTINGS},
+                 "free_service": 1.0}
+        with patch.object(liafi_flow, "cost_rates", return_value=rates):
+            c = liafi_flow.costing(liafi_flow.analytics())
         a, per_msg = c["actual"], c["one_run"]["per_msg"]
         self.assertAlmostEqual(per_msg, 0.115 * 1.18)
         self.assertEqual((a["users"], a["sent"], a["failed"], a["received"]), (1, 2, 1, 1))
@@ -357,7 +359,11 @@ class CostingTests(FreshSettings):
                 return json.loads(wa_bot_admin.wa_bot_save_liafi_costs(req).content)
 
         good = {key: 1 for key, _, _ in liafi_flow.COST_SETTINGS}
-        self.assertFalse(post({**good, "liafi_cost_gst_pct": "abc"})["success"])
-        self.assertFalse(post({**good, "liafi_cost_gst_pct": -5})["success"])
-        self.assertTrue(post({**good, "liafi_cost_service_rate": 0.2})["success"])
-        self.assertEqual(liafi_flow.cost_rates()["service_rate"], 0.2)
+        # Not saved for real: parallel test workers share the SiteSetting cache, so other tests would see it.
+        with patch.object(SiteSetting, "set_value") as set_value:
+            self.assertFalse(post({**good, "liafi_cost_gst_pct": "abc"})["success"])
+            self.assertFalse(post({**good, "liafi_cost_gst_pct": -5})["success"])
+            set_value.assert_not_called()
+            self.assertTrue(post({**good, "liafi_cost_service_rate": 0.2})["success"])
+        set_value.assert_any_call("liafi_cost_service_rate", 0.2, group="whatsapp")
+        self.assertEqual(set_value.call_count, len(liafi_flow.COST_SETTINGS))

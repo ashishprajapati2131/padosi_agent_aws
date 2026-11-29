@@ -560,11 +560,14 @@ class WaBotMessageLanguageSaveTests(TestCase):
         req = RequestFactory().post("/admin/whatsapp/messages/", data)
         req.session = {}
         req.user = AnonymousUser()
-        with patch(
-            "apps.admin_panel.views.wa_bot_admin._get_admin_from_session", return_value=1
-        ), patch("apps.admin_panel.views.wa_bot_admin._log_admin_action"), patch(
-            "apps.admin_panel.views.wa_bot_admin.messages"
-        ) as msgs:
+        with (
+            patch(
+                "apps.admin_panel.views.wa_bot_admin._get_admin_from_session",
+                return_value=1,
+            ),
+            patch("apps.admin_panel.views.wa_bot_admin._log_admin_action"),
+            patch("apps.admin_panel.views.wa_bot_admin.messages") as msgs,
+        ):
             from apps.admin_panel.views.wa_bot_admin import wa_bot_messages
 
             wa_bot_messages(req)
@@ -608,27 +611,47 @@ class WaBotMessageLanguageSaveTests(TestCase):
 class LiafiFlowPageTests(TestCase):
     """Hub → LIAFI flow: every step's message is shown with an Edit link to its editor card."""
 
-    setUp = WaBotAdminTests.setUp  # same admin and request helper, without re-running that class's tests
+    setUp = (
+        WaBotAdminTests.setUp
+    )  # same admin and request helper, without re-running that class's tests
     _auth_request = WaBotAdminTests._auth_request
 
     def test_flow_page_lists_steps_with_edit_links(self):
         from apps.admin_panel.views.wa_bot_admin import wa_bot_liafi_flow
-        from apps.home.models.site_setting import SiteSetting
-        from apps.wa_agent_bot.services import message_templates as mt
+        from apps.wa_agent_bot.services import liafi_flow
 
-        SiteSetting.flush_cache()
-        self.addCleanup(SiteSetting.flush_cache)
-        SiteSetting.set_value(mt.TEMPLATES_SETTING, {"liafi_askName": "Your full name please:"})
+        # Edits and rates are mocked, not saved: parallel test workers share the SiteSetting cache.
+        default_rates = {
+            k.removeprefix("liafi_cost_"): float(d)
+            for k, _, d in liafi_flow.COST_SETTINGS
+        }
         req = self._auth_request(self.factory.get("/admin/whatsapp/liafi-flow/"))
-        with patch("apps.admin_panel.views.wa_bot_admin._get_admin_from_session", return_value=self.admin.pk):
+        with (
+            patch(
+                "apps.admin_panel.views.wa_bot_admin._get_admin_from_session",
+                return_value=self.admin.pk,
+            ),
+            patch(
+                "apps.wa_agent_bot.services.message_templates.get_overrides",
+                return_value={"liafi_askName": "Your full name please:"},
+            ),
+            patch.object(liafi_flow, "cost_rates", return_value=default_rates),
+        ):
             resp = wa_bot_liafi_flow(req)
         self.assertEqual(resp.status_code, 200)
-        for key in ("liafi_welcome", "liafi_askBranch", "liafi_activatedIntro", "liafi_reminderIntro"):
+        for key in (
+            "liafi_welcome",
+            "liafi_askBranch",
+            "liafi_activatedIntro",
+            "liafi_reminderIntro",
+        ):
             self.assertContains(resp, "#tpl-" + key)
         self.assertContains(resp, "Your full name please:")
         self.assertContains(resp, "Customized")
         self.assertContains(resp, "When WhatsApp charges")
-        self.assertContains(resp, "5 messages = ₹0.68")  # whole flow with the form, default rates
+        self.assertContains(
+            resp, "5 messages = ₹0.68"
+        )  # whole flow with the form, default rates
         self.assertContains(resp, "₹0.14 / message")  # corner price on each message
         self.assertContains(resp, "no extra cost")  # parts sent inside another message
 
