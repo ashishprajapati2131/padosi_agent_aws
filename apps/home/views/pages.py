@@ -30,6 +30,7 @@ from apps.home.services.agent_filters import (
     apply_insurance_type_filter,
     apply_location_text_filter,
     listed_agents_queryset,
+    map_insurance_types,
 )
 from apps.home.services.distance import (
     FIND_AGENTS_PAGE_SIZE,
@@ -939,39 +940,48 @@ def _hero_agent_payload(index, agent):
 def hero_top_agents(request):
     """Top nearby agent for each homepage hero tile, for the visitor's saved location.
 
-    Each tile links to a /find-agents filter; the pick is that page's best-ranked
-    nearby agent not already shown on an earlier tile, so the four tiles show four
-    different people. Tiles with no such agent are left out and keep their sample photo.
+    One /find-agents ranking (no type filter) serves all tiles: each tile takes the
+    best-ranked nearby agent who covers its InsuranceType and is not already on an
+    earlier tile, so the tiles show different people. Tiles with no such agent are
+    left out and keep their sample photo.
     """
     loc_key = _hero_location_key(request.session)
     if not loc_key:
         return JsonResponse({'agents': []})
 
     tiles = build_homepage_cms_context().get('product_tiles') or []
-    cache_key = 'hero_top_agents_v2_' + hashlib.sha256(
-        (loc_key + '#' + '|'.join(t['url'] for t in tiles)).encode()
+    cache_key = 'hero_top_agents_v3_' + hashlib.sha256(
+        (loc_key + '#' + '|'.join(t.get('url', '') for t in tiles)).encode()
     ).hexdigest()
-    payload = cache.get(cache_key)
-    if payload is None:
+    picks = cache.get(cache_key)
+    if picks is None:
+        # A miss scans the whole directory: at most one per IP every 20 s.
+        from apps.admin_panel.middleware import ThreatMonitorMiddleware
+        if not cache.add(f'rl_hero_top_agents_{ThreatMonitorMiddleware.get_client_ip(request)}', 1, timeout=20):
+            return JsonResponse({'agents': []})
+        rank_request = copy.copy(request)  # shares the session, like a real /find-agents visit
+        rank_request.GET = QueryDict()
+        try:
+            nearby = [a for a in fetch_filtered_agents_list(rank_request)[0] if getattr(a, 'is_nearby', False)]
+        except Exception:
+            logger.warning('hero_top_agents: ranking failed', exc_info=True)
+            return JsonResponse({'agents': []})
         picks, shown_ids = [], set()
         for index, tile in enumerate(tiles):
             url = urlparse(tile.get('url') or '')
             if url.path.rstrip('/') != '/find-agents':
                 continue
-            tile_request = copy.copy(request)  # shares the session, like a real /find-agents visit
-            tile_request.GET = QueryDict(url.query)
-            try:
-                agents = fetch_filtered_agents_list(tile_request)[0]
-            except Exception:
-                logger.warning('hero_top_agents: ranking failed for %s', tile.get('label'), exc_info=True)
-                continue
-            best = next((a for a in agents if getattr(a, 'is_nearby', False) and a.id not in shown_ids), None)
+            wanted = set(map_insurance_types(QueryDict(url.query).getlist('InsuranceType')))
+            best = next((
+                a for a in nearby
+                if a.id not in shown_ids
+                and (not wanted or wanted & {seg.segment_type for seg in a.insuranceSegments.all()})
+            ), None)
             if best:
                 shown_ids.add(best.id)
                 picks.append(_hero_agent_payload(index, best))
-        payload = {'agents': picks, 'area': request.session.get('detected_area', '')}
-        cache.set(cache_key, payload, HERO_TOP_AGENTS_TTL)
-    return JsonResponse(payload)
+        cache.set(cache_key, picks, HERO_TOP_AGENTS_TTL)
+    return JsonResponse({'agents': picks, 'area': request.session.get('detected_area', '')})
 
 
 def ai_picks_comparison(request):
@@ -1057,23 +1067,18 @@ def save_user_location(request):
     pincode = str(data.get('pincode', '') or '').strip()
 
     if lat and lng:
+        # Only India: stored coordinates drive the agent ranking (hero, /find-agents).
+        if not _coords_in_india(lat, lng):
+            return JsonResponse({'success': False, 'message': 'Location must be in India'}, status=400)
         request.session['last_lat'] = lat
         request.session['last_lng'] = lng
         for k in ['last_pincode', 'last_location', 'pincode', 'location', 'detected_area']:
             request.session.pop(k, None)
-        try:
-            lat_f, lng_f = float(lat), float(lng)
-        except (TypeError, ValueError):
-            lat_f = lng_f = None
-        # Bounded to India, and one external reverse-geocode per IP per minute (audit WEB4).
+        lat_f, lng_f = float(lat), float(lng)
+        # One external reverse-geocode per IP per minute (audit WEB4).
         from apps.admin_panel.middleware import ThreatMonitorMiddleware
-        in_india = (
-            lat_f is not None and lng_f is not None
-            and lat_f == lat_f and lng_f == lng_f  # reject NaN
-            and 6.5 <= lat_f <= 37.5 and 68.0 <= lng_f <= 97.5
-        )
         rl_key = f'rl_reverse_geocode_{ThreatMonitorMiddleware.get_client_ip(request)}'
-        if in_india and cache.add(rl_key, 1, timeout=60):
+        if cache.add(rl_key, 1, timeout=60):
             try:
                 area = GeocodingService().reverse_geocode(lat_f, lng_f)
                 if area:

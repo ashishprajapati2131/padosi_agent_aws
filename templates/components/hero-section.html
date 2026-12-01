@@ -1825,6 +1825,7 @@
   // Swap each tile's illustration for the real top agent near the visitor's saved location.
   (function () {
     var loading = false;
+    var again = false; // location saved while a fetch was in flight: fetch once more after it
 
     function fillTile(tile, a) {
       var photo = tile.querySelector('.pa-agent-photo');
@@ -1874,13 +1875,24 @@
       tile.classList.add('is-real');
     }
 
+    function done() {
+      loading = false;
+      if (again) {
+        again = false;
+        load();
+      }
+    }
+
     function load() {
-      if (loading) return;
+      if (loading) {
+        again = true;
+        return;
+      }
       loading = true;
       fetch('{% url "home:hero_top_agents" %}', { credentials: 'same-origin' })
         .then(function (r) { return r.ok ? r.json() : null; })
         .then(function (data) {
-          loading = false;
+          done();
           if (!data || !data.agents || !data.agents.length) return;
           document.querySelectorAll('.pa-tiles-row').forEach(function (row) {
             var tiles = row.querySelectorAll('.pa-tile');
@@ -1891,7 +1903,7 @@
             el.textContent = 'Top-rated agents near ' + where;
           });
         })
-        .catch(function () { loading = false; });
+        .catch(done);
     }
 
     document.addEventListener('padosi:location-saved', load);
