@@ -144,7 +144,7 @@ _LIAFI_MESSAGES = (
     ("activatedShare", "05 Activated: share-profile step", ["n", "link"]),
     ("activatedOutro", "05 Activated: closing", []),
     ("reminderIntro", "Reminder to people who stopped part-way (first line)", []),
-    ("mdrt", "Mission MDRT 2027 (welcome button 3): text and link", []),
+    ("mdrt", "Mission MDRT 2027 (welcome button 3): text and link", ["link"]),
 )
 
 

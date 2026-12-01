@@ -1,8 +1,11 @@
 """Dynamic QR links: print the QR once, change its link / pre-filled text any time from the admin panel."""
 
 import logging
+from urllib.parse import urlsplit
 
 from django.contrib import messages
+from django.core.exceptions import ValidationError
+from django.core.validators import URLValidator
 from django.db.models import F, Sum
 from django.http import Http404, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
@@ -12,8 +15,13 @@ from django.views.decorators.http import require_POST
 from apps.admin_panel.models import AdminActivityLog
 from apps.admin_panel.models.qr_link import QrLink
 from apps.admin_panel.views.dashboard import _get_admin_from_session
+from apps.wa_agent_bot.services.site_url import bot_site_url
 
 logger = logging.getLogger(__name__)
+
+_HTTPS_URL = URLValidator(schemes=["https"])
+# Link-preview fetchers (WhatsApp, Facebook, Slack...) open the link without anyone scanning it.
+_PREVIEW_AGENTS = ("bot", "facebookexternalhit", "whatsapp", "preview")
 
 
 def _log(request, action, link):
@@ -36,21 +44,28 @@ def _clean(request):
     pre_text = request.POST.get("pre_text", "").strip()[:1000]
     if not title:
         return None, "Give the QR a name."
-    # Only web links: blocks javascript:/data: and other schemes behind a public redirect.
-    if (
-        not target_url.lower().startswith(("https://", "http://"))
-        or len(target_url) > 1000
-    ):
-        return None, "Link must start with https:// (or http://)."
+    if not _is_https_url(target_url):
+        return None, "Link must be a full https:// web address."
     return (title, target_url, pre_text), None
+
+
+def _is_https_url(url):
+    """https only, with a real host: blocks javascript:/data:/http and junk behind a public redirect."""
+    if len(url) > 1000 or any(c.isspace() or not c.isprintable() for c in url):
+        return False
+    try:
+        _HTTPS_URL(url)
+    except ValidationError:
+        return False
+    return bool(urlsplit(url).netloc)
 
 
 def qr_links_index(request):
     if not _get_admin_from_session(request):
         return redirect("admin_login")
     links = list(QrLink.objects.all())
-    for link in links:
-        link.qr_url = request.build_absolute_uri(f"/go/{link.code}/")
+    for link in links:  # fixed public origin: the printed QR must not depend on the Host the admin used
+        link.qr_url = bot_site_url() + reverse("qr_link_open", args=[link.code])
     return render(
         request,
         "admin/qr_links/index.html",
@@ -73,6 +88,8 @@ def qr_links_save(request):
     title, target_url, pre_text = data
     link_id = request.POST.get("id", "").strip()
     if link_id:
+        if not link_id.isdigit():
+            raise Http404("No such QR link.")
         link = get_object_or_404(QrLink, id=link_id)
         link.title, link.target_url, link.pre_text = title, target_url, pre_text
         link.save()
@@ -122,7 +139,9 @@ def qr_link_open(request, code):
     link = QrLink.objects.filter(code=code, is_active=True).first()
     if not link:
         raise Http404("This QR code is not active.")
-    QrLink.objects.filter(id=link.id).update(scan_count=F("scan_count") + 1)
+    agent = request.META.get("HTTP_USER_AGENT", "").lower()
+    if request.method == "GET" and not any(bot in agent for bot in _PREVIEW_AGENTS):
+        QrLink.objects.filter(id=link.id).update(scan_count=F("scan_count") + 1)
     response = HttpResponseRedirect(link.destination)
     response["Cache-Control"] = "no-store"
     return response

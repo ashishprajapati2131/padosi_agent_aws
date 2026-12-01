@@ -54,9 +54,54 @@ class QrLinkTests(TestCase):
         self.assertEqual(link.scan_count, 1)
 
     def test_rejects_non_web_links(self):
-        for bad in ("javascript:alert(1)", "ftp://x.com", "wa.me/91999", ""):
+        for bad in (
+            "javascript:alert(1)",
+            "ftp://x.com",
+            "wa.me/91999",
+            "",
+            "http://a.com/",  # https only now
+            "https://",
+            "https:///path",
+            "https://a.com/x y",
+            "https://a.com/\x00",
+            "https://a.com/\u200b",
+        ):
             self._save({"title": "X", "target_url": bad})
         self.assertFalse(QrLink.objects.exists())
+
+    def test_non_numeric_id_is_404_not_500(self):
+        from django.http import Http404
+
+        with self.assertRaises(Http404):
+            self._save({"id": "abc", "title": "X", "target_url": "https://a.com/"})
+
+    def test_printed_url_uses_site_url_not_request_host(self):
+        link = QrLink.objects.create(title="P", target_url="https://a.com/")
+        req = RequestFactory().get("/admin/qr-links/", HTTP_HOST="evil.example")
+        req.session = {}
+        with patch.object(qr_links, "_get_admin_from_session", return_value=1), patch.object(
+            qr_links, "bot_site_url", return_value="https://padosiagent.com"
+        ), patch.object(qr_links, "render") as render:
+            qr_links.qr_links_index(req)
+        links = render.call_args[0][2]["links"]
+        self.assertEqual(links[0].qr_url, f"https://padosiagent.com/go/{link.code}/")
+
+    def test_head_and_preview_bots_redirect_without_counting(self):
+        link = QrLink.objects.create(title="P", target_url="https://a.com/")
+        url = f"/go/{link.code}/"
+        self.assertEqual(self.client.head(url).status_code, 302)
+        for ua in ("WhatsApp/2.23", "facebookexternalhit/1.1", "Slackbot-LinkExpanding", "SomePreview"):
+            self.assertEqual(self.client.get(url, HTTP_USER_AGENT=ua).status_code, 302)
+        link.refresh_from_db()
+        self.assertEqual(link.scan_count, 0)
+        self.client.get(url, HTTP_USER_AGENT="Mozilla/5.0 (Linux; Android 14)")
+        link.refresh_from_db()
+        self.assertEqual(link.scan_count, 1)
+
+    def test_new_code_is_eight_chars(self):
+        from apps.admin_panel.models.qr_link import _new_code
+
+        self.assertEqual(len(_new_code()), 8)
 
     def test_inactive_or_unknown_code_is_404(self):
         link = QrLink.objects.create(

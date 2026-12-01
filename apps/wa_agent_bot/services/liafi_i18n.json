@@ -24,7 +24,7 @@
   "planLine": "📦 Plan: *{plan}* — ₹{total} (incl. GST)",
   "reminderIntro": "👋 Your PadosiAgent registration for the LIAFI meeting is not complete yet. Just reply here to continue:",
   "reminderMenu": "Reply *1* to register now.",
-  "mdrt": "🏆 *Mission MDRT 2027*\n\nTake the first step towards MDRT 2027 with PadosiAgent.\n\n👉 https://www.padosiagent.com/LIC/MissionMDRT2027",
+  "mdrt": "🏆 *Mission MDRT 2027*\n\nTake the first step towards MDRT 2027 with PadosiAgent.\n\n👉 {link}",
   "limitReached": "⚠️ This WhatsApp number already has the maximum number of PadosiAgent registrations. Please contact us and we will help you:"
  },
  "hi": {
@@ -52,7 +52,7 @@
   "planLine": "📦 प्लान: *{plan}* — ₹{total} (GST सहित)",
   "reminderIntro": "👋 LIAFI मीटिंग के लिए आपका PadosiAgent रजिस्ट्रेशन अभी पूरा नहीं हुआ है। आगे बढ़ने के लिए यहीं जवाब दें:",
   "reminderMenu": "अभी रजिस्टर करने के लिए *1* लिखें।",
-  "mdrt": "🏆 *Mission MDRT 2027*\n\nPadosiAgent के साथ MDRT 2027 की ओर पहला कदम बढ़ाएँ।\n\n👉 https://www.padosiagent.com/LIC/MissionMDRT2027",
+  "mdrt": "🏆 *Mission MDRT 2027*\n\nPadosiAgent के साथ MDRT 2027 की ओर पहला कदम बढ़ाएँ।\n\n👉 {link}",
   "limitReached": "⚠️ इस WhatsApp नंबर पर पहले से अधिकतम PadosiAgent रजिस्ट्रेशन हो चुके हैं। कृपया हमसे संपर्क करें, हम आपकी मदद करेंगे:"
  },
  "gu": {
@@ -80,7 +80,7 @@
   "planLine": "📦 પ્લાન: *{plan}* — ₹{total} (GST સહિત)",
   "reminderIntro": "👋 LIAFI મીટિંગ માટે તમારું PadosiAgent રજિસ્ટ્રેશન હજુ પૂરું થયું નથી. આગળ વધવા માટે અહીં જ જવાબ આપો:",
   "reminderMenu": "હમણાં રજિસ્ટર કરવા માટે *1* લખો.",
-  "mdrt": "🏆 *Mission MDRT 2027*\n\nPadosiAgent સાથે MDRT 2027 તરફ પહેલું પગલું ભરો.\n\n👉 https://www.padosiagent.com/LIC/MissionMDRT2027",
+  "mdrt": "🏆 *Mission MDRT 2027*\n\nPadosiAgent સાથે MDRT 2027 તરફ પહેલું પગલું ભરો.\n\n👉 {link}",
   "limitReached": "⚠️ આ WhatsApp નંબર પર પહેલેથી જ વધુમાં વધુ PadosiAgent રજિસ્ટ્રેશન થઈ ગયા છે. કૃપા કરીને અમારો સંપર્ક કરો, અમે તમારી મદદ કરીશું:"
  },
  "te": {
@@ -108,7 +108,7 @@
   "planLine": "📦 ప్లాన్: *{plan}* — ₹{total} (GST తో సహా)",
   "reminderIntro": "👋 LIAFI మీటింగ్ కోసం మీ PadosiAgent రిజిస్ట్రేషన్ ఇంకా పూర్తి కాలేదు. కొనసాగించడానికి ఇక్కడే జవాబు ఇవ్వండి:",
   "reminderMenu": "ఇప్పుడే రిజిస్టర్ చేయడానికి *1* అని టైప్ చేయండి.",
-  "mdrt": "🏆 *Mission MDRT 2027*\n\nPadosiAgent తో MDRT 2027 వైపు మొదటి అడుగు వేయండి.\n\n👉 https://www.padosiagent.com/LIC/MissionMDRT2027",
+  "mdrt": "🏆 *Mission MDRT 2027*\n\nPadosiAgent తో MDRT 2027 వైపు మొదటి అడుగు వేయండి.\n\n👉 {link}",
   "limitReached": "⚠️ ఈ WhatsApp నంబర్‌పై ఇప్పటికే గరిష్ట సంఖ్యలో PadosiAgent రిజిస్ట్రేషన్లు ఉన్నాయి. దయచేసి మమ్మల్ని సంప్రదించండి, మేము మీకు సహాయం చేస్తాము:"
  },
  "ta": {
@@ -136,7 +136,7 @@
   "planLine": "📦 திட்டம்: *{plan}* — ₹{total} (GST உட்பட)",
   "reminderIntro": "👋 LIAFI கூட்டத்திற்கான உங்கள் PadosiAgent பதிவு இன்னும் முடிவடையவில்லை. தொடர இங்கேயே பதிலளிக்கவும்:",
   "reminderMenu": "இப்போதே பதிவு செய்ய *1* என டைப் செய்யவும்.",
-  "mdrt": "🏆 *Mission MDRT 2027*\n\nPadosiAgent உடன் MDRT 2027 நோக்கி முதல் அடியை எடுங்கள்.\n\n👉 https://www.padosiagent.com/LIC/MissionMDRT2027",
+  "mdrt": "🏆 *Mission MDRT 2027*\n\nPadosiAgent உடன் MDRT 2027 நோக்கி முதல் அடியை எடுங்கள்.\n\n👉 {link}",
   "limitReached": "⚠️ இந்த WhatsApp எண்ணில் ஏற்கனவே அதிகபட்ச PadosiAgent பதிவுகள் உள்ளன. எங்களைத் தொடர்புகொள்ளவும், நாங்கள் உதவுவோம்:"
  },
  "kn": {
@@ -164,7 +164,7 @@
   "planLine": "📦 ಪ್ಲಾನ್: *{plan}* — ₹{total} (GST ಸೇರಿ)",
   "reminderIntro": "👋 LIAFI ಸಭೆಗಾಗಿ ನಿಮ್ಮ PadosiAgent ನೋಂದಣಿ ಇನ್ನೂ ಪೂರ್ಣಗೊಂಡಿಲ್ಲ. ಮುಂದುವರಿಸಲು ಇಲ್ಲೇ ಉತ್ತರಿಸಿ:",
   "reminderMenu": "ಈಗಲೇ ನೋಂದಾಯಿಸಲು *1* ಎಂದು ಟೈಪ್ ಮಾಡಿ.",
-  "mdrt": "🏆 *Mission MDRT 2027*\n\nPadosiAgent ಜೊತೆ MDRT 2027 ಕಡೆಗೆ ಮೊದಲ ಹೆಜ್ಜೆ ಇಡಿ.\n\n👉 https://www.padosiagent.com/LIC/MissionMDRT2027",
+  "mdrt": "🏆 *Mission MDRT 2027*\n\nPadosiAgent ಜೊತೆ MDRT 2027 ಕಡೆಗೆ ಮೊದಲ ಹೆಜ್ಜೆ ಇಡಿ.\n\n👉 {link}",
   "limitReached": "⚠️ ಈ WhatsApp ಸಂಖ್ಯೆಯಲ್ಲಿ ಈಗಾಗಲೇ ಗರಿಷ್ಠ PadosiAgent ನೋಂದಣಿಗಳಿವೆ. ದಯವಿಟ್ಟು ನಮ್ಮನ್ನು ಸಂಪರ್ಕಿಸಿ, ನಾವು ಸಹಾಯ ಮಾಡುತ್ತೇವೆ:"
  },
  "ml": {
@@ -192,7 +192,7 @@
   "planLine": "📦 പ്ലാൻ: *{plan}* — ₹{total} (GST ഉൾപ്പെടെ)",
   "reminderIntro": "👋 LIAFI മീറ്റിംഗിനായുള്ള നിങ്ങളുടെ PadosiAgent രജിസ്ട്രേഷൻ ഇതുവരെ പൂർത്തിയായിട്ടില്ല. തുടരാൻ ഇവിടെത്തന്നെ മറുപടി നൽകുക:",
   "reminderMenu": "ഇപ്പോൾ രജിസ്റ്റർ ചെയ്യാൻ *1* എന്ന് ടൈപ്പ് ചെയ്യുക.",
-  "mdrt": "🏆 *Mission MDRT 2027*\n\nPadosiAgent-നൊപ്പം MDRT 2027-ലേക്ക് ആദ്യ ചുവട് വെക്കൂ.\n\n👉 https://www.padosiagent.com/LIC/MissionMDRT2027",
+  "mdrt": "🏆 *Mission MDRT 2027*\n\nPadosiAgent-നൊപ്പം MDRT 2027-ലേക്ക് ആദ്യ ചുവട് വെക്കൂ.\n\n👉 {link}",
   "limitReached": "⚠️ ഈ WhatsApp നമ്പറിൽ ഇതിനകം പരമാവധി PadosiAgent രജിസ്ട്രേഷനുകൾ ഉണ്ട്. ദയവായി ഞങ്ങളെ ബന്ധപ്പെടുക, ഞങ്ങൾ സഹായിക്കാം:"
  },
  "mr": {
@@ -220,7 +220,7 @@
   "planLine": "📦 प्लॅन: *{plan}* — ₹{total} (GST सह)",
   "reminderIntro": "👋 LIAFI मीटिंगसाठी तुमची PadosiAgent नोंदणी अजून पूर्ण झालेली नाही. पुढे जाण्यासाठी इथेच उत्तर द्या:",
   "reminderMenu": "आता नोंदणी करण्यासाठी *1* लिहा.",
-  "mdrt": "🏆 *Mission MDRT 2027*\n\nPadosiAgent सोबत MDRT 2027 कडे पहिले पाऊल टाका.\n\n👉 https://www.padosiagent.com/LIC/MissionMDRT2027",
+  "mdrt": "🏆 *Mission MDRT 2027*\n\nPadosiAgent सोबत MDRT 2027 कडे पहिले पाऊल टाका.\n\n👉 {link}",
   "limitReached": "⚠️ या WhatsApp नंबरवर आधीच जास्तीत जास्त PadosiAgent नोंदण्या झाल्या आहेत. कृपया आमच्याशी संपर्क साधा, आम्ही तुम्हाला मदत करू:"
  }
 }

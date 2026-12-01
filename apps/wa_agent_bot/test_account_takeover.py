@@ -43,6 +43,18 @@ class BotTakeoverTests(TestCase):
         self.assertEqual((again.pk, user2.pk), (agent.pk, user.pk))
         self.assertEqual(again.plan_type, "professional")
 
+    def test_paid_agent_choosing_a_plan_again_keeps_password_and_plan(self):
+        agent, user, pw = create_or_update_pending_agent(_reg("paid@example.com"), "starter")
+        Agent.objects.filter(pk=agent.pk).update(status="active")
+        agent.refresh_from_db()
+        again, user2, pw2 = create_or_update_pending_agent(
+            _reg("paid@example.com"), "professional", owner_agent=agent
+        )
+        user2.refresh_from_db()
+        self.assertIsNone(pw2)
+        self.assertTrue(user2.check_password(pw))  # not reset from WhatsApp
+        self.assertEqual((again.plan_type, again.status), ("starter", "active"))  # unpaid plan not granted
+
     def test_plan_step_sends_user_back_to_email_question(self):
         User.objects.create_user("taken@example.com", "taken@example.com", "x")
         session = WaBotSession.objects.create(

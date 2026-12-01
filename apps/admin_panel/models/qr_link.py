@@ -7,7 +7,7 @@ from django.db import models
 
 
 def _new_code():
-    return secrets.token_urlsafe(6)[:8]
+    return secrets.token_urlsafe(6)  # 6 bytes -> 8 chars
 
 
 class QrLink(models.Model):

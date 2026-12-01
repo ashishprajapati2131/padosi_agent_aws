@@ -295,14 +295,16 @@ def wa_bot_liafi_welcome_image(request):
     from django.core.files.storage import default_storage
     from django.urls import reverse
 
-    from apps.agents.utils.file_validation import detect_binary_kind
+    from apps.agents.utils.file_validation import _decode_image, detect_binary_kind
     from apps.wa_agent_bot.services.site_url import bot_site_url
 
     if not _get_admin_from_session(request):
         return redirect("admin_login")
     back = redirect(reverse("admin_wa_dashboard") + "#liafiPanel")
+    old_url = liafi_flow._setting(liafi_flow.SETTING_WELCOME_IMAGE)
     if request.POST.get("remove"):
         SiteSetting.set_value(liafi_flow.SETTING_WELCOME_IMAGE, "", group="whatsapp")
+        _delete_welcome_file(old_url)
         _log_admin_action(request, "remove_liafi_welcome_image", "System", 0, "")
         messages.success(request, "Welcome picture removed: the first LIAFI message is text only.")
         return back
@@ -310,7 +312,7 @@ def wa_bot_liafi_welcome_image(request):
     upload = request.FILES.get("welcome_image")
     data = upload.read(WELCOME_IMAGE_MAX + 1) if upload else b""
     kind = detect_binary_kind(data)
-    if kind not in ("jpeg", "png"):
+    if kind not in ("jpeg", "png") or _decode_image(data) != kind:  # full decode: a PNG header alone is not a picture
         messages.error(request, "Choose a JPG or PNG picture (WhatsApp accepts only these).")
         return back
     if len(data) > WELCOME_IMAGE_MAX:
@@ -320,9 +322,45 @@ def wa_bot_liafi_welcome_image(request):
                                 ContentFile(data))
     url = bot_site_url() + default_storage.url(path)  # absolute: WhatsApp fetches it
     SiteSetting.set_value(liafi_flow.SETTING_WELCOME_IMAGE, url, group="whatsapp")
+    _delete_welcome_file(old_url)
     _log_admin_action(request, "set_liafi_welcome_image", "System", 0, url[:200])
     messages.success(request, "Welcome picture saved: it now shows on the first LIAFI message.")
+    if not _public_image_reachable(url):
+        messages.warning(
+            request,
+            f"The picture did not open as an image at {url}. WhatsApp drops the whole first message "
+            "(text too) when it cannot fetch the picture: check the link opens from outside, or remove the picture.",
+        )
     return back
+
+
+def _delete_welcome_file(url):
+    """Drop a replaced/removed welcome picture from storage (only our own wa_bot/liafi/ uploads)."""
+    from urllib.parse import unquote, urlsplit
+
+    from django.conf import settings
+    from django.core.files.storage import default_storage
+
+    path = unquote(urlsplit(url or "").path)
+    media = urlsplit(settings.MEDIA_URL).path
+    name = path[len(media):] if path.startswith(media) else ""
+    if not name.startswith("wa_bot/liafi/") or ".." in name:
+        return
+    try:
+        default_storage.delete(name)
+    except Exception as e:
+        logger.warning(f"Could not delete old LIAFI welcome picture {name}: {e}")
+
+
+def _public_image_reachable(url):
+    """Best effort: the public link answers with an image, as WhatsApp's fetcher will need."""
+    import requests
+
+    try:
+        res = requests.head(url, timeout=5, allow_redirects=True)
+    except requests.RequestException:
+        return False
+    return res.status_code == 200 and res.headers.get("Content-Type", "").startswith("image/")
 
 
 @require_POST

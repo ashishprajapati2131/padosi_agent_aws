@@ -184,6 +184,9 @@ def create_or_update_pending_agent(registration_data, plan_key, owner_agent=None
     owns_existing = bool(
         existing_agent and owner_agent and existing_agent.pk == owner_agent.pk
     )
+    # A paid agent picking a plan again must keep its password and current plan until it pays
+    # (activation sets the paid plan); invariant 3: existing hashes are never overwritten.
+    already_live = owns_existing and existing_agent.status in ("active", "awaiting_approval")
     if existing_agent and not owns_existing:
         raise EmailAlreadyTaken(email)
     # filter(), not .user: the login may have been deleted outside Django, leaving user_id behind.
@@ -205,8 +208,11 @@ def create_or_update_pending_agent(registration_data, plan_key, owner_agent=None
             else "",
         },
     )
-    user.set_password(password)
-    user.save()
+    if already_live:
+        password = None
+    else:
+        user.set_password(password)
+        user.save()
 
     # 2. Agent creation / retrieval in pending_payment
     user_types = [seg for seg in segments if seg in ("health", "life", "motor", "sme")]
@@ -233,7 +239,8 @@ def create_or_update_pending_agent(registration_data, plan_key, owner_agent=None
         agent.fullname = fullname
         agent.mobile = mobile
         agent.user_types = user_types
-        agent.plan_type = plan_key
+        if not already_live:
+            agent.plan_type = plan_key
         agent.agent_pincode = agent_pincode
         if agent.status not in ("active", "awaiting_approval"):
             agent.status = "pending_payment"

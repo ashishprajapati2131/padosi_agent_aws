@@ -196,9 +196,11 @@ def _lang(session):
 
 def _mdrt(session, lang):
     """Mission MDRT 2027 text, its page link tagged with this chat so the page can prefill and track it."""
-    from .mdrt2027 import tag_link
+    from .mdrt2027 import PAGE_PATH, tag_link
+    from .site_url import bot_site_url
 
-    return tag_link(_t(lang, "mdrt"), session)
+    # Admin copies saved before {link} existed still hold the literal URL; tag_link covers both.
+    return tag_link(_fill(_t(lang, "mdrt"), link=bot_site_url() + PAGE_PATH), session)
 
 
 def _t(lang, key):
@@ -379,7 +381,7 @@ def _old_button(session, menu, number, step, lang):
         return _mdrt(session, lang)
     if menu == "menu" and step == "lang":  # welcome buttons while the language list is open
         _set_step(session, "menu")
-        return handle(session, MENU_WORDS[number], MENU_WORDS[number])
+        return handle(session, MENU_WORDS.get(number, number), MENU_WORDS.get(number, number))
     if menu == "menu" and number == "2":  # change language, then come back here
         _set_step(session, "lang")
         session.session_context = {**session.session_context, "liafi_return": step}
@@ -424,7 +426,7 @@ def handle(session, text, text_lower):
             return _old_button(session, menu, number, step, lang)
         # A button of the current menu works like typing it (welcome buttons by meaning: ids and typed
         # numbers differ there since Contact Us left the welcome).
-        text = text_lower = MENU_WORDS[number] if menu == "menu" else number
+        text = text_lower = MENU_WORDS.get(number, number) if menu == "menu" else number
 
     if step == "menu":
         if text_lower in ("1", "register", "register now"):
@@ -658,16 +660,16 @@ def reminder_text(session):
     lang = _lang(session)
     step = (session.session_context or {}).get("liafi_step", "menu")
     data = session.registration_data or {}
-    prompts = {  # with a Contact Us button where the step has room for it
-        "menu": with_choices(_t(lang, "reminderMenu"), [WELCOME_CHOICES[0], CONTACT_CHOICE]),
-        "lang": _language_menu(),
-        "name": with_choices(_t(lang, "askName"), [CONTACT_CHOICE]),
-        "email": with_choices(_t(lang, "askEmail"), [CONTACT_CHOICE]),
-        "branch": with_choices(_t(lang, "askBranch"), [CONTACT_CHOICE]),
-        "profile": _profile_menu(lang, _activate_text(lang, data)),
-        "plan": _plan_menu(lang),
+    prompts = {  # with a Contact Us button where the step has room for it; built lazily, only one is sent
+        "menu": lambda: with_choices(_t(lang, "reminderMenu"), [WELCOME_CHOICES[0], CONTACT_CHOICE]),
+        "lang": _language_menu,
+        "name": lambda: with_choices(_t(lang, "askName"), [CONTACT_CHOICE]),
+        "email": lambda: with_choices(_t(lang, "askEmail"), [CONTACT_CHOICE]),
+        "branch": lambda: with_choices(_t(lang, "askBranch"), [CONTACT_CHOICE]),
+        "profile": lambda: _profile_menu(lang, _activate_text(lang, data)),
+        "plan": lambda: _plan_menu(lang),
     }
-    return with_intro(_t(lang, "reminderIntro"), prompts.get(step, prompts["menu"]))
+    return with_intro(_t(lang, "reminderIntro"), prompts.get(step, prompts["menu"])())
 
 
 def send_due_reminders(now=None):

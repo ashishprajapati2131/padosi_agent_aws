@@ -402,10 +402,20 @@ class WelcomeImageTests(unittest.TestCase):
         send_text.assert_called_once()
 
 
-class WelcomeImageUploadTests(unittest.TestCase):
-    PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+def _png():
+    import io
 
-    def _post(self, data):
+    from PIL import Image
+
+    out = io.BytesIO()
+    Image.new("RGB", (4, 4)).save(out, "PNG")
+    return out.getvalue()
+
+
+class WelcomeImageUploadTests(unittest.TestCase):
+    PNG = _png()
+
+    def _post(self, data, old="", reachable=True):
         import shutil
         import tempfile
 
@@ -423,8 +433,12 @@ class WelcomeImageUploadTests(unittest.TestCase):
                 patch.object(wa_bot_admin, "_get_admin_from_session", return_value=1), \
                 patch.object(wa_bot_admin, "_log_admin_action"), \
                 patch.object(wa_bot_admin.SiteSetting, "set_value") as set_value, \
+                patch.object(liafi_flow, "_setting", return_value=old), \
+                patch.object(wa_bot_admin, "_public_image_reachable", return_value=reachable), \
+                patch("django.core.files.storage.default_storage.delete") as delete, \
                 patch("apps.wa_agent_bot.services.site_url.bot_site_url", return_value="https://padosiagent.com"):
             response = wa_bot_admin.wa_bot_liafi_welcome_image(req)
+        self.deleted = [c.args[0] for c in delete.call_args_list]
         return response, set_value, [str(m) for m in req._messages]
 
     def test_png_is_saved_with_a_public_link(self):
@@ -447,13 +461,39 @@ class WelcomeImageUploadTests(unittest.TestCase):
         _, set_value, _ = self._post({"remove": "1"})
         self.assertEqual(set_value.call_args[0][:2], (liafi_flow.SETTING_WELCOME_IMAGE, ""))
 
+    def test_a_png_header_that_does_not_decode_is_refused(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        fake = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+        _, set_value, notes = self._post({"welcome_image": SimpleUploadedFile("w.png", fake)})
+        set_value.assert_not_called()
+        self.assertIn("JPG or PNG", notes[-1])
+
+    def test_replacing_or_removing_deletes_only_our_old_file(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        old = "https://padosiagent.com/media/wa_bot/liafi/welcome_1.png"
+        self._post({"welcome_image": SimpleUploadedFile("w.png", self.PNG)}, old=old)
+        self.assertEqual(self.deleted, ["wa_bot/liafi/welcome_1.png"])
+        self._post({"remove": "1"}, old=old)
+        self.assertEqual(self.deleted, ["wa_bot/liafi/welcome_1.png"])
+        self._post({"remove": "1"}, old="https://padosiagent.com/media/agents/photo.png")
+        self.assertEqual(self.deleted, [])
+
+    def test_unreachable_picture_warns_but_saves(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        _, set_value, notes = self._post({"welcome_image": SimpleUploadedFile("w.png", self.PNG)}, reachable=False)
+        set_value.assert_called_once()
+        self.assertIn("drops the whole first message", notes[-1])
+
 
 class MissionMdrtTests(unittest.TestCase):
     """Welcome buttons: Register Now / Change Language / Mission MDRT 2027; Contact Us on reminders."""
 
     setUp = test_liafi.LiafiFlowTests.setUp
     say = test_liafi.LiafiFlowTests.say
-    LINK = "https://www.padosiagent.com/LIC/MissionMDRT2027"
+    LINK = "https://padosiagent.com/LIC/MissionMDRT2027"  # bot_site_url() + the page path
 
     def test_mdrt_takes_contact_us_place_on_the_welcome(self):
         buttons = self.say("LIAFI").interactive["action"]["buttons"]
@@ -480,6 +520,28 @@ class MissionMdrtTests(unittest.TestCase):
         self.values["wa_message_templates"] = {"liafi_mdrt": "Join MDRT: https://padosiagent.com/x"}
         self.say("LIAFI")
         self.assertEqual(self.say("menu:4"), "Join MDRT: https://padosiagent.com/x")
+
+    def test_link_follows_the_site_url_and_old_literal_admin_copies_still_get_tagged(self):
+        with patch("apps.wa_agent_bot.services.site_url.bot_site_url", return_value="https://stage.example.com"):
+            self.say("LIAFI")
+            self.assertIn("https://stage.example.com/LIC/MissionMDRT2027", self.say("menu:4"))
+        self.values["wa_message_templates"] = {"liafi_mdrt": "Go https://www.padosiagent.com/LIC/MissionMDRT2027"}
+        self.assertIn("https://www.padosiagent.com/LIC/MissionMDRT2027?r=", self.say("menu:4"))
+
+    def test_unknown_welcome_button_gets_the_normal_reply(self):
+        self.say("LIAFI")
+        self.assertIn("Register Now", self.say("menu:9"))
+        self.session.session_context = {"liafi_step": "lang"}
+        self.assertTrue(self.say("menu:9"))
+
+    def test_reminder_builds_only_the_prompt_it_sends(self):
+        self.session.session_context = {"liafi_step": "name"}
+        with patch.object(liafi_flow, "_plan_menu") as plan_menu, \
+                patch.object(liafi_flow, "_profile_menu") as profile_menu:
+            reply = liafi_flow.reminder_text(self.session)
+        plan_menu.assert_not_called()
+        profile_menu.assert_not_called()
+        self.assertIn(liafi_flow._t("en", "askName"), reply)
 
     def test_reminders_carry_a_contact_us_button(self):
         for step in ("menu", "name", "email", "branch"):
