@@ -948,9 +948,11 @@ def wa_bot_liafi_flow(request):
         {"title": "Start", "icon": "fa-play",
          "note": "Agent sends LIAFI to the bot number (or any message while Event mode is ON).",
          "settings": ("Bot flows switches", "#botFlows"), "messages": []},
-        {"title": "Welcome", "icon": "fa-hand", "note": "Reply 1 → registration · 2 → language list · 3 → contacts",
+        {"title": "Welcome", "icon": "fa-hand", "note": "Buttons: Register Now → registration · Change Language → language list · Mission MDRT 2027 → its link",
          "messages": [msg("welcome", kind="Text + 3 buttons"),
-                      msg("contacts", "Sent for option 3, and option 3 of the profile menu.", "Text + 3 buttons")],
+                      msg("mdrt", "Sent when the agent taps Mission MDRT 2027.", "Text with link"),
+                      msg("contacts", "Sent for Contact Us: the button on reminders and option 3 of the profile "
+                                      "menu.", "Text + buttons")],
          "settings": ("Sales / Support numbers", "#liafiPanel")},
         {"title": "Name" + (" (registration form)" if has_form else ""), "icon": "fa-user",
          "note": "Language chosen in option 2 applies from here on (8 languages)." + (

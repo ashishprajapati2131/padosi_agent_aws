@@ -123,7 +123,7 @@ LIAFI_WELCOME = (
     "Let's get you started.\n\n"
     "1️⃣ 🚀 Register Now\n"
     "2️⃣ 🌐 Change Language\n"
-    "3️⃣ 📞 Contact Us\n\n"
+    "3️⃣ 🏆 Mission MDRT 2027\n\n"
     "👉 Reply 1, 2 or 3"
 )
 
@@ -144,6 +144,7 @@ _LIAFI_MESSAGES = (
     ("activatedShare", "05 Activated: share-profile step", ["n", "link"]),
     ("activatedOutro", "05 Activated: closing", []),
     ("reminderIntro", "Reminder to people who stopped part-way (first line)", []),
+    ("mdrt", "Mission MDRT 2027 (welcome button 3): text and link", []),
 )
 
 

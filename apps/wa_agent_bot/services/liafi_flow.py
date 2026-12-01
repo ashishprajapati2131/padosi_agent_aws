@@ -243,7 +243,12 @@ def _profile_menu(lang, intro=""):
     return with_choices(text, [(f"profile:{i}", label) for i, label in enumerate(labels, 1)], "Options")
 
 
-WELCOME_CHOICES = [("menu:1", "🚀 Register Now"), ("menu:2", "🌐 Change Language"), ("menu:3", "📞 Contact Us")]
+WELCOME_CHOICES = [("menu:1", "🚀 Register Now"), ("menu:2", "🌐 Change Language"),
+                   ("menu:4", "🏆 Mission MDRT 2027")]
+# Contact Us: in reminders and the profile menu (menu:3 also answers taps on older welcome messages).
+CONTACT_CHOICE = ("menu:3", "📞 Contact Us")
+# Welcome button ids → what they mean. Typed numbers follow the plain-text welcome: 1, 2, 3 = MDRT.
+MENU_WORDS = {"1": "register", "2": "language", "3": "contact", "4": "mdrt"}
 
 
 def _welcome(lang, text=None, image=None):
@@ -363,9 +368,11 @@ def _current(session, lang):
 def _old_button(session, menu, number, step, lang):
     """A button tapped on an earlier message than the current step's: do what that button says
     without losing the agent's place."""
+    if menu == "menu" and number == "4":  # Mission MDRT 2027: its text and link, wherever the agent is
+        return _t(lang, "mdrt")
     if menu == "menu" and step == "lang":  # welcome buttons while the language list is open
         _set_step(session, "menu")
-        return handle(session, number, number)
+        return handle(session, MENU_WORDS[number], MENU_WORDS[number])
     if menu == "menu" and number == "2":  # change language, then come back here
         _set_step(session, "lang")
         session.session_context = {**session.session_context, "liafi_return": step}
@@ -408,7 +415,9 @@ def handle(session, text, text_lower):
         menu, number = tapped.groups()
         if STEP_OF_MENU[menu] != step:
             return _old_button(session, menu, number, step, lang)
-        text = text_lower = number  # a button of the current menu works like typing its number
+        # A button of the current menu works like typing it (welcome buttons by meaning: ids and typed
+        # numbers differ there since Contact Us left the welcome).
+        text = text_lower = MENU_WORDS[number] if menu == "menu" else number
 
     if step == "menu":
         if text_lower in ("1", "register", "register now"):
@@ -417,7 +426,9 @@ def handle(session, text, text_lower):
         if text_lower in ("2", "language", "change language"):
             _set_step(session, "lang")
             return _language_menu()
-        if text_lower in ("3", "contact", "contact us"):
+        if text_lower in ("3", "mdrt", "mission mdrt 2027"):
+            return _t(lang, "mdrt")
+        if text_lower in ("contact", "contact us"):
             _send_contact_cards(session)
             return _welcome(lang, _contacts(lang) + "\n\n👉 1 / 2 / 3")
         return _welcome(lang)
@@ -640,12 +651,12 @@ def reminder_text(session):
     lang = _lang(session)
     step = (session.session_context or {}).get("liafi_step", "menu")
     data = session.registration_data or {}
-    prompts = {
-        "menu": _welcome(lang, _t(lang, "reminderMenu")),
+    prompts = {  # with a Contact Us button where the step has room for it
+        "menu": with_choices(_t(lang, "reminderMenu"), [WELCOME_CHOICES[0], CONTACT_CHOICE]),
         "lang": _language_menu(),
-        "name": _t(lang, "askName"),
-        "email": _t(lang, "askEmail"),
-        "branch": _t(lang, "askBranch"),
+        "name": with_choices(_t(lang, "askName"), [CONTACT_CHOICE]),
+        "email": with_choices(_t(lang, "askEmail"), [CONTACT_CHOICE]),
+        "branch": with_choices(_t(lang, "askBranch"), [CONTACT_CHOICE]),
         "profile": _profile_menu(lang, _activate_text(lang, data)),
         "plan": _plan_menu(lang),
     }

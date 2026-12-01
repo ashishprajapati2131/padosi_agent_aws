@@ -23,7 +23,7 @@ class LiafiButtonTests(unittest.TestCase):
             "1️⃣ 🚀 Register Now", reply
         )  # the text fallback keeps the numbered menu
         buttons = reply.interactive["action"]["buttons"]
-        self.assertEqual([b["reply"]["id"] for b in buttons], ["menu:1", "menu:2", "menu:3"])
+        self.assertEqual([b["reply"]["id"] for b in buttons], ["menu:1", "menu:2", "menu:4"])
         body = reply.interactive["body"]["text"]  # the buttons replace the numbered menu
         self.assertIn("LIAFI General Council Meeting", body)
         self.assertNotIn("Register Now", body)
@@ -446,3 +446,44 @@ class WelcomeImageUploadTests(unittest.TestCase):
     def test_remove_clears_it(self):
         _, set_value, _ = self._post({"remove": "1"})
         self.assertEqual(set_value.call_args[0][:2], (liafi_flow.SETTING_WELCOME_IMAGE, ""))
+
+
+class MissionMdrtTests(unittest.TestCase):
+    """Welcome buttons: Register Now / Change Language / Mission MDRT 2027; Contact Us on reminders."""
+
+    setUp = test_liafi.LiafiFlowTests.setUp
+    say = test_liafi.LiafiFlowTests.say
+    LINK = "https://www.padosiagent.com/LIC/MissionMDRT2027"
+
+    def test_mdrt_takes_contact_us_place_on_the_welcome(self):
+        buttons = self.say("LIAFI").interactive["action"]["buttons"]
+        self.assertEqual([b["reply"]["id"] for b in buttons], ["menu:1", "menu:2", "menu:4"])
+        self.assertEqual(buttons[2]["reply"]["title"], "🏆 Mission MDRT 2027")
+
+    def test_tap_or_type_3_sends_the_text_and_link(self):
+        self.say("LIAFI")
+        self.assertIn(self.LINK, self.say("menu:4"))
+        self.assertIn(self.LINK, self.say("3"))  # plain-text welcome: 3 = Mission MDRT 2027
+        self.assertEqual(self.session.session_context["liafi_step"], "menu")
+
+    def test_contact_us_on_an_older_welcome_still_sends_contacts(self):
+        self.say("LIAFI")
+        self.assertIn(liafi_flow.DEFAULT_SALES, self.say("menu:3"))
+
+    def test_mdrt_button_mid_registration_keeps_the_step(self):
+        self.say("LIAFI")
+        self.say("menu:1")
+        self.assertIn(self.LINK, self.say("menu:4"))
+        self.assertEqual(self.session.session_context["liafi_step"], "name")
+
+    def test_admin_edit_is_used(self):
+        self.values["wa_message_templates"] = {"liafi_mdrt": "Join MDRT: https://padosiagent.com/x"}
+        self.say("LIAFI")
+        self.assertEqual(self.say("menu:4"), "Join MDRT: https://padosiagent.com/x")
+
+    def test_reminders_carry_a_contact_us_button(self):
+        for step in ("menu", "name", "email", "branch"):
+            self.session.session_context = {"liafi_step": step}
+            reply = liafi_flow.reminder_text(self.session)
+            ids = [b["reply"]["id"] for b in reply.interactive["action"]["buttons"]]
+            self.assertIn("menu:3", ids, step)
