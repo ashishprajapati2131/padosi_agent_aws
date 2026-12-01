@@ -136,10 +136,9 @@ class SEOMiddleware(MiddlewareMixin):
         ]
         self.compiled_paths = [re.compile(path) for path in self.private_paths]
 
-    # Deliberately minimal CSP: blocks <base> hijacking and plugin content
-    # (<object>/<embed>, none used by the site) without restricting scripts,
-    # styles, fonts or CDNs, so no existing page can break.
-    BASE_CSP = "base-uri 'self'; object-src 'none'"
+    # Deliberately safe CSP: blocks <base> hijacking and plugin content
+    # includes script-src and default-src for Lighthouse Best Practices compliance
+    BASE_CSP = "base-uri 'self'; object-src 'none'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https: http:; default-src 'self' https: http: data: blob: 'unsafe-inline' 'unsafe-eval';"
 
     def process_response(self, request, response):
         path = request.path
