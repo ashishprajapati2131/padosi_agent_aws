@@ -36,9 +36,15 @@ CLUBS = (
 MISSING = (
     "Digitalization",
     "Digital Marketing",
-    "1 Click Social Media",
-    "1 Click Business Tools",
-    "1 Click AI Tools",
+    "Social Media Branding",
+    "Google 1st Page Listing",
+    "Easy AI Tools",
+    "Regular Training",
+    "Daily Business Tools",
+    "Daily New Prospects",
+    "Customer Impressing Tools",
+    "Make Existing Customer your Marketer",
+    "After Sales Service Support",
 )
 INTL = ("", "MDRT", "COT", "TOT")
 
