@@ -153,9 +153,9 @@ def serve_public_media(request, path, document_root=None):
     response["X-Content-Type-Options"] = "nosniff"
     if not normalized.lower().endswith(".pdf"):
         response["Content-Security-Policy"] = UPLOAD_SANDBOX_CSP
-    # Cache public media files (images, webp, thumbs) for 1 year to satisfy Lighthouse cache lifetime
+    # 30 days, not "immutable": thumbs are rewritten at the same path and removed photos must expire.
     if any(normalized.lower().endswith(ext) for ext in ('.webp', '.jpg', '.jpeg', '.png', '.gif', '.svg', '.ico')):
-        response['Cache-Control'] = 'public, max-age=31536000, immutable'
+        response['Cache-Control'] = 'public, max-age=2592000'
     return response
 
 

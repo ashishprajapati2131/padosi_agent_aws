@@ -860,6 +860,14 @@
     font-size: 12px;
   }
 
+  .pa-mobile-layout .pa-tiles-hint {
+    font-size: 11px;
+  }
+
+  .pa-desktop-layout .pa-tiles-hint {
+    font-size: 15px;
+  }
+
   .pa-tiles-row {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
@@ -1448,27 +1456,13 @@
       {# 4. Product tiles (4 columns) #}
       <div style="margin-top: -0.5rem; margin-bottom: -0.65rem;">
         <div class="pa-tiles-head">
-          <span class="pa-tiles-hint" style="font-size: 11px;">Tap your need &middot; meet a verified agent near you</span>
+          <span class="pa-tiles-hint">Tap your need &middot; meet a verified agent near you</span>
           <a class="pa-more-link" href="{% url 'home:find_agents' %}">Find more agents <span aria-hidden="true">&rarr;</span></a>
         </div>
       </div>
       <div class="pa-tiles-row">
         {% for tile in product_tiles %}
-          <a href="{{ tile.url }}" class="pa-tile {{ tile.tileClass }}" aria-label="Find a verified {{ tile.label }} agent near me">
-            <div class="pa-tile-badge">{{ tile.label }}</div>
-            <div class="pa-tile-body">
-              <div class="pa-agent">
-                <div class="pa-agent-photo">{% include 'components/hero_agent_figure.html' with tile=tile %}</div>
-                <span class="pa-agent-type" aria-hidden="true">{% include 'components/hero-icon.html' with name=tile.icon sw='2.4' %}</span>
-                <span class="pa-agent-ok" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg></span>
-              </div>
-              <div class="pa-agent-info">
-                <span class="pa-agent-meta">Licensed &amp; verified</span>
-                <span class="pa-agent-stats" hidden></span>
-                <span class="pa-agent-cta">{% include 'components/hero-icon.html' with name='map-pin' sw='2.6' %}<span class="pa-agent-cta-long">Agents</span>near me</span>
-              </div>
-            </div>
-          </a>
+          {% include 'components/hero_tile.html' with tile=tile %}
         {% endfor %}
       </div>
 
@@ -1569,27 +1563,13 @@
               {{ settings.hero_claims_card_label }}
             </h2>
             <div class="pa-tiles-head" style="margin-bottom: 12px;">
-              <span class="pa-tiles-hint" style="font-size: 15px;">Pick your need and meet a verified agent near you: new policy, port, renewal or claim help.</span>
+              <span class="pa-tiles-hint">Pick your need and meet a verified agent near you: new policy, port, renewal or claim help.</span>
               <a class="pa-more-link" href="{% url 'home:find_agents' %}">Find more agents <span aria-hidden="true">&rarr;</span></a>
             </div>
           </div>
           <div class="pa-tiles-row" id="pa-tiles">
             {% for tile in product_tiles %}
-              <a href="{{ tile.url }}" class="pa-tile {{ tile.tileClass }}" aria-label="Find a verified {{ tile.label }} agent near me">
-                <div class="pa-tile-badge">{{ tile.label }}</div>
-                <div class="pa-tile-body">
-                  <div class="pa-agent">
-                    <div class="pa-agent-photo">{% include 'components/hero_agent_figure.html' with tile=tile %}</div>
-                    <span class="pa-agent-type" aria-hidden="true">{% include 'components/hero-icon.html' with name=tile.icon sw='2.4' %}</span>
-                    <span class="pa-agent-ok" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg></span>
-                  </div>
-                  <div class="pa-agent-info">
-                    <span class="pa-agent-meta">Licensed &amp; verified</span>
-                    <span class="pa-agent-stats" hidden></span>
-                    <span class="pa-agent-cta">{% include 'components/hero-icon.html' with name='map-pin' sw='2.6' %}<span class="pa-agent-cta-long">Agents</span>near me</span>
-                  </div>
-                </div>
-              </a>
+              {% include 'components/hero_tile.html' with tile=tile %}
             {% endfor %}
           </div>
         </div>

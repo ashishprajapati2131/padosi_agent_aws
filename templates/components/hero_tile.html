@@ -1,0 +1,15 @@
+<a href="{{ tile.url }}" class="pa-tile {{ tile.tileClass }}" aria-label="Find a verified {{ tile.label }} agent near me">
+  <div class="pa-tile-badge">{{ tile.label }}</div>
+  <div class="pa-tile-body">
+    <div class="pa-agent">
+      <div class="pa-agent-photo">{% include 'components/hero_agent_figure.html' with tile=tile %}</div>
+      <span class="pa-agent-type" aria-hidden="true">{% include 'components/hero-icon.html' with name=tile.icon sw='2.4' %}</span>
+      <span class="pa-agent-ok" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg></span>
+    </div>
+    <div class="pa-agent-info">
+      <span class="pa-agent-meta">Licensed &amp; verified</span>
+      <span class="pa-agent-stats" hidden></span>
+      <span class="pa-agent-cta">{% include 'components/hero-icon.html' with name='map-pin' sw='2.6' %}<span class="pa-agent-cta-long">Agents</span>near me</span>
+    </div>
+  </div>
+</a>

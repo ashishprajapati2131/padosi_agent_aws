@@ -932,7 +932,7 @@ def _hero_agent_payload(index, agent):
         'experience_years': agent.experience_years or 0,
         'distance': agent.formatted_distance if agent.has_distance else '',
         'verified': bool(agent.is_verified_agent),
-        'url': f'/{agent.state_code or "gj"}/{agent.agent_slug}/',
+        'url': f'/{agent.state_code}/{agent.agent_slug}/',  # state_code already falls back to "gj"
     }
 
 
