@@ -377,6 +377,9 @@ def mdrt_report_send(request, journey_id):
     return JsonResponse({"ok": True, "result": result})
 
 
+BULK_MAX_NUMBERS_PER_IP = 20  # more distinct web-form numbers than this from one IP looks scripted
+
+
 def mdrt_report_queue(request):
     """Ids for bulk sending: visitors who submitted; ?unsent=1 skips those already sent a report."""
     from django.http import JsonResponse
@@ -384,8 +387,33 @@ def mdrt_report_queue(request):
     denied = _json_admin(request)
     if denied:
         return denied
-    qs = MdrtJourney.objects.exclude(submitted_at=None).exclude(target_club="").order_by("submitted_at")
+    from django.db.models import Count
+
+    submitted = MdrtJourney.objects.exclude(submitted_at=None).exclude(target_club="")
+    qs = submitted
     if request.GET.get("unsent") == "1":
         qs = qs.exclude(events__action="report_sent")
-    rows = list(qs.values("id", "name", "mobile").distinct()[:2000])
-    return JsonResponse({"ok": True, "rows": rows})
+    # Web-form numbers are not verified: skip IPs that typed in many different numbers (a script
+    # spraying strangers' numbers), and send once per person. WhatsApp-linked journeys are trusted.
+    busy_ips = set(
+        submitted.filter(wa_session=None)
+        .exclude(ip="")
+        .values("ip")
+        .annotate(n=Count("mobile", distinct=True))
+        .filter(n__gt=BULK_MAX_NUMBERS_PER_IP)
+        .values_list("ip", flat=True)
+    )
+    rows, seen, skipped = [], set(), 0
+    for j in qs.order_by("-submitted_at").values("id", "name", "mobile", "ip", "wa_session_id").iterator():
+        if j["wa_session_id"] is None and j["ip"] in busy_ips:
+            skipped += 1
+            continue
+        person = j["mobile"] or f"journey-{j['id']}"
+        if person in seen:
+            continue
+        seen.add(person)
+        rows.append({"id": j["id"], "name": j["name"], "mobile": j["mobile"]})
+        if len(rows) >= 2000:
+            break
+    rows.reverse()  # oldest first
+    return JsonResponse({"ok": True, "rows": rows, "skipped": skipped})

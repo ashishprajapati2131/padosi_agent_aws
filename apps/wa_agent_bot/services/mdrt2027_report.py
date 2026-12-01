@@ -5,6 +5,7 @@ Indian scripts correctly; the server supplies the data and translations, then se
 """
 
 import datetime
+import html
 import json
 import logging
 import os
@@ -15,11 +16,11 @@ from django.conf import settings
 from apps.home.models.site_setting import SiteSetting
 from apps.home.services.message_languages import LANGUAGE_CODES, LANGUAGE_NAMES
 
+from ..models import MdrtReportTranslation
 from . import mdrt2027
 
 logger = logging.getLogger(__name__)
 
-I18N_SETTING = "mdrt2027_report_i18n"  # {lang: {english template: translation}}
 SALES_QR_SETTING = "mdrt2027_sales_qr_id"
 MAX_PDF_BYTES = 25 * 1024 * 1024
 BATCH = 40
@@ -128,7 +129,7 @@ def report_input(journey):
 
 # ── translations ─────────────────────────────────────────────────────────────────────
 def get_dict(lang):
-    return (SiteSetting.get_value(I18N_SETTING, {}) or {}).get(lang, {})
+    return MdrtReportTranslation.objects.filter(lang=lang).values_list("data", flat=True).first() or {}
 
 
 def _ask_llm(lang, texts):
@@ -168,8 +169,7 @@ def translate(lang, templates):
     """Translations for these templates in lang; missing ones are translated (in batches) and saved for next time."""
     if lang == "en" or lang not in LANGUAGE_CODES:
         return {}
-    store = SiteSetting.get_value(I18N_SETTING, {}) or {}
-    have = store.get(lang, {})
+    have = get_dict(lang)
     wanted = [
         t
         for t in dict.fromkeys(str(t)[:500] for t in templates if str(t).strip())
@@ -189,9 +189,7 @@ def translate(lang, templates):
             ):  # a lost {0} would print wrong numbers
                 have[src] = out.strip()
         # Save after every batch: a later failure (AI service down, time limit) keeps what was already translated.
-        store = SiteSetting.get_value(I18N_SETTING, {}) or {}
-        store[lang] = {**store.get(lang, {}), **have}
-        SiteSetting.set_value(I18N_SETTING, store, group="whatsapp")
+        MdrtReportTranslation.objects.update_or_create(lang=lang, defaults={"data": {**get_dict(lang), **have}})
     return {t: have[t] for t in templates if t in have}
 
 
@@ -249,9 +247,8 @@ def send(journey, path, lang, whatsapp=True, email=True):
         if not mdrt2027.EMAIL_RE.match(journey.email or ""):
             result["email"] = "No valid email"
         else:
-            body = fill(EMAIL_BODY, lang, journey.name or first, target).replace(
-                "\n", "<br>"
-            )
+            # Escaped: the name comes from the public form, and translations from an LLM.
+            body = html.escape(fill(EMAIL_BODY, lang, journey.name or first, target)).replace("\n", "<br>")
             ok = email_service.send_generic(
                 journey.email,
                 journey.name or first,

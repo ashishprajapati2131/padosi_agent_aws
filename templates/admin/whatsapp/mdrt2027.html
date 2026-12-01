@@ -222,7 +222,8 @@
     if (!$('bkWa').checked && !$('bkEm').checked) return msg('Tick WhatsApp or Email.');
     const r = await fetch(`{% url 'admin_wa_mdrt2027_report_queue' %}?unsent=${$('bkUnsent').checked ? 1 : 0}`, {credentials: 'same-origin'}).then(x => x.json());
     if (!r.ok || !r.rows.length) return msg(r.ok ? 'Nobody to send to.' : (r.error || 'Error'));
-    if (!confirm(`Send the report to ${r.rows.length} people?`)) return;
+    const skipped = r.skipped ? ` (${r.skipped} left out: many numbers typed in from one internet connection, looks like spam)` : '';
+    if (!confirm(`Send the report to ${r.rows.length} people?${skipped}`)) return;
     stop = false; $('bkGo').disabled = true; $('bkStop').classList.remove('d-none');
     let ok = 0, bad = 0;
     for (const [i, row] of r.rows.entries()) {

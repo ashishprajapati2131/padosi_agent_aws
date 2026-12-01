@@ -369,3 +369,21 @@ class MdrtEvent(models.Model):
         db_table = "mdrt2027_events"
         ordering = ["id"]
         indexes = [models.Index(fields=["journey", "id"], name="mdrt_event_journey_idx")]
+
+
+class MdrtReportTranslation(models.Model):
+    """The 70-page report's text in one language: {english template: translation}.
+
+    Kept out of SiteSetting: that table is cached and loaded whole on every page, and
+    23 languages of report text would make every request carry megabytes.
+    """
+
+    lang = models.CharField(max_length=10, unique=True)
+    data = models.JSONField(default=dict)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "mdrt2027_report_i18n"
+
+    def __str__(self):
+        return f"MDRT report text ({self.lang})"

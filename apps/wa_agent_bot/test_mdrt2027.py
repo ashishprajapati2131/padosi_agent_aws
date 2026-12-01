@@ -318,3 +318,45 @@ class MdrtFullReportTests(TestCase):
         self.assertEqual((ev.data["lang"], ev.data["whatsapp"], ev.data["mail"]), ("en", "sent", "sent"))
         q = json.loads(v.mdrt_report_queue(self.admin("get", "/x/", {"unsent": "1"})).content)
         self.assertEqual(q["rows"], [])  # already sent
+
+    @patch("apps.admin_panel.views.mdrt2027_admin._get_admin_from_session", return_value=1)
+    def test_email_body_escapes_the_visitor_name(self, _):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        from apps.admin_panel.views import mdrt2027_admin as v
+
+        MdrtJourney.objects.filter(pk=self.j.pk).update(name='<a href="https://evil.example">Claim bonus</a>')
+        pdf = SimpleUploadedFile("r.pdf", b"%PDF-1.4 test", content_type="application/pdf")
+        with patch("apps.agents.services.brevo.email_service.send_generic", return_value=True) as em:
+            v.mdrt_report_send(self.admin("post", "/x/", {"pdf": pdf, "lang": "en", "email": "1"}), self.j.pk)
+        body = em.call_args[0][3]
+        self.assertNotIn('<a href="https://evil.example">', body)
+        self.assertIn("&lt;a href=", body)
+
+    def test_translations_live_in_their_own_table_not_site_settings(self):
+        from apps.home.models.site_setting import SiteSetting
+        from apps.wa_agent_bot.models import MdrtReportTranslation
+        from apps.wa_agent_bot.services import mdrt2027_report as rep
+
+        with patch.object(rep, "_ask_llm", return_value={"0": "નમસ્તે {0}"}):
+            rep.translate("gu", ["Hello {0}"])
+        self.assertEqual(MdrtReportTranslation.objects.get(lang="gu").data, {"Hello {0}": "નમસ્તે {0}"})
+        self.assertFalse(SiteSetting.objects.filter(key="mdrt2027_report_i18n").exists())
+
+    @patch("apps.admin_panel.views.mdrt2027_admin._get_admin_from_session", return_value=1)
+    def test_bulk_queue_sends_once_per_number_and_skips_sprayed_numbers(self, _):
+        from apps.admin_panel.views import mdrt2027_admin as v
+
+        done = dict(target_club="MDRT", submitted_at="2026-12-01 11:00:00", furthest_step="done")
+        MdrtJourney.objects.create(token="again-" + TOKEN, name="Asha again", mobile="9825011111", **done)
+        for n in range(v.BULK_MAX_NUMBERS_PER_IP + 1):  # one IP typing in many strangers' numbers
+            MdrtJourney.objects.create(token=f"spray{n}-{TOKEN}", mobile=f"98000000{n:02d}", ip="203.0.113.9", **done)
+        wa = WaBotSession.objects.create(phone_number="919825099999")
+        MdrtJourney.objects.create(token="wa-" + TOKEN, name="Meena", mobile="9825099999", ip="203.0.113.9",
+                                   wa_session=wa, **done)
+
+        q = json.loads(v.mdrt_report_queue(self.admin("get", "/x/")).content)
+
+        self.assertEqual(sorted(r["mobile"] for r in q["rows"]), ["9825011111", "9825099999"])
+        self.assertEqual(q["skipped"], v.BULK_MAX_NUMBERS_PER_IP + 1)
+        self.assertEqual(next(r for r in q["rows"] if r["mobile"] == "9825011111")["name"], "Asha again")  # latest form
