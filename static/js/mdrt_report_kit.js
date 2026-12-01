@@ -4,24 +4,21 @@
 (function () {
 'use strict';
 
-/* ---------- data (from the approved Mission 2027 page) ---------- */
-const clubs=[
-{n:'BM Club',fyc:37000,life:[50,150]},{n:'Distinguished Club',fyc:50000,life:[40,null]},{n:'DM Club',fyc:63000,life:[80,250]},{n:'ZM Club',fyc:147000,life:[100,400]},{n:"Chairman’s Club",fyc:210000,life:[130,600]},
-{n:'Galaxy Club',fyp:4000000,fyc:1000000,or:1},{n:'MDRT',fyp:5210000,fyc:1302500,or:1},{n:'Corporate Club',fyc:1800000},{n:'Elite E',fyc:3500000},{n:'COT',fyp:15630000,fyc:3907500,or:1},{n:'Elite E1',fyc:5000000},{n:'Elite E2',fyc:7500000},{n:'TOT',fyp:31260000,fyc:7915000,or:1},{n:'Elite E3',fyc:10000000}];
-clubs.forEach((c,i)=>c.r=i+1);
-const none={n:'No club yet',fyc:0,r:0};
-const GAPS=[
-['Digitalization','globe',k=>'Prospects check you online before they meet you.','Set up your website and digital card.'],
-['Digital Marketing','mega',k=>`Your peak month needs ${num(k.pk*20)} prospects.`,'Run local campaigns 3 weeks before each peak.'],
-['Social Media Branding','share',k=>'Being seen daily builds trust before the first call.','Post 5 times a week; share customer stories with consent.'],
-['Google 1st Page Listing','search',k=>'People search for an agent near them before they call.','Complete your Google Business Profile and collect reviews.'],
-['Easy AI Tools','ai',k=>'Save hours on posts, messages and follow-ups.','Use AI for daily posts and follow-up messages.'],
-['Regular Training','cap',k=>'Better pitches lift your closure ratio above 25%.','Block one hour a week for training.'],
-['Daily Business Tools','bag',k=>`${num(k.dPk)} contacts a peak day needs a system, not memory.`,'Log every lead and follow-up the same day.'],
-['Daily New Prospects','user',k=>`You need ${num(k.n*20)} prospects across 2027.`,'Keep 100 fresh names on your list at all times.'],
-['Customer Impressing Tools','star',k=>'A clear presentation shortens the decision.','Use clean illustrations and benefit summaries.'],
-['Make Existing Customer your Marketer','users',k=>`${num(k.n)} customers x 2 referrals = ${num(k.n*2)} warm leads.`,'Ask for 2 referrals at every policy delivery.'],
-['After Sales Service Support','head',k=>'Happy customers renew, refer and buy again.','Wish birthdays, remind premiums, help with claims.']];
+/* ---------- data: the club ladder and gap names come with the input (services/mdrt2027.py script_data) ---------- */
+let clubs=[],none=null,GAPS=[],PHR=[],PSET=new Set();
+/* gap name -> [icon, why (uses the plan numbers), first step] */
+const GAP_COPY={
+'Digitalization':['globe',k=>'Prospects check you online before they meet you.','Set up your website and digital card.'],
+'Digital Marketing':['mega',k=>`Your peak month needs ${num(k.pk*20)} prospects.`,'Run local campaigns 3 weeks before each peak.'],
+'Social Media Branding':['share',k=>'Being seen daily builds trust before the first call.','Post 5 times a week; share customer stories with consent.'],
+'Google 1st Page Listing':['search',k=>'People search for an agent near them before they call.','Complete your Google Business Profile and collect reviews.'],
+'Easy AI Tools':['ai',k=>'Save hours on posts, messages and follow-ups.','Use AI for daily posts and follow-up messages.'],
+'Regular Training':['cap',k=>'Better pitches lift your closure ratio above 25%.','Block one hour a week for training.'],
+'Daily Business Tools':['bag',k=>`${num(k.dPk)} contacts a peak day needs a system, not memory.`,'Log every lead and follow-up the same day.'],
+'Daily New Prospects':['user',k=>`You need ${num(k.n*20)} prospects across 2027.`,'Keep 100 fresh names on your list at all times.'],
+'Customer Impressing Tools':['star',k=>'A clear presentation shortens the decision.','Use clean illustrations and benefit summaries.'],
+'Make Existing Customer your Marketer':['users',k=>`${num(k.n)} customers x 2 referrals = ${num(k.n*2)} warm leads.`,'Ask for 2 referrals at every policy delivery.'],
+'After Sales Service Support':['head',k=>'Happy customers renew, refer and buy again.','Wish birthdays, remind premiums, help with claims.']};
 const fmt=n=>'₹'+Math.round(n).toLocaleString('en-IN');
 const sh=n=>n>=1e7?'₹'+(n/1e7).toFixed(2)+' Cr':n>=1e5?'₹'+(n/1e5).toFixed(1)+' L':fmt(n);
 const num=n=>Math.round(n).toLocaleString('en-IN');
@@ -49,7 +46,12 @@ const FONT={gu:'Noto Sans Gujarati',hi:'Noto Sans Devanagari',mr:'Noto Sans Deva
 const rx=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const B='(?<![\\p{L}\\p{N}])',E='(?![\\p{L}\\p{N}])';
 // club and gap names inside longer sentences become tokens (translated separately) so templates stay stable across visitors
-const PHR=[...clubs.map(c=>c.n),none.n,...GAPS.map(g=>g[0])].map(clean).sort((a,b)=>b.length-a.length),PSET=new Set(PHR);
+function setData(I){
+ clubs=(I.clubs||[]).map((c,i)=>Object.assign({},c,{r:i+1}));
+ none={n:I.noClub||'No club yet',fyc:0,r:0};
+ GAPS=(I.gaps||[]).map(n=>[n,...(GAP_COPY[n]||['all',()=>'',''])]);
+ PHR=[...clubs.map(c=>c.n),none.n,...GAPS.map(g=>g[0])].map(clean).sort((a,b)=>b.length-a.length);PSET=new Set(PHR);
+}
 const hasWords=t=>/\p{L}/u.test(t.replace(/\{\d+\}/g,''));
 
 /* en && !rec: identity. rec: Set that records templates. dict: {template: translation}. */
@@ -357,12 +359,12 @@ const newDoc=()=>{const J=window.jspdf&&window.jspdf.jsPDF;if(!J)throw new Error
 function run(I,d,T,family){S=state(I);try{hookDoc(d,T,family);return render(d)}finally{S=null}}
 
 window.MdrtReportKit={
- async build(I){I=I||{};const lang=String(I.lang||'en').toLowerCase(),en=lang==='en',d=newDoc();let family=null;
+ async build(I){I=I||{};setData(I);const lang=String(I.lang||'en').toLowerCase(),en=lang==='en',d=newDoc();let family=null;
   if(!en){family=FONT[lang.split(/[-_]/)[0]]||'Noto Sans';
    if(document.fonts&&document.fonts.load){const sample=Object.values(I.dict||{}).join(' ').slice(0,6000)+' Aa1';
     await Promise.all(['400','700'].map(w=>document.fonts.load(`${w} 40px "${family}"`,sample).catch(()=>null)))}}
   run(I,d,makeT(I,en?null:(I.dict||{}),null,en),family);
   return d.output('blob')},
- collect(I){I=I||{};const rec=new Set();run(I,newDoc(),makeT(I,null,rec,true),null);return[...rec]}
+ collect(I){I=I||{};setData(I);const rec=new Set();run(I,newDoc(),makeT(I,null,rec,true),null);return[...rec]}
 };
 })();

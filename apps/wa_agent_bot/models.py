@@ -342,7 +342,7 @@ class MdrtJourney(models.Model):
     ip = models.CharField(max_length=45, blank=True, default="")
     user_agent = models.CharField(max_length=255, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
-    updated_at = models.DateTimeField(auto_now=True)
+    updated_at = models.DateTimeField(auto_now=True, db_index=True)  # list ordering, retention job
 
     class Meta:
         db_table = "mdrt2027_journeys"

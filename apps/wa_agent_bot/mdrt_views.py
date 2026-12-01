@@ -3,9 +3,11 @@
 import json
 import logging
 
+from django.db import IntegrityError, transaction
 from django.http import Http404, JsonResponse
 from django.shortcuts import render
 from django.templatetags.static import static
+from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_POST
 
@@ -16,12 +18,17 @@ from apps.wa_agent_bot.services import mdrt2027
 
 logger = logging.getLogger(__name__)
 
+# New journeys per IP per hour; far below the event limit, since each one is a new row (one
+# visitor makes one). shortcut: a stall on shared venue Wi-Fi shares one IP, raise it if visitors get 429s.
+NEW_JOURNEYS_PER_IP_HOUR = 60
+
 
 def _wa_session(ref):
     sid = mdrt2027.session_id_from(ref)
     return WaBotSession.objects.filter(pk=sid).first() if sid else None
 
 
+@never_cache  # a ?r= link renders the WhatsApp user's name, email and mobile
 @ensure_csrf_cookie
 def mission_page(request):
     cfg = mdrt2027.get_config()
@@ -49,6 +56,7 @@ def mission_page(request):
         "callback": "".join(c for c in mdrt2027.callback_number() if c.isdigit()),
         "stall": cfg["stall"],
         "logo": static("img/logo-400.webp"),
+        **mdrt2027.script_data(),
     }
     return render(request, "public/mission_mdrt_2027.html", {"page": page})
 
@@ -83,18 +91,21 @@ def mission_track(request):
 
     journey = MdrtJourney.objects.filter(token=token).first()
     if journey is None:
+        if _rate_limited(f"mdrt2027:new:{ip}", NEW_JOURNEYS_PER_IP_HOUR, 3600):
+            return JsonResponse({"ok": False, "error": "Too many requests"}, status=429)
         session = _wa_session(str(body.get("r", ""))[:80])
-        journey = MdrtJourney(
-            token=token,
-            wa_session=session,
-            source="whatsapp" if session else str(body.get("src", ""))[:40] or "direct",
-            ip=ip[:45],
-            user_agent=request.META.get("HTTP_USER_AGENT", "")[:255],
-        )
-        if session:
-            journey.mobile = "".join(c for c in session.phone_number if c.isdigit())[
-                -10:
-            ]
+        try:
+            with transaction.atomic():
+                journey = MdrtJourney.objects.create(
+                    token=token,
+                    wa_session=session,
+                    source="whatsapp" if session else str(body.get("src", ""))[:40] or "direct",
+                    mobile="".join(c for c in session.phone_number if c.isdigit())[-10:] if session else "",
+                    ip=ip[:45],
+                    user_agent=request.META.get("HTTP_USER_AGENT", "")[:255],
+                )
+        except IntegrityError:  # the page's first events arrive together; another request created it
+            journey = MdrtJourney.objects.get(token=token)
     try:
         mdrt2027.record(journey, str(body.get("step", "")), action, data)
     except Exception:

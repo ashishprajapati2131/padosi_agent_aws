@@ -1,11 +1,13 @@
 """Admin → WhatsApp → LIAFI flow → MDRT 2027: every visitor of /LIC/MissionMDRT2027, the funnel and settings."""
 
 import datetime
+import json
 
 from django.contrib import messages
 from django.core.paginator import Paginator
 from django.db.models import Count, Q, Sum
 from django.db.models.functions import TruncDate
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
@@ -20,9 +22,14 @@ from apps.wa_agent_bot.services import mdrt2027
 STEP_KEYS = MdrtJourney.STEP_KEYS
 
 
-def _reached(qs, step):
+def _reached(step):
     """Journeys that got at least as far as `step`."""
-    return qs.filter(furthest_step__in=STEP_KEYS[STEP_KEYS.index(step) :])
+    return Q(furthest_step__in=STEP_KEYS[STEP_KEYS.index(step) :])
+
+
+def _day_start(d):
+    # A plain range on created_at (not created_at__date) so the index is used.
+    return datetime.datetime.combine(d, datetime.time.min)
 
 
 def _filtered(request):
@@ -45,14 +52,12 @@ def _filtered(request):
         qs = qs.filter(source=g["source"][:40])
     if g.get("submitted") == "1":
         qs = qs.exclude(submitted_at=None)
-    for key, lookup in (
-        ("from", "created_at__date__gte"),
-        ("to", "created_at__date__lte"),
-    ):
+    for key, lookup, days in (("from", "created_at__gte", 0), ("to", "created_at__lt", 1)):
         try:
-            qs = qs.filter(**{lookup: datetime.date.fromisoformat(g.get(key, ""))})
+            day = datetime.date.fromisoformat(g.get(key, ""))
         except ValueError:
-            pass
+            continue
+        qs = qs.filter(**{lookup: _day_start(day + datetime.timedelta(days=days))})
     return qs
 
 
@@ -73,10 +78,20 @@ def mdrt_dashboard(request):
     if not _get_admin_from_session(request):
         return redirect("admin_login")
     qs = _filtered(request)
-    total = qs.count()
+    # One query for every headline number, the funnel and the "missing" tally.
+    stats = qs.aggregate(
+        total=Count("id"),
+        submitted=Count("submitted_at"),
+        pipeline=Sum("plan_price", filter=Q(submitted_at__isnull=False)),
+        whatsapp=Count("id", filter=Q(source="whatsapp")),
+        **{f"step_{key}": Count("id", filter=_reached(key)) for key in STEP_KEYS},
+        # missing is a JSON list of names from mdrt2027.MISSING; the quotes stop one name matching inside another
+        **{f"gap_{i}": Count("id", filter=Q(missing__icontains=json.dumps(m))) for i, m in enumerate(mdrt2027.MISSING)},
+    )
+    total = stats["total"]
     funnel, prev = [], total
     for key, label in MdrtJourney.STEPS:
-        n = _reached(qs, key).count()
+        n = stats[f"step_{key}"]
         funnel.append(
             {
                 "key": key,
@@ -88,22 +103,18 @@ def mdrt_dashboard(request):
         )
         prev = n
     plans = {p["key"]: p["name"] for p in mdrt2027.get_config()["plans"]}
-    submitted = qs.exclude(submitted_at=None)
     chosen = _counts(qs, "recommended_plan")
     for row in chosen:
         row["label"] = plans.get(row["label"], row["label"])
     by_drop = _counts(qs.filter(submitted_at=None), "last_step")
     for row in by_drop:
         row["label"] = dict(MdrtJourney.STEPS).get(row["label"], row["label"])
-    missing = {}
-    for items in qs.values_list("missing", flat=True):
-        for m in items or []:
-            missing[m] = missing.get(m, 0) + 1
+    missing = {m: stats[f"gap_{i}"] for i, m in enumerate(mdrt2027.MISSING) if stats[f"gap_{i}"]}
     top = max(missing.values() or [1])
     since = datetime.date.today() - datetime.timedelta(days=29)
     daily_rows = {
         r["d"]: r
-        for r in qs.filter(created_at__date__gte=since)
+        for r in qs.filter(created_at__gte=_day_start(since))
         .annotate(d=TruncDate("created_at"))
         .values("d")
         .annotate(n=Count("id"), s=Count("submitted_at"))
@@ -132,10 +143,10 @@ def mdrt_dashboard(request):
     params.pop("page", None)
     ctx = {
         "total": total,
-        "submitted": submitted.count(),
-        "pipeline": submitted.aggregate(v=Sum("plan_price"))["v"] or 0,
-        "whatsapp": qs.filter(source="whatsapp").count(),
-        "conv": round(submitted.count() * 100 / total, 1) if total else 0,
+        "submitted": stats["submitted"],
+        "pipeline": stats["pipeline"] or 0,
+        "whatsapp": stats["whatsapp"],
+        "conv": round(stats["submitted"] * 100 / total, 1) if total else 0,
         "funnel": funnel,
         "by_target": _counts(qs, "target_club"),
         "by_current": _counts(qs, "current_club"),
@@ -304,8 +315,6 @@ def mdrt_settings(request):
 
 # ── 70-page report: the admin's browser draws it (static/js/mdrt_report_kit.js), the server translates and sends ──
 def _json_admin(request):
-    from django.http import JsonResponse
-
     if not _get_admin_from_session(request):
         return JsonResponse({"ok": False, "error": "Login again"}, status=401)
     return None
@@ -313,8 +322,6 @@ def _json_admin(request):
 
 def mdrt_report_data(request, journey_id):
     """Input for the generator for one visitor who submitted their details."""
-    from django.http import JsonResponse
-
     from apps.wa_agent_bot.services import mdrt2027_report
 
     denied = _json_admin(request)
@@ -326,13 +333,12 @@ def mdrt_report_data(request, journey_id):
     return JsonResponse({"ok": True, "input": mdrt2027_report.report_input(journey)})
 
 
+MAX_I18N_KEYS = 100
+
+
 @require_POST
 def mdrt_report_i18n(request):
     """{lang, keys:[...]} → translations of those report texts (missing ones are translated now and saved)."""
-    import json
-
-    from django.http import JsonResponse
-
     from apps.wa_agent_bot.services import mdrt2027_report as rep
 
     denied = _json_admin(request)
@@ -342,8 +348,11 @@ def mdrt_report_i18n(request):
         body = json.loads(request.body[:2_000_000] or b"{}")
     except ValueError:
         return JsonResponse({"ok": False, "error": "Bad JSON"}, status=400)
+    if not isinstance(body, dict) or not isinstance(body.get("keys") or [], list):
+        return JsonResponse({"ok": False, "error": "Bad JSON"}, status=400)
     lang = str(body.get("lang", ""))
-    keys = [str(k)[:500] for k in (body.get("keys") or [])[:3000]] + [rep.WA_CAPTION, rep.EMAIL_SUBJECT, rep.EMAIL_BODY]
+    # The browser sends 80 per request; each new text costs an AI translation call.
+    keys = [str(k)[:500] for k in (body.get("keys") or [])[:MAX_I18N_KEYS]] + [rep.WA_CAPTION, rep.EMAIL_SUBJECT, rep.EMAIL_BODY]
     got = rep.translate(lang, keys)
     return JsonResponse({"ok": True, "dict": got, "missing": len([k for k in keys if k not in got]) if lang != "en" else 0})
 
@@ -351,8 +360,6 @@ def mdrt_report_i18n(request):
 @require_POST
 def mdrt_report_send(request, journey_id):
     """Receives the PDF the browser built, stores it privately, sends it on WhatsApp and/or email."""
-    from django.http import JsonResponse
-
     from apps.home.services.message_languages import LANGUAGE_CODES
     from apps.wa_agent_bot.services import mdrt2027_report as rep
 
@@ -382,13 +389,9 @@ BULK_MAX_NUMBERS_PER_IP = 20  # more distinct web-form numbers than this from on
 
 def mdrt_report_queue(request):
     """Ids for bulk sending: visitors who submitted; ?unsent=1 skips those already sent a report."""
-    from django.http import JsonResponse
-
     denied = _json_admin(request)
     if denied:
         return denied
-    from django.db.models import Count
-
     submitted = MdrtJourney.objects.exclude(submitted_at=None).exclude(target_club="")
     qs = submitted
     if request.GET.get("unsent") == "1":

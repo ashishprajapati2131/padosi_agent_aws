@@ -360,3 +360,184 @@ class MdrtFullReportTests(TestCase):
         self.assertEqual(sorted(r["mobile"] for r in q["rows"]), ["9825011111", "9825099999"])
         self.assertEqual(q["skipped"], v.BULK_MAX_NUMBERS_PER_IP + 1)
         self.assertEqual(next(r for r in q["rows"] if r["mobile"] == "9825011111")["name"], "Asha again")  # latest form
+
+
+class MdrtReviewFixTests(TestCase):
+    """Report send outcome, event cap, lost updates, public write limits, retention, signed link."""
+
+    def setUp(self):
+        cache.clear()
+        self.j = MdrtJourney.objects.create(token=TOKEN, name="Asha Rao", mobile="9825011111", email="asha@example.com",
+                                            target_club="MDRT", avg_fyp=30000, submitted_at="2026-12-01 10:00:00",
+                                            furthest_step="done", last_step="done")
+
+    def admin(self, method, path, data=None, **kw):
+        r = getattr(RequestFactory(), method)(path, data or {}, **kw)
+        r.session = {"admin_id": 1, "admin_role": "super"}
+        return r
+
+    def track(self, token, step="landing", action="view", data=None):
+        return Client().post("/LIC/MissionMDRT2027/track/", json.dumps(
+            {"t": token, "step": step, "action": action, "data": data or {}}), content_type="application/json")
+
+    @patch("apps.admin_panel.views.mdrt2027_admin._get_admin_from_session", return_value=1)
+    def test_failed_send_is_not_marked_sent_and_stays_in_unsent_queue(self, _):
+        import tempfile
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+
+        from apps.admin_panel.views import mdrt2027_admin as v
+
+        pdf = SimpleUploadedFile("r.pdf", b"%PDF-1.4 test", content_type="application/pdf")
+        with tempfile.TemporaryDirectory() as media, override_settings(MEDIA_ROOT=media), \
+                patch("apps.wa_agent_bot.services.message_sender.send_document_message",
+                      return_value={"success": False, "error": "offline"}), \
+                patch("apps.agents.services.brevo.email_service.send_generic", return_value=False):
+            v.mdrt_report_send(self.admin("post", "/x/", {"pdf": pdf, "lang": "en", "whatsapp": "1", "email": "1"}),
+                               self.j.pk)
+        self.assertFalse(self.j.events.filter(action="report_sent").exists())
+        self.assertEqual(self.j.events.get(action="report_failed").data["whatsapp"], "offline")
+        q = json.loads(v.mdrt_report_queue(self.admin("get", "/x/", {"unsent": "1"})).content)
+        self.assertEqual([r["id"] for r in q["rows"]], [self.j.pk])
+
+    @patch("apps.admin_panel.views.mdrt2027_admin._get_admin_from_session", return_value=1)
+    def test_report_pdf_is_one_file_per_language(self, _):
+        import os
+        import tempfile
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+
+        from apps.admin_panel.views import mdrt2027_admin as v
+
+        with tempfile.TemporaryDirectory() as media, override_settings(MEDIA_ROOT=media), \
+                patch("apps.agents.services.brevo.email_service.send_generic", return_value=True):
+            for body in (b"%PDF-1 first", b"%PDF-1 second"):
+                pdf = SimpleUploadedFile("r.pdf", body, content_type="application/pdf")
+                v.mdrt_report_send(self.admin("post", "/x/", {"pdf": pdf, "lang": "hi", "email": "1"}), self.j.pk)
+            folder = os.path.join(media, "app", "private", "mdrt_reports", str(self.j.pk))
+            self.assertEqual(os.listdir(folder), ["hi.pdf"])
+            with open(os.path.join(folder, "hi.pdf"), "rb") as f:
+                self.assertEqual(f.read(), b"%PDF-1 second")
+
+    def test_admin_events_are_logged_past_the_visitor_cap(self):
+        MdrtJourney.objects.filter(pk=self.j.pk).update(event_count=mdrt2027.MAX_EVENTS)
+        self.j.refresh_from_db()
+        mdrt2027.record(self.j, "done", "view", {})
+        mdrt2027.record(self.j, "done", "report_sent", {"lang": "en"}, admin=True)
+        self.assertEqual(list(self.j.events.values_list("action", flat=True)), ["report_sent"])
+        self.j.refresh_from_db()
+        self.assertEqual(self.j.event_count, mdrt2027.MAX_EVENTS + 2)
+
+    def test_concurrent_field_events_keep_each_others_values(self):
+        j = MdrtJourney.objects.create(token="fresh" + TOKEN)
+        a, b = MdrtJourney.objects.get(pk=j.pk), MdrtJourney.objects.get(pk=j.pk)  # two requests, same row
+        mdrt2027.record(a, "details", "field", {"field": "name", "value": "Neha"})
+        mdrt2027.record(b, "details", "field", {"field": "mobile", "value": "9876543210"})
+        j.refresh_from_db()
+        self.assertEqual((j.name, j.mobile, j.event_count, j.furthest_step), ("Neha", "9876543210", 2, "details"))
+
+    def test_first_events_racing_on_one_token_do_not_500(self):
+        from unittest.mock import MagicMock
+
+        new = "race" + TOKEN
+        MdrtJourney.objects.create(token=new)  # the other request won the insert
+        lost = MagicMock()
+        lost.first.return_value = None
+        with patch.object(MdrtJourney.objects, "filter", return_value=lost):
+            r = self.track(new, "q1", "answer", {"current": "BM Club"})
+        self.assertEqual(r.status_code, 200)
+        j = MdrtJourney.objects.get(token=new)
+        self.assertEqual((j.current_club, j.events.count()), ("BM Club", 1))
+
+    def test_new_journeys_per_ip_are_limited_but_existing_ones_still_track(self):
+        with patch("apps.wa_agent_bot.mdrt_views.NEW_JOURNEYS_PER_IP_HOUR", 2):
+            codes = [self.track(f"ip{n}" + TOKEN).status_code for n in range(3)]
+            self.assertEqual(codes, [200, 200, 429])
+            self.assertEqual(self.track("ip0" + TOKEN, "q1").status_code, 200)
+        self.assertFalse(MdrtJourney.objects.filter(token="ip2" + TOKEN).exists())
+
+    def test_prune_deletes_only_old_unsubmitted_untouched_journeys(self):
+        import datetime
+
+        old = datetime.datetime.now() - datetime.timedelta(days=mdrt2027.JOURNEY_RETENTION_DAYS + 1)
+        gone = MdrtJourney.objects.create(token="gone" + TOKEN)
+        MdrtEvent.objects.create(journey=gone, step="landing", action="view")
+        worked = MdrtJourney.objects.create(token="lead" + TOKEN, status="contacted")
+        recent = MdrtJourney.objects.create(token="new" + TOKEN)
+        MdrtJourney.objects.exclude(pk=recent.pk).update(updated_at=old)  # self.j (submitted) is old too
+        self.assertEqual(mdrt2027.prune_abandoned(), 1)
+        self.assertEqual(mdrt2027.prune_abandoned(), 0)  # safe to re-run
+        self.assertEqual(set(MdrtJourney.objects.values_list("pk", flat=True)), {self.j.pk, worked.pk, recent.pk})
+        self.assertFalse(MdrtEvent.objects.filter(journey_id=gone.pk).exists())
+
+    @patch("apps.admin_panel.views.mdrt2027_admin._get_admin_from_session", return_value=1)
+    def test_i18n_rejects_non_dict_body_and_caps_keys(self, _):
+        from apps.admin_panel.views import mdrt2027_admin as v
+        from apps.wa_agent_bot.services import mdrt2027_report as rep
+
+        for body in ([], "x", {"lang": "gu", "keys": "abc"}):
+            r = v.mdrt_report_i18n(self.admin("post", "/x/", json.dumps(body), content_type="application/json"))
+            self.assertEqual(r.status_code, 400, body)
+        with patch.object(rep, "translate", return_value={}) as tr:
+            body = {"lang": "gu", "keys": [f"Text {n}" for n in range(500)]}
+            v.mdrt_report_i18n(self.admin("post", "/x/", json.dumps(body), content_type="application/json"))
+        self.assertEqual(len(tr.call_args[0][1]), v.MAX_I18N_KEYS + 3)  # + caption, subject, body
+
+    def test_whatsapp_ref_expires_and_page_is_not_cached(self):
+        import time
+
+        from django.core import signing
+
+        s = WaBotSession.objects.create(phone_number="919825099999", registration_data={"name": "Meena"})
+        ref = mdrt2027.sign_session(s.pk)
+        r = Client().get("/LIC/MissionMDRT2027?r=" + ref)
+        self.assertContains(r, "Meena")
+        self.assertIn("no-store", r["Cache-Control"])
+        self.assertIn("private", r["Cache-Control"])
+        self.assertIsNone(mdrt2027.session_id_from(signing.Signer(salt=mdrt2027.SIGN_SALT).sign(str(s.pk))))
+        with patch("django.core.signing.time.time", return_value=time.time() + mdrt2027.REF_MAX_AGE + 60):
+            self.assertIsNone(mdrt2027.session_id_from(ref))
+            self.assertNotContains(Client().get("/LIC/MissionMDRT2027?r=" + ref), "Meena")
+
+    def test_link_host_comes_from_the_site_url(self):
+        with patch("apps.wa_agent_bot.services.site_url.bot_site_url", return_value="https://www.example.org"):
+            for url in ("https://example.org/LIC/MissionMDRT2027", "https://www.example.org/LIC/MissionMDRT2027"):
+                s = WaBotSession.objects.create(phone_number=f"9198250{len(url):05d}")
+                self.assertIn("?r=", mdrt2027.tag_link(f"Go {url}", s), url)
+            self.assertNotIn("?r=", mdrt2027.tag_link("https://evil.example/LIC/MissionMDRT2027", s))
+
+    def test_contact_errors_follow_field_checks(self):
+        self.assertEqual(mdrt2027.contact_errors("Ravi", "9825012345", "r@x.in", "8XA"), {})
+        self.assertEqual(set(mdrt2027.contact_errors("R", "123", "bad", "")), {"name", "mobile", "email", "branch"})
+
+    def test_page_and_report_get_club_data_from_python(self):
+        from apps.wa_agent_bot.services import mdrt2027_report as rep
+
+        data = mdrt2027.script_data()
+        mdrt = next(c for c in data["clubs"] if c["n"] == "MDRT")
+        self.assertEqual((mdrt["fyp"], mdrt["fyc"], mdrt["or"]), (5210000, 1302500, 1))
+        self.assertEqual([c["n"] for c in data["clubs"]], list(mdrt2027.CLUBS[1:]))
+        self.assertEqual(rep.report_input(self.j)["clubs"], data["clubs"])
+        self.assertContains(Client().get("/LIC/MissionMDRT2027"), '"monthShare"')
+
+    @patch("apps.admin_panel.views.mdrt2027_admin._get_admin_from_session", return_value=1)
+    def test_dashboard_counts_gaps_and_date_range_in_the_database(self, _):
+        import datetime
+
+        from apps.admin_panel.views import mdrt2027_admin as v
+
+        MdrtJourney.objects.create(token="g1" + TOKEN, missing=["Digitalization", "Digital Marketing"], source="whatsapp")
+        MdrtJourney.objects.create(token="g2" + TOKEN, missing=["Digital Marketing"])
+        today = datetime.date.today().isoformat()
+        with patch.object(v, "render", return_value=None) as render:
+            v.mdrt_dashboard(self.admin("get", "/x/", {"from": today, "to": today}))
+        ctx = render.call_args[0][2]
+        self.assertEqual((ctx["total"], ctx["submitted"], ctx["whatsapp"]), (3, 1, 1))
+        self.assertEqual({r["label"]: r["n"] for r in ctx["missing"]}, {"Digital Marketing": 2, "Digitalization": 1})
+        self.assertEqual(ctx["funnel"][-1]["n"], 1)
+        with patch.object(v, "render", return_value=None) as render:
+            yesterday = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
+            v.mdrt_dashboard(self.admin("get", "/x/", {"to": yesterday}))
+        self.assertEqual(render.call_args[0][2]["total"], 0)

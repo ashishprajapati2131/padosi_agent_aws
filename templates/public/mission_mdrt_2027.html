@@ -12,7 +12,7 @@
 <link rel="canonical" href="https://www.padosiagent.com/LIC/MissionMDRT2027">
 <link rel="icon" href="{% static 'images/favicon.png' %}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@700;800&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 /* Navy and gold mission card (design from "Mission 2027 Journey (2)"): one clear action per screen, fixed bottom dock. */
 :root{color-scheme:light;--bg:#fff;--soft:#f5f6f9;--ink:#0d1a30;--muted:#67728a;--line:#e7eaf0;--navy:#0b3f87;--deep:#0a2a5c;--navybg:#eef2f9;--green:#11603b;--greenbg:#eaf4ee;--gold:#d9a23a;--goldl:#f6d78f;--red:#c9432f}
@@ -251,25 +251,25 @@ footer{max-width:760px;margin:auto;padding:8px 16px;font-size:11px;color:#9aa3b5
 {
 const PAGE={{ page|safe_json }};
 const CSRF='{{ csrf_token }}';
-const clubs=[
-{n:'BM Club',fyc:37000,life:[50,150]},{n:'Distinguished Club',fyc:50000,life:[40,null]},{n:'DM Club',fyc:63000,life:[80,250]},{n:'ZM Club',fyc:147000,life:[100,400]},{n:"Chairman’s Club",fyc:210000,life:[130,600]},
-{n:'Galaxy Club',fyp:4000000,fyc:1000000,or:1},{n:'MDRT',fyp:5210000,fyc:1302500,or:1},{n:'Corporate Club',fyc:1800000},{n:'Elite E',fyc:3500000},{n:'COT',fyp:15630000,fyc:3907500,or:1},{n:'Elite E1',fyc:5000000},{n:'Elite E2',fyc:7500000},{n:'TOT',fyp:31260000,fyc:7915000,or:1},{n:'Elite E3',fyc:10000000}];
+/* club ladder, gap names and month split come from services/mdrt2027.py (script_data) */
+const clubs=PAGE.clubs;
 clubs.forEach((c,i)=>c.r=i+1);
-const none={n:'No club yet',fyc:0,r:0};
+const none={n:PAGE.noClub,fyc:0,r:0};
 const IC={globe:'<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',mega:'<path d="M3 11v2a1 1 0 0 0 1 1h3l6 4V6L7 10H4a1 1 0 0 0-1 1zM17 9a4 4 0 0 1 0 6"/>',share:'<circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8.2 10.8l7.6-3.6M8.2 13.2l7.6 3.6"/>',search:'<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',ai:'<path d="M12 3l2 5 5 2-5 2-2 5-2-5-5-2 5-2zM19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>',cap:'<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3 2 9 2 12 0v-5"/>',bag:'<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>',user:'<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6M19 8v6M16 11h6"/>',star:'<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',users:'<circle cx="8" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.5"/><path d="M2 20c0-3.5 2.7-5.5 6-5.5s6 2 6 5.5M15 14.5c3 0 5.5 1.6 5.5 4.5"/>',head:'<path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="6" rx="1.5"/><rect x="17" y="14" width="4" height="6" rx="1.5"/>',all:'<path d="M3 12l4 4 8-9M9 16l1 1 10-11"/>',trophy:'<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/>',pin:'<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',dl:'<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>'};
-/* What's missing: [name, icon, why (uses the plan numbers), first step] — names must match MISSING in services/mdrt2027.py */
-const GAPS=[
-['Digitalization','globe',k=>'Prospects check you online before they meet you.','Set up your website and digital card.'],
-['Digital Marketing','mega',k=>`Your sprint month needs ${num(k.sp*20)} prospects.`,'Run local campaigns three weeks before the sprint.'],
-['Social Media Branding','share',k=>'Being seen daily builds trust before the first call.','Post 5 times a week; share customer stories with consent.'],
-['Google 1st Page Listing','search',k=>'People search for an agent near them before they call.','Complete your Google Business Profile and collect reviews.'],
-['Easy AI Tools','ai',k=>'Save hours on posts, messages and follow-ups.','Use AI for daily posts and follow-up messages.'],
-['Regular Training','cap',k=>'Better pitches lift your closure ratio above 25%.','Block one hour a week for training.'],
-['Daily Business Tools','bag',k=>`${num(k.dSp)} contacts a sprint day needs a system, not memory.`,'Log every lead and follow-up the same day.'],
-['Daily New Prospects','user',k=>`You need ${num(k.n*20)} prospects across 2027.`,'Keep 100 fresh names on your list at all times.'],
-['Customer Impressing Tools','star',k=>'A clear presentation shortens the decision.','Use clean illustrations and benefit summaries.'],
-['Make Existing Customer your Marketer','users',k=>`${num(k.n)} customers x 2 referrals = ${num(k.n*2)} warm leads.`,'Ask for 2 referrals at every policy delivery.'],
-['After Sales Service Support','head',k=>'Happy customers renew, refer and buy again.','Wish birthdays, remind premiums, help with claims.']];
+/* What's missing: name -> [icon, why (uses the plan numbers), first step]; PAGE.gaps sets which gaps and their order */
+const GAP_COPY={
+'Digitalization':['globe',k=>'Prospects check you online before they meet you.','Set up your website and digital card.'],
+'Digital Marketing':['mega',k=>`Your sprint month needs ${num(k.sp*20)} prospects.`,'Run local campaigns three weeks before the sprint.'],
+'Social Media Branding':['share',k=>'Being seen daily builds trust before the first call.','Post 5 times a week; share customer stories with consent.'],
+'Google 1st Page Listing':['search',k=>'People search for an agent near them before they call.','Complete your Google Business Profile and collect reviews.'],
+'Easy AI Tools':['ai',k=>'Save hours on posts, messages and follow-ups.','Use AI for daily posts and follow-up messages.'],
+'Regular Training':['cap',k=>'Better pitches lift your closure ratio above 25%.','Block one hour a week for training.'],
+'Daily Business Tools':['bag',k=>`${num(k.dSp)} contacts a sprint day needs a system, not memory.`,'Log every lead and follow-up the same day.'],
+'Daily New Prospects':['user',k=>`You need ${num(k.n*20)} prospects across 2027.`,'Keep 100 fresh names on your list at all times.'],
+'Customer Impressing Tools':['star',k=>'A clear presentation shortens the decision.','Use clean illustrations and benefit summaries.'],
+'Make Existing Customer your Marketer':['users',k=>`${num(k.n)} customers x 2 referrals = ${num(k.n*2)} warm leads.`,'Ask for 2 referrals at every policy delivery.'],
+'After Sales Service Support':['head',k=>'Happy customers renew, refer and buy again.','Wish birthdays, remind premiums, help with claims.']};
+const GAPS=PAGE.gaps.map(n=>[n,...(GAP_COPY[n]||['all',()=>'',''])]);
 const PLANS=PAGE.plans;
 const $=id=>document.getElementById(id);
 const fmt=n=>'₹'+Math.round(n).toLocaleString('en-IN');
@@ -279,7 +279,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const svg=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${IC[k]}</svg>`;
 const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 /* Jan–Mar sprint brings half the year's customers, then nine even months (same split as the PDF) */
-const W8=[.15,.17,.18,...Array(9).fill(.5/9)];
+const W8=PAGE.monthShare;
 const S={cur:null,tgt:null,avg:0,mods:[],intl:'',q:0,rec:null};
 const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('show'),3200)};
 const T0=Date.parse('2027-01-01T00:00:00+05:30');

@@ -17,6 +17,7 @@ again; every job is safe to re-run.
 | 30 min | Paldi expirations | Marks challengers WON or BLOCKED once their deadline passes (also happens when they open their dashboard). |
 | 10 min | LIAFI reminders (`liafi-reminders`) | WhatsApp reminder to LIAFI registrations left part-way for the hours set in Admin → WhatsApp & OpenWA Hub (default 4): one per step, the same question or payment link again, only 9 am–9 pm, never to paid numbers; chats older than 7 days are left alone. Switch off in the Hub. |
 | 1 day | WhatsApp log prune (`wa-log-prune`) | Deletes `WaBotMessageLog` rows older than 90 days, so the broadcast duplicate check stays fast. |
+| 1 day | MDRT 2027 journey prune (`mdrt-journey-prune`) | Deletes Mission MDRT 2027 journeys (with their events and any report PDFs) that were never submitted, are still status New and were not updated for 90 days (500 per batch). |
 | 1 day | API token prune (`user-token-prune`) | Deletes FastAPI `user_tokens` rows that expired, or were revoked, more than 30 days ago (1,000 rows per batch). |
 
 Jobs need traffic: with no visitors for a while they run on the next visit.

@@ -6,8 +6,11 @@ Public page: apps/wa_agent_bot/mdrt_views.py. Admin: apps/admin_panel/views/mdrt
 import copy
 import datetime
 import re
+import shutil
+from urllib.parse import urlparse
 
 from django.core import signing
+from django.db.models import F
 
 from apps.home.models.site_setting import SiteSetting
 
@@ -15,24 +18,27 @@ SETTING = "mdrt2027_config"
 SIGN_SALT = "mdrt2027.wa"
 PAGE_PATH = "/LIC/MissionMDRT2027"
 
-# Club names the page offers (same list as the page's JS); answers outside it are dropped.
-CLUBS = (
-    "No club yet",
-    "BM Club",
-    "Distinguished Club",
-    "DM Club",
-    "ZM Club",
-    "Chairman’s Club",
-    "Galaxy Club",
-    "MDRT",
-    "Corporate Club",
-    "Elite E",
-    "COT",
-    "Elite E1",
-    "Elite E2",
-    "TOT",
-    "Elite E3",
+# Club ladder, lowest first: (name, FYP target or 0 when there is no FYP route, FYC target,
+# lives condition (net, in-force) or None). The page and the 70-page report get it as data (script_data()),
+# so these figures live only here. Answers outside it are dropped.
+CLUB_LADDER = (
+    ("BM Club", 0, 37000, (50, 150)),
+    ("Distinguished Club", 0, 50000, (40, None)),
+    ("DM Club", 0, 63000, (80, 250)),
+    ("ZM Club", 0, 147000, (100, 400)),
+    ("Chairman’s Club", 0, 210000, (130, 600)),
+    ("Galaxy Club", 4000000, 1000000, None),
+    ("MDRT", 5210000, 1302500, None),
+    ("Corporate Club", 0, 1800000, None),
+    ("Elite E", 0, 3500000, None),
+    ("COT", 15630000, 3907500, None),
+    ("Elite E1", 0, 5000000, None),
+    ("Elite E2", 0, 7500000, None),
+    ("TOT", 31260000, 7915000, None),
+    ("Elite E3", 0, 10000000, None),
 )
+NO_CLUB = "No club yet"
+CLUBS = (NO_CLUB,) + tuple(c[0] for c in CLUB_LADDER)
 MISSING = (
     "Digitalization",
     "Digital Marketing",
@@ -138,18 +144,24 @@ def plan_by_key(key):
 
 
 # ── WhatsApp link: tags the page URL with the bot session, so the page knows who came ─────────
-_URL_RE = re.compile(
-    r"(https?://(?:www\.)?padosiagent\.com/LIC/MissionMDRT2027)(?![\w/?#])"
-)
+# The ref prefills the visitor's name, email and mobile, so an old forwarded link stops doing that.
+REF_MAX_AGE = 30 * 24 * 3600
+
+
+def _url_re():
+    from .site_url import bot_site_url
+
+    host = (urlparse(bot_site_url()).hostname or "").removeprefix("www.")
+    return re.compile(rf"(https?://(?:www\.)?{re.escape(host)}{PAGE_PATH})(?![\w/?#])")
 
 
 def sign_session(session_id):
-    return signing.Signer(salt=SIGN_SALT).sign(str(session_id))
+    return signing.TimestampSigner(salt=SIGN_SALT).sign(str(session_id))
 
 
 def session_id_from(ref):
     try:
-        return int(signing.Signer(salt=SIGN_SALT).unsign(ref or ""))
+        return int(signing.TimestampSigner(salt=SIGN_SALT).unsign(ref or "", max_age=REF_MAX_AGE))
     except (signing.BadSignature, ValueError):
         return None
 
@@ -158,7 +170,7 @@ def tag_link(text, session):
     """Add ?r=<signed session id> to the MDRT page link inside a bot message."""
     if not session or not session.pk:
         return text
-    return _URL_RE.sub(lambda m: f"{m.group(1)}?r={sign_session(session.pk)}", text)
+    return _url_re().sub(lambda m: f"{m.group(1)}?r={sign_session(session.pk)}", text)
 
 
 # ── Recording ───────────────────────────────────────────────────────────────────────
@@ -225,29 +237,37 @@ FIELD_CHECKS = {
 }
 
 
-def contact_errors(name, mobile, email, branch):
-    errors = {}
-    if not (2 <= len(name) <= 120):
-        errors["name"] = "Enter your full name"
-    if not (len(email) <= 190 and EMAIL_RE.match(email)):
-        errors["email"] = "Enter a valid email"
-    if not BRANCH_RE.match(branch):
-        errors["branch"] = "Enter your branch code"
-    if not MOBILE_RE.match(mobile):
-        errors["mobile"] = "Enter a valid 10-digit mobile number"
-    return errors
-
-
-# Club targets, same figures as the page (FYC is 25% of FYP when FYP is not stated).
-CLUB_TARGETS = {
-    "BM Club": (0, 37000), "Distinguished Club": (0, 50000), "DM Club": (0, 63000), "ZM Club": (0, 147000),
-    "Chairman’s Club": (0, 210000), "Galaxy Club": (4000000, 1000000), "MDRT": (5210000, 1302500),
-    "Corporate Club": (0, 1800000), "Elite E": (0, 3500000), "COT": (15630000, 3907500), "Elite E1": (0, 5000000),
-    "Elite E2": (0, 7500000), "TOT": (31260000, 7915000), "Elite E3": (0, 10000000),
+FIELD_ERRORS = {
+    "name": "Enter your full name",
+    "mobile": "Enter a valid 10-digit mobile number",
+    "email": "Enter a valid email",
+    "branch": "Enter your branch code",
 }
-# Share of the year's customers per month: a Jan–Mar sprint (50%), then even.
+
+
+def contact_errors(name, mobile, email, branch):
+    values = {"name": name, "mobile": mobile, "email": email, "branch": branch}
+    return {f: FIELD_ERRORS[f] for f, ok in FIELD_CHECKS.items() if not ok(values[f])}
+
+
+# Club targets (FYC is 25% of FYP when FYP is not stated).
+CLUB_TARGETS = {name: (fyp, fyc) for name, fyp, fyc, _ in CLUB_LADDER}
+# Share of the year's customers per month (page and 1-page PDF): a Jan–Mar sprint (50%), then even.
 MONTH_SHARE = [0.15, 0.17, 0.18] + [0.5 / 9] * 9
 MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+def script_data():
+    """Club ladder, gap names and month split for the page and the report kit scripts."""
+    return {
+        "clubs": [
+            {"n": n, "fyp": fyp, "fyc": fyc, "or": 1 if fyp else 0, "life": list(life) if life else None}
+            for n, fyp, fyc, life in CLUB_LADDER
+        ],
+        "noClub": NO_CLUB,
+        "gaps": list(MISSING),
+        "monthShare": MONTH_SHARE,
+    }
 
 
 def report_context(journey):
@@ -272,22 +292,30 @@ def report_context(journey):
             "stall": get_config()["stall"]}
 
 
-def record(journey, step, action, data):
-    """Store one event and move the journey forward. Caller saves nothing; this saves both."""
+def record(journey, step, action, data, admin=False):
+    """Store one event and move the (saved) journey forward. Visitor events stop being logged after
+    MAX_EVENTS; admin events (admin=True, e.g. report_sent) are always logged."""
     from apps.wa_agent_bot.models import MdrtEvent, MdrtJourney
 
     keys = MdrtJourney.STEP_KEYS
     if step not in keys:
         step = journey.last_step or "landing"
+    # Only the fields this event changes are written: the page posts several events at once
+    # (autofill), and a full save would put back the other requests' values.
+    fields = {"last_step", "updated_at", "event_count"}
     if keys.index(step) > keys.index(
         journey.furthest_step if journey.furthest_step in keys else "landing"
     ):
         journey.furthest_step = step
+        fields.add("furthest_step")
     journey.last_step = step
     before = {f: getattr(journey, f) for f in ANSWER_FIELDS}
+    price = journey.plan_price
     apply_answers(journey, data)
     changed = {f: getattr(journey, f) for f in ANSWER_FIELDS if getattr(journey, f) != before[f]}
-    journey.event_count += 1
+    fields.update(changed)
+    if journey.plan_price != price:
+        fields.add("plan_price")
     if action == "submit":
         journey.name = str(data.get("name", ""))[:120]
         journey.mobile = str(data.get("mobile", ""))[:15]
@@ -295,6 +323,7 @@ def record(journey, step, action, data):
         journey.branch_code = str(data.get("branch", ""))[:30]
         journey.furthest_step = journey.last_step = "done"
         journey.submitted_at = journey.submitted_at or datetime.datetime.now()
+        fields.update(("name", "mobile", "email", "branch_code", "furthest_step", "submitted_at"))
     elif action == "field" and not journey.submitted_at:
         # A form field the visitor filled but has not submitted yet: keep it only when it is valid.
         field, value = data.get("field"), str(data.get("value", "")).strip()
@@ -302,10 +331,37 @@ def record(journey, step, action, data):
             value = value.upper()
         if field in FIELD_TARGETS and FIELD_CHECKS[field](value):
             setattr(journey, FIELD_TARGETS[field], value)
+            fields.add(FIELD_TARGETS[field])
         data = {"field": field if field in FIELD_TARGETS else "?"}  # the value itself stays out of the event log
-    journey.save()
-    if journey.event_count <= MAX_EVENTS:
+    count = journey.event_count + 1  # as loaded: concurrent events may overshoot MAX_EVENTS by a few
+    journey.event_count = F("event_count") + 1
+    journey.save(update_fields=fields)
+    journey.event_count = count
+    if admin or count <= MAX_EVENTS:
         extra = {k: v for k, v in data.items() if k not in ANSWER_KEYS and k not in ("mobile", "email")}
         MdrtEvent.objects.create(
             journey=journey, step=step, action=str(action)[:40], data=_clean_data({**changed, **extra})
         )
+
+
+JOURNEY_RETENTION_DAYS = 90
+
+
+def prune_abandoned():
+    """Delete journeys never submitted, untouched by visitor or admin for JOURNEY_RETENTION_DAYS.
+    Background job (apps/agents/services/background_jobs.py); safe to re-run. Returns the number deleted."""
+    from apps.wa_agent_bot.models import MdrtJourney
+
+    from .mdrt2027_report import report_folder
+
+    cutoff = datetime.datetime.now() - datetime.timedelta(days=JOURNEY_RETENTION_DAYS)
+    stale = MdrtJourney.objects.filter(submitted_at=None, status="new", updated_at__lt=cutoff)
+    deleted = 0
+    while True:
+        ids = list(stale.values_list("id", flat=True)[:500])
+        if not ids:
+            return deleted
+        MdrtJourney.objects.filter(id__in=ids).delete()
+        deleted += len(ids)
+        for pk in ids:  # an admin may have sent a report before the visitor submitted
+            shutil.rmtree(report_folder(pk), ignore_errors=True)

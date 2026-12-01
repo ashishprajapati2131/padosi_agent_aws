@@ -4,7 +4,6 @@ The PDF itself is drawn in the admin's browser (static/js/mdrt_report_kit.js) be
 Indian scripts correctly; the server supplies the data and translations, then sends the uploaded PDF.
 """
 
-import datetime
 import html
 import json
 import logging
@@ -124,6 +123,7 @@ def report_input(journey):
         "regUrl": site_url() + reverse("agents:agent_register_step1"),
         "salesQrUrl": site_url() + reverse("qr_link_open", args=[sales_qr().code]),
         "stall": mdrt2027.get_config()["stall"],
+        **mdrt2027.script_data(),
     }
 
 
@@ -201,19 +201,22 @@ def fill(template, lang, *values):
 
 
 # ── sending ──────────────────────────────────────────────────────────────────────────
+def report_folder(journey_id):
+    return os.path.join(settings.MEDIA_ROOT, "app", "private", "mdrt_reports", str(journey_id))
+
+
 def save_pdf(journey, upload, lang):
-    """Store the uploaded report under media/app/private (never public). Returns the path or raises ValueError."""
+    """Store the uploaded report under media/app/private (never public), one file per journey and language
+    (a resend overwrites it). Returns the path or raises ValueError."""
     if upload.size > MAX_PDF_BYTES:
         raise ValueError("PDF is larger than 25 MB.")
     head = upload.read(5)
     upload.seek(0)
     if head != b"%PDF-":
         raise ValueError("That file is not a PDF.")
-    folder = os.path.join(
-        settings.MEDIA_ROOT, "app", "private", "mdrt_reports", str(journey.pk)
-    )
+    folder = report_folder(journey.pk)
     os.makedirs(folder, exist_ok=True)
-    path = os.path.join(folder, f"{lang}-{datetime.datetime.now():%Y%m%d%H%M%S}.pdf")
+    path = os.path.join(folder, f"{lang}.pdf")
     with open(path, "wb") as f:
         for chunk in upload.chunks():
             f.write(chunk)
@@ -257,10 +260,11 @@ def send(journey, path, lang, whatsapp=True, email=True):
                 attachment_path=path,
             )
             result["email"] = "sent" if ok else "failed"
+    # Only a delivered report counts as sent, so "unsent only" retries the failed ones.
     mdrt2027.record(
         journey,
         journey.last_step or "done",
-        "report_sent",
+        "report_sent" if "sent" in result.values() else "report_failed",
         {
             "lang": lang,
             "whatsapp": result["whatsapp"] or "-",
@@ -268,5 +272,6 @@ def send(journey, path, lang, whatsapp=True, email=True):
             or "-",  # not "email": that key is kept out of the event log
             "file": os.path.basename(path),
         },
+        admin=True,
     )
     return result

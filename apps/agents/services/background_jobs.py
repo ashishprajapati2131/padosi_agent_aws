@@ -294,6 +294,15 @@ def _liafi_reminder_job():
     send_due_reminders()
 
 
+def _mdrt_journey_prune_job():
+    """Mission MDRT 2027 visits never submitted and untouched for 90 days (the public page creates them freely)."""
+    from apps.wa_agent_bot.services.mdrt2027 import prune_abandoned
+
+    deleted = prune_abandoned()
+    if deleted:
+        logger.info("[bgjobs] pruned %s abandoned MDRT 2027 journey(s)", deleted)
+
+
 # (name, interval in seconds, function)
 JOBS = (
     ("openwa-keepalive", 5 * 60, _openwa_keepalive_job),
@@ -303,6 +312,7 @@ JOBS = (
     ("invoice-retry", 60 * 60, _invoice_job),
     ("paldi-expirations", 30 * 60, _paldi_expiry_job),
     ("wa-log-prune", 24 * 60 * 60, _wa_log_prune_job),
+    ("mdrt-journey-prune", 24 * 60 * 60, _mdrt_journey_prune_job),
     ("user-token-prune", 24 * 60 * 60, _user_token_prune_job),
     ("daily-db-backup", 24 * 60 * 60, _daily_backup_job),
     ("account-deletion-purge", 24 * 60 * 60, _account_deletion_purge_job),
