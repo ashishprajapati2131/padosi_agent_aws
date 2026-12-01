@@ -10,7 +10,7 @@
 <meta property="og:description" content="4 taps → your MDRT 2027 target, monthly chart and daily to-do list.">
 <meta property="og:type" content="website">
 <link rel="canonical" href="https://www.padosiagent.com/LIC/MissionMDRT2027">
-<link rel="icon" href="{% static 'img/favicon.png' %}">
+<link rel="icon" href="{% static 'images/favicon.png' %}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -69,8 +69,9 @@ main{max-width:760px;margin:auto;padding:16px 16px 8px}
 .pri:disabled{opacity:.4;box-shadow:none;cursor:not-allowed}
 .ghost{background:#fff;border:1px solid var(--line)}
 .go{flex:1;background:linear-gradient(135deg,var(--deep),var(--navy));color:#fff;box-shadow:0 8px 20px rgba(10,42,92,.3)}
-.go svg{width:22px;height:22px;flex:none;stroke:var(--goldl);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.go span{text-align:left;line-height:1.2}.go small{display:block;font:600 11px Inter,sans-serif;color:var(--goldl)}
+.go{min-height:58px;gap:12px}
+.go img{width:26px;height:auto;flex:none;background:#fff;border-radius:6px;padding:2px}
+.go span{text-align:center;line-height:1.2;font-size:16px}.go small{display:block;font:600 12px Inter,sans-serif;color:var(--goldl);margin-top:2px}
 .wa{background:#25d366;color:#fff;width:100%}
 /* report */
 .hero{border-radius:22px;background:radial-gradient(120% 140% at 100% 0%,#1a5aa8 0%,transparent 55%),linear-gradient(150deg,var(--deep),#0b3f87 70%,#0e4f63);color:#fff;padding:18px 18px 14px;box-shadow:0 14px 34px rgba(10,42,92,.22)}
@@ -132,10 +133,11 @@ svg text{font-family:Inter,sans-serif}
 .sheet{position:fixed;inset:0;background:rgba(10,20,40,.55);display:grid;place-items:center;z-index:9;padding:16px}
 .panel{background:#fff;border-radius:22px;width:min(480px,100%);max-height:calc(100svh - 32px);overflow:auto;position:relative;box-shadow:0 30px 60px rgba(0,0,0,.3)}
 .ph{background:linear-gradient(150deg,var(--deep),var(--navy));color:#fff;padding:20px 20px 16px;display:flex;gap:14px;align-items:center}
-.ph svg{width:40px;height:40px;flex:none;stroke:var(--goldl);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ph img{width:54px;height:54px;object-fit:contain;flex:none;background:#fff;border-radius:12px;padding:5px}
+.ph em{font-style:normal;color:var(--goldl)}
 .ph>div{padding-right:34px}.ph h2{font-size:20px}.ph p{margin:3px 0 0;font-size:12.5px;color:#c8d7ee}
 .pb{padding:16px 20px 20px}
-.x{position:absolute;top:8px;right:8px;width:40px;height:40px;border:0;background:rgba(255,255,255,.12);border-radius:50%;font-size:22px;line-height:1;color:#fff}
+.x{position:absolute;top:12px;right:12px;width:44px;height:44px;border:0;background:rgba(255,255,255,.16);border-radius:50%;font-size:22px;line-height:1;color:#fff}
 .field{display:block;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:10px}
 .field input{display:block;width:100%;margin-top:4px;padding:11px 13px;border:1px solid var(--line);border-radius:12px;font-size:16px;min-height:46px;background:#fff}
 .field input:focus{outline:none;border-color:var(--gold);box-shadow:0 0 0 3px rgba(217,162,58,.18)}
@@ -225,19 +227,19 @@ footer{max-width:760px;margin:auto;padding:8px 16px;font-size:11px;color:#9aa3b5
 <div class="dock"><div>
  <button class="btn pri" id="start">Start planning</button>
  <button class="btn ghost hidden" id="back">Back</button><button class="btn pri hidden" id="next">Next</button>
- <button class="btn go hidden" id="getKit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h9l5 5v15H6zM14 2v6h6M9 13h8M9 17h6"/></svg><span id="kitLbl">Get my full report<small>Roadmap, frameworks and tools</small></span></button>
+ <button class="btn go hidden" id="getKit"><img src="{% static 'img/padosi-pin.jpg' %}" alt=""><span id="kitLbl">Get My Free MDRT Report<small>70 pages · roadmap, frameworks, tools</small></span></button>
 </div></div>
 
 <div class="sheet hidden" id="sheet" role="dialog" aria-modal="true" aria-labelledby="shT"><div class="panel">
  <button class="x" id="xS" aria-label="Close">×</button>
- <div class="ph"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h9l5 5v15H6zM14 2v6h6M9 13h8M9 17h6"/></svg><div><h2 id="shT">Your full Mission 2027 report</h2><p>Roadmap, frameworks and tools</p></div></div>
+ <div class="ph"><img src="{% static 'img/padosi-pin.jpg' %}" alt=""><div><h2 id="shT">Your 70-Page MDRT Mission Report</h2><p>Roadmap, frameworks &amp; tools · <em>free from the PadosiAgent stall</em></p></div></div>
  <div class="pb">
  <form id="s1" novalidate>
   <label class="field" id="f-name">Full name<input id="nm" autocomplete="name" maxlength="120"><span class="err" id="e-name"></span></label>
   <div class="f2"><label class="field" id="f-mobile">Mobile<input id="mb" type="tel" inputmode="numeric" maxlength="10" autocomplete="tel-national" placeholder="10 digits"><span class="err" id="e-mobile"></span></label>
   <label class="field" id="f-branch">Branch code<input id="br" autocomplete="off" maxlength="30" placeholder="88A" style="text-transform:uppercase"><span class="err" id="e-branch"></span></label></div>
   <label class="field" id="f-email">Email ID<input id="em" type="email" autocomplete="email" maxlength="190" placeholder="name@example.com"><span class="err" id="e-email"></span></label>
-  <button class="btn pri" style="width:100%;margin-top:4px" type="submit" id="payBtn">Generate my report</button>
+  <button class="btn pri" style="width:100%;margin-top:4px" type="submit" id="payBtn">Generate My Report</button>
   <p class="fine" style="text-align:center">Free. No payment.</p>
  </form>
  <div id="s2" class="hidden"></div>
@@ -410,11 +412,11 @@ $('s1').onsubmit=async e=>{e.preventDefault();const nm=$('nm').value.trim(),mb=$
 /* after the details: download the 1-page summary, collect the full report at the stall */
 function done(nm,br){const pdf='{% url "mission_mdrt_2027_report" %}?t='+TOKEN,wa=PAGE.callback?'https://wa.me/'+PAGE.callback+'?text='+encodeURIComponent(`Hi, I am ${nm} (branch ${br}). I will collect my full Mission 2027 report at the PadosiAgent stall.`):'';
  $('s1').classList.add('hidden');$('s2').classList.remove('hidden');
- $('s2').innerHTML=`<div class="okic"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></div><div class="okt"><h2>Your report is ready</h2><p>For ${esc(nm)} · Branch ${esc(br)}</p></div>
+ $('s2').innerHTML=`<div class="okic"><svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg></div><div class="okt"><h2>Your Report Is Ready</h2><p>For ${esc(nm)} · Branch ${esc(br)}</p></div>
  <a class="btn pri dl" style="width:100%" href="${pdf}" id="dlBtn">${svg('dl')} Download 1-page summary</a>
- <div class="stall"><h3>Collect your full report from the PadosiAgent stall</h3><p>Roadmap, frameworks and tools for ${esc(S.tgt.n)} 2027, printed for you.</p><div class="loc">${svg('pin')}<span>${esc(PAGE.stall||'Visit PadosiAgent Stall')}</span></div></div>
+ <div class="stall"><h3>Collect Your Full Report From The PadosiAgent Stall</h3><p>Roadmap, frameworks and tools for ${esc(S.tgt.n)} 2027, printed for you.</p><div class="loc">${svg('pin')}<span>${esc(PAGE.stall||'Visit PadosiAgent Stall')}</span></div></div>
  <div class="acts">${wa?`<a class="btn wa" href="${wa}" target="_blank" rel="noopener" id="waBtn">Message us on WhatsApp</a>`:''}<button class="btn ghost" type="button" id="again">Plan another target</button></div>`;
- $('kitLbl').innerHTML='Collect your full report<small>At the PadosiAgent stall</small>';
+ $('kitLbl').innerHTML='Collect Your Full Report<small>At the PadosiAgent Stall</small>';
  if($('waBtn'))$('waBtn').onclick=()=>trk('done','whatsapp_click');
  $('again').onclick=()=>{RESET=1;try{localStorage.removeItem(KEY)}catch(e){}location.reload()}}
 
