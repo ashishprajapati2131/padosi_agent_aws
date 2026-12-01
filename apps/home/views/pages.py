@@ -939,21 +939,21 @@ def _hero_agent_payload(index, agent):
 def hero_top_agents(request):
     """Top nearby agent for each homepage hero tile, for the visitor's saved location.
 
-    Each tile links to a /find-agents filter; the pick is that page's first result
-    (same ranking), so the hero never disagrees with the directory. Tiles with no
-    agent near the visitor are left out and keep their illustration.
+    Each tile links to a /find-agents filter; the pick is that page's best-ranked
+    nearby agent not already shown on an earlier tile, so the four tiles show four
+    different people. Tiles with no such agent are left out and keep their sample photo.
     """
     loc_key = _hero_location_key(request.session)
     if not loc_key:
         return JsonResponse({'agents': []})
 
     tiles = build_homepage_cms_context().get('product_tiles') or []
-    cache_key = 'hero_top_agents_' + hashlib.sha256(
+    cache_key = 'hero_top_agents_v2_' + hashlib.sha256(
         (loc_key + '#' + '|'.join(t['url'] for t in tiles)).encode()
     ).hexdigest()
     payload = cache.get(cache_key)
     if payload is None:
-        picks = []
+        picks, shown_ids = [], set()
         for index, tile in enumerate(tiles):
             url = urlparse(tile.get('url') or '')
             if url.path.rstrip('/') != '/find-agents':
@@ -965,8 +965,9 @@ def hero_top_agents(request):
             except Exception:
                 logger.warning('hero_top_agents: ranking failed for %s', tile.get('label'), exc_info=True)
                 continue
-            best = next((a for a in agents if getattr(a, 'is_nearby', False)), None)
+            best = next((a for a in agents if getattr(a, 'is_nearby', False) and a.id not in shown_ids), None)
             if best:
+                shown_ids.add(best.id)
                 picks.append(_hero_agent_payload(index, best))
         payload = {'agents': picks, 'area': request.session.get('detected_area', '')}
         cache.set(cache_key, payload, HERO_TOP_AGENTS_TTL)
