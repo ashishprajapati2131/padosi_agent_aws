@@ -1,0 +1,279 @@
+{% extends 'admin/base.html' %}
+
+{% block breadcrumb_title %}QR Code Generator{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h4 class="mb-0 text-primary font-weight-bold" data-lang-en="QR Code Generator" data-lang-gu="QR કોડ જનરેટર">QR Code Generator</h4>
+        <button id="langToggleBtn" type="button" class="btn btn-outline-primary btn-sm px-3 shadow-sm d-flex align-items-center gap-2" style="border-radius: 8px;">
+            <i class="fa-solid fa-language" style="font-size: 16px;"></i>
+            <span id="langBtnText">ગુજરાતી</span>
+        </button>
+    </div>
+    {% include 'admin/qr_files/_tabs.html' %}
+
+    <!-- How it works -->
+    <div class="card border-0 shadow-sm mb-4" style="border-left: 5px solid #10b981 !important;">
+        <div class="card-body py-3">
+            <div class="row text-center text-md-start g-3">
+                <div class="col-md-4"><span class="badge rounded-pill bg-success me-2">1</span><span data-lang-en="Create a QR with your link and message" data-lang-gu="તમારી લિંક અને મેસેજ સાથે QR બનાવો">Create a QR with your link and message</span></div>
+                <div class="col-md-4"><span class="badge rounded-pill bg-success me-2">2</span><span data-lang-en="Download and print it once" data-lang-gu="એક વાર ડાઉનલોડ કરીને પ્રિન્ટ કરો">Download and print it once</span></div>
+                <div class="col-md-4"><span class="badge rounded-pill bg-success me-2">3</span><span data-lang-en="Change the link any time: same QR, new destination" data-lang-gu="ગમે ત્યારે લિંક બદલો: QR એ જ, નવી જગ્યા">Change the link any time: same QR, new destination</span></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <!-- Create / edit -->
+        <div class="col-lg-5 mb-4">
+            <div class="card border-0 shadow-sm" id="formCard">
+                <div class="card-header bg-transparent border-0 pt-4 pb-0 d-flex justify-content-between align-items-center">
+                    <h5 class="card-title font-weight-bold mb-0 text-dark" id="formTitle" data-lang-en="Create new QR" data-lang-gu="નવો QR બનાવો">Create new QR</h5>
+                    <span class="badge bg-warning text-dark d-none" id="editBadge" data-lang-en="Editing" data-lang-gu="બદલાવ ચાલુ">Editing</span>
+                </div>
+                <div class="card-body">
+                    <form method="post" action="{% url 'admin_qr_links_save' %}" id="qrLinkForm" novalidate>
+                        {% csrf_token %}
+                        <input type="hidden" name="id" id="f_id">
+                        <input type="hidden" name="target_url" id="f_url">
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold" for="f_title" data-lang-en="QR name (only you see it)" data-lang-gu="QR નું નામ (ફક્ત તમને દેખાશે)">QR name (only you see it)</label>
+                            <input class="form-control" id="f_title" name="title" maxlength="120" required data-ph-en="e.g. Office poster" data-ph-gu="દા.ત. ઓફિસ પોસ્ટર" placeholder="e.g. Office poster">
+                        </div>
+
+                        <label class="form-label fw-semibold d-block" data-lang-en="When scanned, open" data-lang-gu="સ્કેન કરતાં શું ખુલે">When scanned, open</label>
+                        <div class="btn-group w-100 mb-3" role="group">
+                            <input type="radio" class="btn-check" name="kind" id="kindWa" value="wa" checked>
+                            <label class="btn btn-outline-success" for="kindWa"><i class="fa-brands fa-whatsapp me-1"></i>WhatsApp</label>
+                            <input type="radio" class="btn-check" name="kind" id="kindWeb" value="web">
+                            <label class="btn btn-outline-primary" for="kindWeb"><i class="fa-solid fa-globe me-1"></i><span data-lang-en="Website link" data-lang-gu="વેબસાઇટ લિંક">Website link</span></label>
+                        </div>
+
+                        <div class="mb-3" id="waBox">
+                            <label class="form-label fw-semibold" for="f_phone" data-lang-en="WhatsApp number" data-lang-gu="WhatsApp નંબર">WhatsApp number</label>
+                            <div class="input-group">
+                                <span class="input-group-text">+91</span>
+                                <input class="form-control" id="f_phone" inputmode="numeric" maxlength="10" placeholder="9876543210" autocomplete="off">
+                            </div>
+                        </div>
+                        <div class="mb-3 d-none" id="webBox">
+                            <label class="form-label fw-semibold" for="f_web" data-lang-en="Website link" data-lang-gu="વેબસાઇટ લિંક">Website link</label>
+                            <input class="form-control" id="f_web" type="url" maxlength="1000" placeholder="https://padosiagent.com/...">
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label fw-semibold" for="f_text"><span data-lang-en="Ready message" data-lang-gu="તૈયાર મેસેજ">Ready message</span> <span class="text-muted fw-normal" data-lang-en="(optional)" data-lang-gu="(જરૂરી નથી)">(optional)</span></label>
+                            <textarea class="form-control" id="f_text" name="pre_text" rows="3" maxlength="1000" data-ph-en="Hi, I want to know about insurance" data-ph-gu="નમસ્તે, મારે વીમા વિશે જાણવું છે" placeholder="Hi, I want to know about insurance"></textarea>
+                            <div class="form-text" data-lang-en="On WhatsApp this message is already typed for the person who scans." data-lang-gu="WhatsApp માં સ્કેન કરનાર માટે આ મેસેજ પહેલેથી લખેલો આવશે.">On WhatsApp this message is already typed for the person who scans.</div>
+                        </div>
+
+                        <div class="p-2 rounded-3 mb-3 small" style="background: var(--bg-body);">
+                            <div class="text-muted mb-1" data-lang-en="Scanning will open:" data-lang-gu="સ્કેન કરતાં આ ખુલશે:">Scanning will open:</div>
+                            <a id="previewLink" href="#" target="_blank" rel="noopener" class="text-break">—</a>
+                        </div>
+                        <div class="alert alert-danger py-2 small d-none" id="formError" role="alert"></div>
+
+                        <button class="btn btn-success w-100 py-2" type="submit" id="f_submit">
+                            <i class="fa-solid fa-qrcode me-1"></i><span id="f_submit_text" data-lang-en="Create QR" data-lang-gu="QR બનાવો">Create QR</span>
+                        </button>
+                        <button class="btn btn-link w-100 d-none" type="button" id="f_cancel" data-lang-en="Cancel editing" data-lang-gu="બદલાવ રદ કરો">Cancel editing</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- List -->
+        <div class="col-lg-7 mb-4">
+            <div class="card border-0 shadow-sm">
+                <div class="card-header bg-transparent border-0 pt-4 pb-0 d-flex justify-content-between align-items-center">
+                    <h5 class="card-title font-weight-bold mb-0 text-dark" data-lang-en="Your QR codes" data-lang-gu="તમારા QR કોડ">Your QR codes</h5>
+                    <span class="text-muted small"><i class="fa-solid fa-eye me-1"></i>{{ total_scans }} <span data-lang-en="total scans" data-lang-gu="કુલ સ્કેન">total scans</span></span>
+                </div>
+                <div class="card-body">
+                    {% for link in links %}
+                    <div class="border rounded-3 p-3 mb-3 {% if not link.is_active %}bg-light{% endif %}">
+                        <div class="d-flex justify-content-between align-items-start gap-2">
+                            <div class="flex-grow-1" style="min-width:0;">
+                                <div class="fw-bold text-dark">
+                                    {% if 'wa.me/' in link.target_url %}<i class="fa-brands fa-whatsapp text-success me-1"></i>{% else %}<i class="fa-solid fa-globe text-primary me-1"></i>{% endif %}
+                                    {{ link.title }}
+                                    {% if link.is_active %}<span class="badge bg-success-subtle text-success ms-1" data-lang-en="Live" data-lang-gu="ચાલુ">Live</span>
+                                    {% else %}<span class="badge bg-secondary ms-1" data-lang-en="Off" data-lang-gu="બંધ">Off</span>{% endif %}
+                                </div>
+                                <div class="small text-muted text-break mt-1"><i class="fa-solid fa-arrow-right me-1"></i>{{ link.target_url }}</div>
+                                {% if link.pre_text %}<div class="small text-muted mt-1"><i class="fa-regular fa-message me-1"></i>“{{ link.pre_text|truncatechars:80 }}”</div>{% endif %}
+                                <div class="small mt-1"><i class="fa-solid fa-chart-simple me-1 text-muted"></i>{{ link.scan_count }} <span data-lang-en="scans" data-lang-gu="સ્કેન">scans</span></div>
+                            </div>
+                            <button type="button" class="btn btn-success js-qr" data-code="{{ link.code }}" data-url="{{ link.qr_url }}" data-title="{{ link.title }}" aria-label="Show QR">
+                                <i class="fa-solid fa-qrcode"></i> <span class="d-none d-sm-inline">QR</span>
+                            </button>
+                        </div>
+                        <div class="d-flex flex-wrap gap-2 mt-3">
+                            <button type="button" class="btn btn-sm btn-outline-primary js-edit" data-id="{{ link.id }}" data-title="{{ link.title }}" data-url="{{ link.target_url }}" data-text="{{ link.pre_text }}">
+                                <i class="fa-solid fa-pen me-1"></i><span data-lang-en="Change link" data-lang-gu="લિંક બદલો">Change link</span>
+                            </button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary js-copy" data-url="{{ link.qr_url }}">
+                                <i class="fa-regular fa-copy me-1"></i><span data-lang-en="Copy link" data-lang-gu="લિંક કૉપિ કરો">Copy link</span>
+                            </button>
+                            <form method="post" action="{% url 'admin_qr_links_toggle' link.id %}" class="d-inline">{% csrf_token %}
+                                <button class="btn btn-sm btn-outline-secondary">
+                                    <i class="fa-solid fa-power-off me-1"></i>{% if link.is_active %}<span data-lang-en="Turn off" data-lang-gu="બંધ કરો">Turn off</span>{% else %}<span data-lang-en="Turn on" data-lang-gu="ચાલુ કરો">Turn on</span>{% endif %}
+                                </button>
+                            </form>
+                            <form method="post" action="{% url 'admin_qr_links_delete' link.id %}" class="d-inline ms-auto js-delete">{% csrf_token %}
+                                <button class="btn btn-sm btn-outline-danger" aria-label="Delete"><i class="fa-solid fa-trash"></i></button>
+                            </form>
+                        </div>
+                    </div>
+                    {% empty %}
+                    <div class="text-center text-muted py-5">
+                        <i class="fa-solid fa-qrcode fa-3x mb-3 opacity-50"></i>
+                        <p class="mb-0" data-lang-en="No QR yet. Create your first one on the left." data-lang-gu="હજુ કોઈ QR નથી. ડાબી બાજુથી પહેલો બનાવો.">No QR yet. Create your first one on the left.</p>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="qrModal" tabindex="-1" aria-labelledby="qrModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content">
+            <div class="modal-header border-0 pb-0"><h5 class="modal-title" id="qrModalTitle">QR</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+            <div class="modal-body text-center">
+                <canvas id="qrCanvas" width="600" height="600" style="width:230px;height:230px;"></canvas>
+                <div class="small text-muted mt-2" data-lang-en="Print this. You can change where it goes later." data-lang-gu="આ પ્રિન્ટ કરો. ક્યાં ખુલે એ પછી બદલી શકાશે.">Print this. You can change where it goes later.</div>
+            </div>
+            <div class="modal-footer border-0 pt-0"><button type="button" class="btn btn-success w-100" id="qrDownload"><i class="fa-solid fa-download me-1"></i><span data-lang-en="Download PNG" data-lang-gu="PNG ડાઉનલોડ કરો">Download PNG</span></button></div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script>
+(function () {
+    const $ = (id) => document.getElementById(id);
+    const WA = 'https://wa.me/91';
+    let lang = localStorage.getItem('qr_portal_lang') || 'en';  // shared with the File QR tab
+    const t = (en, gu) => (lang === 'gu' ? gu : en);
+
+    function applyLanguage() {
+        localStorage.setItem('qr_portal_lang', lang);
+        $('langBtnText').innerText = lang === 'en' ? 'ગુજરાતી' : 'English';
+        document.querySelectorAll('[data-lang-en]').forEach((el) => { el.innerText = el.dataset[lang === 'en' ? 'langEn' : 'langGu']; });
+        document.querySelectorAll('[data-ph-en]').forEach((el) => { el.placeholder = el.dataset[lang === 'en' ? 'phEn' : 'phGu']; });
+    }
+    $('langToggleBtn').addEventListener('click', () => { lang = lang === 'en' ? 'gu' : 'en'; applyLanguage(); });
+    applyLanguage();
+
+    // ---- form: WhatsApp number or website link -> one target_url + live preview ----
+    const kind = () => ($('kindWa').checked ? 'wa' : 'web');
+    function targetUrl() {
+        return kind() === 'wa' ? ($('f_phone').value.length === 10 ? WA + $('f_phone').value : '') : $('f_web').value.trim();
+    }
+    function updatePreview() {
+        $('waBox').classList.toggle('d-none', kind() !== 'wa');
+        $('webBox').classList.toggle('d-none', kind() !== 'web');
+        let url = targetUrl();
+        const text = $('f_text').value.trim();
+        if (url && text) {
+            try { const u = new URL(url); u.searchParams.set('text', text); url = u.toString().replace(/\+/g, '%20'); } catch (e) {}
+        }
+        $('previewLink').textContent = url || '—';
+        $('previewLink').href = url || '#';
+    }
+    $('f_phone').addEventListener('input', (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(-10); updatePreview(); });
+    ['f_web', 'f_text', 'kindWa', 'kindWeb'].forEach((id) => $(id).addEventListener('input', updatePreview));
+    ['kindWa', 'kindWeb'].forEach((id) => $(id).addEventListener('change', updatePreview));
+
+    $('qrLinkForm').addEventListener('submit', (e) => {
+        const url = targetUrl();
+        let error = '';
+        if (!$('f_title').value.trim()) error = t('Give the QR a name.', 'QR નું નામ લખો.');
+        else if (kind() === 'wa' && !url) error = t('Enter a 10-digit WhatsApp number.', '10 અંકનો WhatsApp નંબર લખો.');
+        else if (kind() === 'web' && !/^https?:\/\//i.test(url)) error = t('Website link must start with https://', 'વેબસાઇટ લિંક https:// થી શરૂ થવી જોઈએ');
+        $('formError').classList.toggle('d-none', !error);
+        $('formError').textContent = error;
+        if (error) { e.preventDefault(); return; }
+        $('f_url').value = url;
+    });
+
+    function resetForm() {
+        $('qrLinkForm').reset();
+        $('f_id').value = '';
+        $('formTitle').dataset.langEn = 'Create new QR'; $('formTitle').dataset.langGu = 'નવો QR બનાવો';
+        $('f_submit_text').dataset.langEn = 'Create QR'; $('f_submit_text').dataset.langGu = 'QR બનાવો';
+        $('f_cancel').classList.add('d-none');
+        $('editBadge').classList.add('d-none');
+        $('formError').classList.add('d-none');
+        applyLanguage(); updatePreview();
+    }
+    $('f_cancel').addEventListener('click', resetForm);
+
+    document.querySelectorAll('.js-edit').forEach((btn) => btn.addEventListener('click', () => {
+        const url = btn.dataset.url;
+        const isWa = url.startsWith(WA) && /^\d{10}$/.test(url.slice(WA.length));
+        $('f_id').value = btn.dataset.id;
+        $('f_title').value = btn.dataset.title;
+        $('kindWa').checked = isWa; $('kindWeb').checked = !isWa;
+        $('f_phone').value = isWa ? url.slice(WA.length) : '';
+        $('f_web').value = isWa ? '' : url;
+        $('f_text').value = btn.dataset.text;
+        $('formTitle').dataset.langEn = 'Change “' + btn.dataset.title + '”';
+        $('formTitle').dataset.langGu = '“' + btn.dataset.title + '” બદલો';
+        $('f_submit_text').dataset.langEn = 'Save (same QR keeps working)';
+        $('f_submit_text').dataset.langGu = 'સેવ કરો (એ જ QR ચાલુ રહેશે)';
+        $('f_cancel').classList.remove('d-none');
+        $('editBadge').classList.remove('d-none');
+        applyLanguage(); updatePreview();
+        $('formCard').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        $('f_title').focus({ preventScroll: true });
+    }));
+
+    document.querySelectorAll('.js-copy').forEach((btn) => btn.addEventListener('click', async () => {
+        await navigator.clipboard.writeText(btn.dataset.url);
+        const label = btn.querySelector('span');
+        label.innerText = t('Copied!', 'કૉપિ થયું!');
+        setTimeout(() => { label.innerText = label.dataset[lang === 'en' ? 'langEn' : 'langGu']; }, 1500);
+    }));
+
+    document.querySelectorAll('.js-delete').forEach((form) => form.addEventListener('submit', (e) => {
+        if (!confirm(t('Delete this QR? Printed copies will stop working.', 'આ QR ડિલીટ કરવો છે? પ્રિન્ટ કરેલા QR કામ કરવાનું બંધ કરશે.'))) e.preventDefault();
+    }));
+
+    // ---- QR preview + PNG download ----
+    const modal = new bootstrap.Modal($('qrModal'));
+    let fileName = 'QR';
+    function showQr(btn) {
+        const qr = qrcode(0, 'H');
+        qr.addData(btn.dataset.url);
+        qr.make();
+        const canvas = $('qrCanvas'), ctx = canvas.getContext('2d');
+        const n = qr.getModuleCount(), margin = 4, cell = canvas.width / (n + margin * 2);
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#000';
+        for (let r = 0; r < n; r++) for (let c = 0; c < n; c++)
+            if (qr.isDark(r, c)) ctx.fillRect((c + margin) * cell, (r + margin) * cell, Math.ceil(cell), Math.ceil(cell));
+        $('qrModalTitle').textContent = btn.dataset.title;
+        fileName = 'QR_' + btn.dataset.title.replace(/[^\w-]+/g, '_');
+        modal.show();
+    }
+    document.querySelectorAll('.js-qr').forEach((btn) => btn.addEventListener('click', () => showQr(btn)));
+    $('qrDownload').addEventListener('click', () => {
+        const a = document.createElement('a');
+        a.download = fileName + '.png';
+        a.href = $('qrCanvas').toDataURL('image/png');
+        a.click();
+    });
+
+    // Just created: open its QR straight away.
+    const fresh = new URLSearchParams(location.search).get('new');
+    const freshBtn = fresh && document.querySelector('.js-qr[data-code="' + CSS.escape(fresh) + '"]');
+    if (freshBtn) showQr(freshBtn);
+    updatePreview();
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,15 @@
+{# Shared tab bar for the QR Code Generator section: File QR (qr_files) and Link QR (qr_links). #}
+<ul class="nav nav-pills mb-4 gap-2" role="tablist">
+    <li class="nav-item">
+        <a class="nav-link {% if '/admin/qr-files/' in request.path %}active{% endif %}" href="{% url 'admin_qr_files_index' %}">
+            <i class="fa-solid fa-file-arrow-down me-1"></i>
+            <span data-lang-en="File QR" data-lang-gu="ફાઇલ QR">File QR</span>
+        </a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link {% if '/admin/qr-links/' in request.path %}active{% endif %}" href="{% url 'admin_qr_links_index' %}">
+            <i class="fa-solid fa-link me-1"></i>
+            <span data-lang-en="Link QR (changeable)" data-lang-gu="લિંક QR (બદલી શકાય)">Link QR (changeable)</span>
+        </a>
+    </li>
+</ul>

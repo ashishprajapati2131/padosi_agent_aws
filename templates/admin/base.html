@@ -391,7 +391,7 @@
 
             {% if nav_open|any_open:"admin_qr_files_index" %}
             <a href="{% url 'admin_qr_files_index' %}"
-                class="menu-item {% if '/admin/qr-files/' in request.path %}active{% endif %}">
+                class="menu-item {% if '/admin/qr-files/' in request.path or '/admin/qr-links/' in request.path %}active{% endif %}">
                 <i class="fa-solid fa-qrcode" style="color:#10b981;"></i> QR Code Generator
             </a>
             {% endif %}

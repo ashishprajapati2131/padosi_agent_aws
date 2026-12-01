@@ -330,6 +330,10 @@ ROUTE_PERMISSIONS = {
     "admin_qr_files_store": "qr_generator",
     "admin_qr_files_update": "qr_generator",
     "admin_qr_files_delete": "qr_generator",
+    "admin_qr_links_index": "qr_generator",
+    "admin_qr_links_save": "qr_generator",
+    "admin_qr_links_toggle": "qr_generator",
+    "admin_qr_links_delete": "qr_generator",
     # ── Geocoding ─────────────────────────────────────────────────
     "admin_geocoding_index": "geocoding",
     "admin_geocoding_single": "geocoding",

@@ -1481,6 +1481,28 @@
   ],
   "name": "admin_qr_files_store"
  },
+ "admin/qr-links/": {
+  "access": [
+   "qr_generator"
+  ],
+  "name": "admin_qr_links_index"
+ },
+ "admin/qr-links/<int:id>/delete/": {
+  "access": "super_only",
+  "name": "admin_qr_links_delete"
+ },
+ "admin/qr-links/<int:id>/toggle/": {
+  "access": [
+   "qr_generator"
+  ],
+  "name": "admin_qr_links_toggle"
+ },
+ "admin/qr-links/save/": {
+  "access": [
+   "qr_generator"
+  ],
+  "name": "admin_qr_links_save"
+ },
  "admin/quick-registration-leads/": {
   "access": [
    "leads"

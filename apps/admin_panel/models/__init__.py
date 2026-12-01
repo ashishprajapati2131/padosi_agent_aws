@@ -14,6 +14,7 @@ from .contact_reply import ContactReply
 from .pincode_import_log import PincodeImportLog
 from .admin_auth import Admin, SecurityThreatLog
 from .qr_file import QrFile
+from .qr_link import QrLink
 from .insurance_approval import AgentApprovalRequest
 from .user_session import UserSession, UserSessionData
 from .admin_broadcast import AdminBroadcast
@@ -41,6 +42,7 @@ __all__ = [
     "Admin",
     "SecurityThreatLog",
     "QrFile",
+    "QrLink",
     "AgentApprovalRequest",
     "UserSession",
     "UserSessionData",
