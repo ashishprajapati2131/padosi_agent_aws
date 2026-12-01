@@ -29,9 +29,11 @@ def _filtered(request):
     qs = MdrtJourney.objects.all()
     if g.get("q"):
         q = g["q"].strip()[:60]
-        qs = qs.filter(
-            Q(name__icontains=q) | Q(mobile__icontains=q) | Q(email__icontains=q)
-        )
+        code = q.upper().removeprefix("MDRT-").lstrip("0")  # stall pass code MDRT-0042 → id 42
+        match = Q(name__icontains=q) | Q(mobile__icontains=q) | Q(email__icontains=q)
+        if code.isdigit():
+            match |= Q(pk=int(code))
+        qs = qs.filter(match)
     if g.get("step") in STEP_KEYS:
         qs = qs.filter(furthest_step=g["step"])
     if g.get("status") in dict(MdrtJourney.STATUS_CHOICES):
@@ -88,7 +90,7 @@ def mdrt_dashboard(request):
         prev = n
     plans = {p["key"]: p["name"] for p in mdrt2027.get_config()["plans"]}
     submitted = qs.exclude(submitted_at=None)
-    chosen = _counts(submitted, "chosen_plan")
+    chosen = _counts(qs, "recommended_plan")
     for row in chosen:
         row["label"] = plans.get(row["label"], row["label"])
     by_drop = _counts(qs.filter(submitted_at=None), "last_step")
@@ -126,7 +128,7 @@ def mdrt_dashboard(request):
         request.GET.get("page")
     )
     for j in page:
-        j.plan_name = plans.get(j.chosen_plan, j.chosen_plan)
+        j.plan_name = plans.get(j.recommended_plan, j.recommended_plan)
     params = request.GET.copy()
     params.pop("page", None)
     ctx = {
@@ -291,7 +293,7 @@ def mdrt_settings(request):
             }
         )
     number = "".join(c for c in p.get("callback_number", "") if c.isdigit())[:15]
-    mdrt2027.save_config(p.get("enabled") == "on", number, plans)
+    mdrt2027.save_config(p.get("enabled") == "on", number, plans, p.get("stall", "").strip()[:120])
     AdminActivityLog.log("mdrt2027_settings", "SiteSetting", 0, request=request)
     messages.success(request, "MDRT 2027 page settings saved.")
     return redirect("admin_wa_mdrt2027")

@@ -312,6 +312,7 @@ class MdrtJourney(models.Model):
         ("new", "New"),
         ("contacted", "Contacted"),
         ("interested", "Interested"),
+        ("visited", "Visited stall"),
         ("converted", "Converted"),
         ("lost", "Not interested"),
     ]

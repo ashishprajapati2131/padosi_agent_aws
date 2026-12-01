@@ -61,7 +61,7 @@ main{max-width:880px;margin:auto;padding:18px 16px 32px;min-height:calc(100vh - 
 .chip.sel{border-color:var(--teal);background:var(--tealbg);color:var(--teal)}
 .chip:disabled{background:var(--soft);color:#a8b0bd;border-color:transparent;cursor:not-allowed}
 .chip .pop{position:absolute;top:-9px;right:-6px;background:var(--green);color:#fff;font-size:10px;font-weight:800;border-radius:99px;padding:1px 7px}
-.chip:focus-visible,.btn:focus-visible,.tab:focus-visible,.pc:focus-visible,.mod:focus-within,.crumb:focus-visible,.link:focus-visible{outline:3px solid #7fa6dc;outline-offset:2px}
+.chip:focus-visible,.btn:focus-visible,.tab:focus-visible,.mod:focus-within,.crumb:focus-visible,.link:focus-visible{outline:3px solid #7fa6dc;outline-offset:2px}
 .hint{font-size:14px;color:var(--muted);margin-top:12px}
 .money{display:flex;align-items:center;gap:8px;border-bottom:2px solid var(--line);max-width:360px;margin-bottom:8px}
 .money:focus-within{border-color:var(--teal)}
@@ -131,21 +131,6 @@ tr.q1 td:first-child{color:var(--teal);font-weight:700}
 .recbar small{display:block;font-size:13px;color:var(--teal);font-weight:700}
 .recbar b{font:800 19px Outfit,sans-serif}
 .recbar .acts{display:flex;gap:8px;flex-wrap:wrap}
-/* plans */
-.plans{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding-top:12px}
-.pc{position:relative;text-align:left;border:1.5px solid var(--line);background:#fff;border-radius:16px;padding:18px 14px 14px;display:flex;flex-direction:column;gap:2px;transition:border-color .15s,box-shadow .15s}
-.pc:hover{border-color:var(--teal)}
-.pc.sel{border:2px solid var(--teal);background:var(--tealbg);box-shadow:0 6px 18px rgba(25,110,93,.16)}
-.badge{position:absolute;top:-11px;left:12px;font-size:12px;font-weight:800;border-radius:99px;padding:2px 10px;white-space:nowrap;max-width:calc(100% - 24px);overflow:hidden;text-overflow:ellipsis}
-.badge.r{background:var(--green);color:#fff}.badge.m{background:var(--blue);color:#fff}
-.pc h3{font-size:17px}
-.pc .pr{font:800 20px Outfit,sans-serif;white-space:nowrap}
-.pc .pr small{font:500 12px Outfit,sans-serif;color:var(--muted)}
-.pc ul{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px;font-size:13px}
-.pc li{display:flex;gap:7px}.pc li::before{content:"✓";color:var(--teal);font-weight:800}
-.pc li.no{color:#a8b0bd}.pc li.no::before{content:"–"}
-.meter{height:5px;border-radius:9px;background:var(--line);margin-top:4px}.meter i{display:block;height:100%;border-radius:9px;background:var(--teal)}
-.why{font-size:14px;color:var(--muted);margin:12px 0 0}
 /* details */
 .checkout{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px}
 .field{display:block;font-size:13px;font-weight:600;color:var(--muted);margin-bottom:14px}
@@ -160,13 +145,21 @@ tr.q1 td:first-child{color:var(--teal);font-weight:700}
 .row span{color:var(--muted)}.row b{text-align:right}
 .row.tot{border-top:1px solid var(--line);margin-top:6px;padding-top:12px}.row.tot b{font:800 20px Outfit,sans-serif}
 .okbox{text-align:center;padding:12px 0}
+.pass{max-width:420px;margin:0 auto;border-radius:22px;overflow:hidden;background:#fff;border:1px solid var(--line);box-shadow:0 14px 40px rgba(12,35,64,.10);text-align:left}
+.pass-top{background:var(--blue);color:#fff;padding:18px 22px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.pass-top small{display:block;font-size:12px;opacity:.8;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.pass-top b{font:800 26px Outfit,sans-serif;letter-spacing:.04em}
+.pass-body{padding:18px 22px 20px}
+.pass-row{display:flex;justify-content:space-between;gap:12px;padding:7px 0;font-size:15px}.pass-row span{color:var(--muted)}.pass-row b{text-align:right}
+.pass-stall{display:flex;gap:10px;align-items:center;margin-top:12px;padding:12px 14px;border-radius:14px;background:var(--tealbg);color:var(--teal);font-weight:600;font-size:15px}
+.pass-stall svg{flex:none}
 .okbox h1{font-size:clamp(26px,4vw,34px);margin:12px 0 4px}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:11px 18px;border-radius:12px;font-size:15px;max-width:min(92vw,460px);z-index:9;opacity:0;pointer-events:none;transition:opacity .2s}
 .toast.show{opacity:1}
 footer{max-width:880px;margin:auto;padding:0 16px 24px;font-size:12px;color:var(--muted)}
 .spin{width:18px;height:18px;border:2.5px solid rgba(0,0,0,.2);border-top-color:currentColor;border-radius:50%;animation:sp .7s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
-@media(max-width:720px){.intro{grid-template-columns:1fr;gap:18px}.art{order:-1;max-height:200px}.plans{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:10px;padding:12px 2px 6px;scrollbar-width:none}.pc{flex:0 0 78%;scroll-snap-align:center}.split,.checkout{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi:nth-child(3){border-left:0}.kpi:nth-child(n+3){border-top:1px solid var(--line)}}
+@media(max-width:720px){.intro{grid-template-columns:1fr;gap:18px}.art{order:-1;max-height:200px}.split,.checkout{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi:nth-child(3){border-left:0}.kpi:nth-child(n+3){border-top:1px solid var(--line)}}
 @media(max-width:520px){.chip{padding:8px 12px;font-size:14px;min-height:46px}.hero{text-align:left}.pair{grid-template-columns:1fr 1fr}.pair .tile:first-child{grid-column:1/-1}.rules div{grid-template-columns:1fr;gap:0}.fig{height:220px}.tabs{gap:16px}.recbar .acts{width:100%}.recbar .acts .btn{flex:1}.intro .btn.big{width:100%}.cd{font-size:12px;padding:4px 10px}}
 @media(min-width:721px){#intro{min-height:calc(100vh - 190px);display:flex;align-items:center}.intro{width:100%}}
 @media(min-width:900px){
@@ -177,9 +170,9 @@ footer{max-width:880px;margin:auto;padding:0 16px 24px;font-size:12px;color:var(
  main{flex:1;width:100%;max-width:1120px;padding:28px 32px 40px;min-height:0}
  footer{width:100%;text-align:center}
  #prog{max-width:820px;margin:0 auto 4px}
- main[data-s=report] #prog,main[data-s=plans] #prog{max-width:none}
+ main[data-s=report] #prog{max-width:none}
  main[data-s=pay] #prog{max-width:960px}
- #survey,#report,#plans,#pay,#ok{background:#fff;border:1px solid var(--line);border-radius:24px;padding:36px 40px;box-shadow:0 10px 30px rgba(12,35,64,.06)}
+ #survey,#report,#pay,#ok{background:#fff;border:1px solid var(--line);border-radius:24px;padding:36px 40px;box-shadow:0 10px 30px rgba(12,35,64,.06)}
  #survey{max-width:820px;margin:0 auto}
  #pay{max-width:960px;margin:0 auto}
  #ok{max-width:720px;margin:0 auto}
@@ -197,7 +190,6 @@ footer{max-width:880px;margin:auto;padding:0 16px 24px;font-size:12px;color:var(
  .fig{height:320px}
  .kpi{padding:18px 20px}.kpi b{font-size:24px}
  .tile{padding:16px 18px}
- .plans{gap:14px}.pc{padding:22px 18px 18px}
  .recbar{bottom:16px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
@@ -206,7 +198,7 @@ footer{max-width:880px;margin:auto;padding:0 16px 24px;font-size:12px;color:var(
 <body>
 <header><div class="bar"><a class="brand" href="/" aria-label="PadosiAgent home"><img src="{% static 'img/logo-400.webp' %}" alt="PadosiAgent" width="120" height="36"></a><div class="cd"><b id="cdD">--</b> days to 2027</div></div></header>
 <main>
- <div id="prog" class="hidden"><div class="track" id="track"></div><div class="trackl"><span>Questions</span><span>Report</span><span>Plan</span><span>Done</span></div></div>
+ <div id="prog" class="hidden"><div class="track" id="track"></div><div class="trackl"><span>Questions</span><span>Report</span><span>Details</span><span>Stall pass</span></div></div>
 
  <section id="intro">
   <div class="intro">
@@ -258,29 +250,22 @@ footer{max-width:880px;margin:auto;padding:0 16px 24px;font-size:12px;color:var(
   </div>
   <div class="pane hidden" data-p="2"><div class="scroll"><table><thead><tr><th>Month</th><th>Customers</th><th>FYP</th><th>Done</th></tr></thead><tbody id="mt"></tbody></table></div></div>
   <div class="pane hidden" data-p="3"><div class="rules" id="rules"></div><p class="fine">FYC taken as 25% of FYP. Check the latest circular for final rules.</p></div>
-  <div class="recbar"><div><small>Best fit</small><b id="recName"></b></div><div class="acts"><button class="btn ghost" id="share">Share</button><button class="btn pri" id="toPlans">See plans →</button></div></div>
+  <div class="recbar"><div><small>Free at our stall</small><b>1-on-1 MDRT plan review</b></div><div class="acts"><button class="btn ghost" id="share">Share</button><button class="btn pri" id="toPay">Get my stall pass →</button></div></div>
   <div class="nav"><button class="link" id="edit">← Change answers</button><span></span></div>
  </section>
 
- <section id="plans" class="hidden">
-  <div class="head" style="margin-bottom:6px"><div><div class="route">Mission 2027 · <span id="pTarget"></span></div><h1>Choose your plan</h1></div></div>
-  <div class="plans" id="cards"></div>
-  <p class="why" id="why"></p>
-  <div class="nav"><button class="link" id="bkR">← Report</button><button class="btn pri" id="toPay">Continue with <span id="pickName"></span> →</button></div>
- </section>
-
  <section id="pay" class="hidden">
-  <div class="head"><div><div class="route">Last step</div><h1>Your details</h1></div></div>
+  <div class="head"><div><div class="route">Last step</div><h1>Get your stall pass</h1></div></div>
   <form class="checkout" id="form" novalidate>
    <div>
     <label class="field" id="f-name">Full name<span class="in"><input id="nm" autocomplete="name" maxlength="120"></span><span class="err" id="e-name"></span></label>
     <label class="field" id="f-mobile">WhatsApp mobile<span class="in"><span class="pre">+91</span><input id="mb" type="tel" inputmode="numeric" maxlength="10" autocomplete="tel-national" placeholder="10 digits"></span><span class="err" id="e-mobile"></span></label>
     <label class="field" id="f-email">Email <span style="font-weight:500">(optional)</span><span class="in"><input id="em" type="email" autocomplete="email" maxlength="190" placeholder="name@example.com"></span><span class="err" id="e-email"></span></label>
-    <p class="fine">We’ll call you on WhatsApp. No payment here.</p>
+    <p class="fine">Show the pass at the PadosiAgent stall. No payment here.</p>
    </div>
    <div class="order"><div id="order"></div><button class="btn pri big" style="width:100%;margin-top:12px" type="submit" id="payBtn"></button></div>
   </form>
-  <div class="nav"><button class="link" id="bkP">← Plans</button><span></span></div>
+  <div class="nav"><button class="link" id="bkP">← Report</button><span></span></div>
  </section>
 
  <section id="ok" class="hidden"></section>
@@ -323,19 +308,19 @@ const KEY='mdrt2027';
 let saved={};try{saved=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(e){}
 if(saved.done||!saved.t||!/^[A-Za-z0-9]{16,40}$/.test(saved.t)||Date.now()-(saved.at||0)>30*864e5){const a=new Uint8Array(16);crypto.getRandomValues(a);saved={t:[...a].map(b=>b.toString(36).padStart(2,'0')).join('').slice(0,28),at:Date.now()}}
 const TOKEN=saved.t;
-const ans=()=>({current:S.cur?S.cur.n:'',target:S.tgt?S.tgt.n:'',intl:S.intl,avg:S.avg||0,missing:S.mods,customers:need(),recommended:S.rec?S.rec.key:'',plan:S.seen&&S.pick?S.pick.key:''});
+const ans=()=>({current:S.cur?S.cur.n:'',target:S.tgt?S.tgt.n:'',intl:S.intl,avg:S.avg||0,missing:S.mods,customers:need(),recommended:S.rec?S.rec.key:''});
 let SCREEN='landing';
 let RESET=0;
-function persist(){if(RESET)return;try{localStorage.setItem(KEY,JSON.stringify({t:TOKEN,at:saved.at||Date.now(),done:S.done||0,s:{cur:S.cur&&S.cur.n,tgt:S.tgt&&S.tgt.n,intl:S.intl,avg:S.avg,mods:S.mods,pick:S.pick&&S.pick.key,q:S.q,screen:SCREEN}}))}catch(e){}}
+function persist(){if(RESET)return;try{localStorage.setItem(KEY,JSON.stringify({t:TOKEN,at:saved.at||Date.now(),done:S.done||0,s:{cur:S.cur&&S.cur.n,tgt:S.tgt&&S.tgt.n,intl:S.intl,avg:S.avg,mods:S.mods,q:S.q,screen:SCREEN}}))}catch(e){}}
 function trk(step,action,data,keep){persist();const body=JSON.stringify({t:TOKEN,r:PAGE.ref,src:PAGE.src,step,action,data:{...ans(),...(data||{})}});
  return fetch('{% url "mission_mdrt_2027_track" %}',{method:'POST',keepalive:!!keep,credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRFToken':CSRF},body}).then(r=>r.json().then(j=>({status:r.status,j}))).catch(()=>({status:0,j:{}}))}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')trk(SCREEN,'leave',{},true)});
 
 /* screens */
-const SEC=['survey','report','plans','pay','ok'];
-const STEP={survey:()=>'q'+(S.q+1),report:()=>'report',plans:()=>'plans',pay:()=>'details',ok:()=>'done'};
+const SEC=['survey','report','pay','ok'];
+const STEP={survey:()=>'q'+(S.q+1),report:()=>'report',pay:()=>'details',ok:()=>'done'};
 function show(id){['intro',...SEC].forEach(x=>$(x).classList.toggle('hidden',x!==id));document.querySelector('main').dataset.s=id;$('prog').classList.toggle('hidden',id==='intro');
- const k=SEC.indexOf(id);$('track').innerHTML=SEC.slice(0,4).map((x,i)=>`<i class="${i===k?'on':i<k||k===4?'done':''}"></i>`).join('');
+ const k=SEC.indexOf(id);$('track').innerHTML=SEC.slice(0,4).map((x,i)=>`<i class="${k===3||i<k?'done':i===k?'on':''}"></i>`).join('');
  SCREEN=STEP[id]?STEP[id]():'landing';persist();if(show.ok)try{window.scrollTo({top:0,behavior:'smooth'})}catch(e){}}
 
 /* Q1 / Q2 */
@@ -402,7 +387,7 @@ $('tabs').innerHTML=TABS.map((t,i)=>`<button class="tab ${i?'':'on'}" role="tab"
 function tab(i,silent){[...$('tabs').children].forEach((x,k)=>x.classList.toggle('on',k===i));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('hidden',+p.dataset.p!==i));if(i===0)chart();if(!silent)trk('report','tab',{tab:TABS[i]})}
 $('tabs').onclick=e=>{const b=e.target.closest('.tab');if(b)tab(+b.dataset.i)};
 
-function build(silent){const t=S.tgt,n=need(),m=perMonth(),r=recommend();S.rec=r.p;S.why=r.why;if(!S.pick)S.pick=r.p;
+function build(silent){const t=S.tgt,n=need(),m=perMonth();S.rec=recommend().p;
  $('route').textContent=`${S.cur.n} → ${t.n}`;
  $('title').textContent=t.n==='Corporate Club'?'Corporate Club + MDRT in 2027':t.n+(S.intl?' + '+S.intl:'')+' in 2027';
  $('big').textContent=num(n);
@@ -412,23 +397,14 @@ function build(silent){const t=S.tgt,n=need(),m=perMonth(),r=recommend();S.rec=r
  let cum=0;$('mt').innerHTML=W8.map((w,i)=>{cum+=w;const v=Math.ceil(n*w);return`<tr class="${i<3?'q1':''}"><td>${MON[i]}</td><td>${num(v)}</td><td>${sh(v*S.avg)}</td><td>${Math.min(100,Math.round(cum*100))}%</td></tr>`}).join('');
  const life=t.life?(t.life[1]?`${t.life[0]} net OR ${t.life[1]} in-force lives`:`${t.life[0]} net lives`):'—';
  $('rules').innerHTML=[['Route',t.or?'FYP OR FYC':t.life?'FYC + lives':'FYC only'],['FYP',t.fyp?fmt(t.fyp):'Not stated (planning: '+sh(goal(t))+')'],['FYC',fmt(t.fyc)],['Lives',life],t.life?['Check',LIVES]:null,t.n==='Corporate Club'?['Recognition','Crosses MDRT FYC threshold']:null].filter(Boolean).map(([a,b])=>`<div><span>${a}</span><span>${b}</span></div>`).join('');
- $('recName').textContent=`${r.p.name} · ${fmt(r.p.price)} + GST`;
  show('report');tab(0,true);if(!silent)trk('report','view')}
 
-/* plans */
-function cards(){$('pTarget').textContent=S.tgt.n;const L=p=>[['Digitalization',1],[`Digital Marketing ${p.dm}%`,1,p.dm],[p.ai?'Social Media with AI':'1 Click Social Media',1],['1 Click Business Tools',1],['1 Click AI Tools',p.at],['No Backoffice',p.bo]];
- $('cards').innerHTML=PLANS.map((p,i)=>{const rec=p===S.rec,pick=p===S.pick;return`<button type="button" class="pc ${pick?'sel':''}" data-i="${i}" aria-pressed="${pick}">${rec?'<span class="badge r">★ Recommended</span>':pick?`<span class="badge m">Popular with ${esc(p.by)}</span>`:''}<h3>${esc(p.name)}</h3><div class="pr">${fmt(p.price)} <small>+ GST / year</small></div><ul>${L(p).map(([t,on,dm])=>`<li class="${on?'':'no'}"><span style="flex:1">${t}${dm?`<div class="meter"><i style="width:${dm}%"></i></div>`:''}</span></li>`).join('')}</ul></button>`}).join('');
- $('why').textContent=S.pick===S.rec?S.why.join(' '):`${S.pick.name} is popular with ${S.pick.by}. ${S.rec.name} is recommended for ${S.tgt.n}.`;
- $('pickName').textContent=S.pick.name}
-$('cards').onclick=e=>{const b=e.target.closest('.pc');if(!b)return;S.pick=PLANS[+b.dataset.i];cards();trk('plans','pick')};
-$('toPlans').onclick=()=>{S.seen=1;cards();show('plans');trk('plans','view');const k=PLANS.indexOf(S.pick);setTimeout(()=>{try{$('cards').children[k].scrollIntoView({block:'nearest',inline:'center'})}catch(e){}},60)};
-$('bkR').onclick=()=>{show('report');chart()};
-const isLim=p=>p.key==='limited';
-$('toPay').onclick=()=>{const p=S.pick;$('order').innerHTML=`<div class="row"><span>Mission</span><b>${esc(S.tgt.n)}</b></div><div class="row"><span>Customers</span><b>${num(need())}</b></div><div class="row"><span>Plan</span><b>${esc(p.name)}</b></div><div class="row"><span>Price</span><b>${fmt(p.price)}</b></div><div class="row"><span>GST 18%</span><b>${fmt(p.price*.18)}</b></div><div class="row tot"><span>Total / year</span><b>${fmt(p.price*1.18)}</b></div>`;
- $('payBtn').textContent=isLim(p)?'Request a CEO call':'Book my '+p.name+' plan';
+/* stall pass */
+$('toPay').onclick=()=>{const m=perMonth();$('order').innerHTML=`<div class="row"><span>Mission</span><b>${esc(S.tgt.n)}${S.intl?' + '+esc(S.intl):''}</b></div><div class="row"><span>Customers in 2027</span><b>${num(need())}</b></div><div class="row"><span>Per month</span><b>${num(m)}</b></div><div class="row tot"><span>At the stall</span><b style="font-size:16px">Free plan review</b></div>`;
+ $('payBtn').textContent='Get my stall pass';
  if(!$('nm').value)$('nm').value=PAGE.prefill.name||'';if(!$('mb').value)$('mb').value=PAGE.prefill.mobile||'';if(!$('em').value)$('em').value=PAGE.prefill.email||'';
  show('pay');trk('details','view');setTimeout(()=>{try{$('nm').focus({preventScroll:true})}catch(e){}},80)};
-$('bkP').onclick=()=>show('plans');
+$('bkP').onclick=()=>{show('report');chart()};
 function summary(){const n=need();return`My Mission 2027 plan · PadosiAgent\n${S.cur.n} → ${S.tgt.n}\n${num(n)} customers · ${num(perMonth())}/month · ${num(Math.ceil(perMonth()*20/22))} prospects/day\nJan–Mar sprint: ${num(Math.ceil(n*.5))}\nPlan yours: https://www.padosiagent.com/LIC/MissionMDRT2027`}
 $('share').onclick=async()=>{trk('report','share');const text=summary();try{if(navigator.share){await navigator.share({text});return}}catch(e){if(e&&e.name==='AbortError')return}
  try{await navigator.clipboard.writeText(text);toast('Copied')}catch(e){window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank','noopener')}};
@@ -444,16 +420,21 @@ $('form').onsubmit=async e=>{e.preventDefault();const nm=$('nm').value.trim(),mb
  const res=await trk('done','submit',{name:nm,mobile:mb,email:em});btn.disabled=false;btn.textContent=label;
  if(res.status===400&&res.j.errors){fieldErrors(res.j.errors);return}
  if(!res.j.ok){toast('Could not save. Check your internet and try again.');return}
- const p=S.pick,lim=isLim(p),c=perMonth(),wa=PAGE.callback?'https://wa.me/'+PAGE.callback+'?text='+encodeURIComponent(`Hi, I am ${nm}. I booked the ${p.name} plan for ${S.tgt.n} 2027 on PadosiAgent.`):'';
- $('ok').innerHTML=`<div class="okbox"><svg width="80" height="80" viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="48" r="44" fill="#e8f3f0"/><circle cx="48" cy="48" r="32" fill="#196e5d"/><path d="M34 49l10 10 19-21" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg><h1>${lim?'Request received':'You’re in!'}</h1><p class="hint" style="margin:0">${esc(nm)} · ${esc(p.name)} · ${esc(S.tgt.n)}</p><p style="margin:10px auto 0;max-width:440px">We’ll call <b>+91 ${esc(mb)}</b> within 24 hours.</p>${wa?`<p style="margin-top:16px"><a class="btn wa" href="${wa}" target="_blank" rel="noopener" id="waBtn">Message us on WhatsApp</a></p>`:''}</div><div style="max-width:460px;margin:18px auto 0"><p class="sub">This week</p>${['Complete your digital profile',`Build a list of ${num(Math.ceil(c*20/4.33))} prospects`,`Daily target: ${num(Math.ceil(c*20/22))} contacts`,'Review progress every month'].map((t,i)=>`<label class="td"><input type="checkbox" id="w${i}"><span>${t}</span></label>`).join('')}<div class="nav" style="justify-content:center"><button class="btn ghost" id="again">Plan another target</button></div></div>`;
+ const code='MDRT-'+String(res.j.code||'').padStart(4,'0'),wa=PAGE.callback?'https://wa.me/'+PAGE.callback+'?text='+encodeURIComponent(`Hi, I am ${nm}. My stall pass is ${code} (target: ${S.tgt.n} 2027).`):'';
+ const pin='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
+ $('ok').innerHTML=`<div class="okbox" style="padding-top:0"><h1 style="margin-top:0">Your stall pass is ready</h1><p class="hint" style="margin:0 0 18px">Show this screen at the PadosiAgent stall.</p></div>
+ <div class="pass"><div class="pass-top"><div><small>Stall pass</small><b>${code}</b></div><img src="${PAGE.logo}" alt="PadosiAgent" height="30" style="background:#fff;border-radius:8px;padding:4px 6px"></div>
+ <div class="pass-body"><div class="pass-row"><span>Name</span><b>${esc(nm)}</b></div><div class="pass-row"><span>Mobile</span><b>+91 ${esc(mb)}</b></div><div class="pass-row"><span>Mission</span><b>${esc(S.tgt.n)} 2027</b></div><div class="pass-row"><span>Customers</span><b>${num(need())} · ${num(perMonth())}/month</b></div>
+ <div class="pass-stall">${pin}<span>${PAGE.stall?esc(PAGE.stall):'Visit the PadosiAgent stall'}</span></div></div></div>
+ <div class="nav" style="justify-content:center;flex-wrap:wrap">${wa?`<a class="btn wa" href="${wa}" target="_blank" rel="noopener" id="waBtn">Send pass on WhatsApp</a>`:''}<button class="btn ghost" id="again">Plan another target</button></div>`;
  if($('waBtn'))$('waBtn').onclick=()=>trk('done','whatsapp_click');
  $('again').onclick=()=>{RESET=1;try{localStorage.removeItem(KEY)}catch(e){}location.reload()};S.done=1;show('ok')};
 
 /* resume where the visitor left off */
 q1();q3();
 const st=saved.s||{};
-if(st.cur){S.cur=byN(st.cur);S.tgt=byN(st.tgt);S.intl=st.intl||'';S.avg=+st.avg||0;S.mods=Array.isArray(st.mods)?st.mods.filter(m=>MODS.some(x=>x[0]===m)):[];S.pick=PLANS.find(p=>p.key===st.pick)||null;S.seen=['plans','details'].includes(st.screen);q1();q3();if(S.avg)$('avg').value=S.avg}
-if(S.cur&&S.tgt&&S.avg>0&&['report','plans','details'].includes(st.screen)){build(true);trk('report','resume')}
+if(st.cur){S.cur=byN(st.cur);S.tgt=byN(st.tgt);S.intl=st.intl||'';S.avg=+st.avg||0;S.mods=Array.isArray(st.mods)?st.mods.filter(m=>MODS.some(x=>x[0]===m)):[];q1();q3();if(S.avg)$('avg').value=S.avg}
+if(S.cur&&S.tgt&&S.avg>0&&['report','details'].includes(st.screen)){build(true);trk('report','resume')}
 else if(S.cur&&st.screen&&st.screen!=='landing'){go(Math.min(3,+st.q||0))}
 else{show('intro');trk('landing','view')}
 show.ok=1;

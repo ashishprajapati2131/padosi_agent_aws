@@ -20,7 +20,7 @@
 
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
     <div>
-        <h5 class="fw-bold mb-1">{{ j.name|default:"Anonymous visitor" }} <span class="text-muted fw-normal">#{{ j.pk }}</span></h5>
+        <h5 class="fw-bold mb-1">{{ j.name|default:"Anonymous visitor" }} <span class="text-muted fw-normal">{% if j.submitted_at %}· Stall pass MDRT-{{ j.pk|stringformat:"04d" }}{% else %}#{{ j.pk }}{% endif %}</span></h5>
         <div class="m-steps">{% for k, l in steps %}<span class="{% if forloop.counter0 <= reached %}on{% endif %}">{{ l }}</span>{% endfor %}</div>
     </div>
     <div class="d-flex gap-2 flex-wrap">

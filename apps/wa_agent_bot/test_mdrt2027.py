@@ -200,3 +200,26 @@ class MdrtAdminTests(TestCase):
         r = self.rf.get("/admin/whatsapp/mdrt-2027/")
         r.session = {}
         self.assertEqual(v.mdrt_dashboard(r).status_code, 302)
+
+
+class MdrtStallPassTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def test_submit_returns_pass_code_and_page_shows_stall(self):
+        mdrt2027.save_config(True, "", mdrt2027.DEFAULTS["plans"], "Stall 12, Hall B")
+        c = Client()
+        self.assertContains(c.get("/LIC/MissionMDRT2027"), "Stall 12, Hall B")
+        r = c.post("/LIC/MissionMDRT2027/track/", json.dumps(
+            {"t": TOKEN, "step": "done", "action": "submit", "data": {"name": "Asha Rao", "mobile": "9825011111"}}),
+            content_type="application/json")
+        self.assertEqual(r.json()["code"], MdrtJourney.objects.get(token=TOKEN).pk)
+
+    @patch("apps.admin_panel.views.mdrt2027_admin._get_admin_from_session", return_value=1)
+    def test_admin_finds_visitor_by_pass_code(self, _):
+        from apps.admin_panel.views.mdrt2027_admin import _filtered
+
+        j = MdrtJourney.objects.create(token=TOKEN, name="Asha")
+        MdrtJourney.objects.create(token=TOKEN + "x", name="Other")
+        req = RequestFactory().get("/", {"q": f"mdrt-{j.pk:04d}"})
+        self.assertEqual(list(_filtered(req)), [j])

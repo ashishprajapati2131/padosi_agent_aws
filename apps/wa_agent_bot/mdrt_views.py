@@ -5,6 +5,7 @@ import logging
 
 from django.http import Http404, JsonResponse
 from django.shortcuts import render
+from django.templatetags.static import static
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_POST
 
@@ -45,6 +46,8 @@ def mission_page(request):
         "src": "whatsapp" if session else request.GET.get("utm_source", "")[:40],
         "prefill": prefill,
         "callback": "".join(c for c in mdrt2027.callback_number() if c.isdigit()),
+        "stall": cfg["stall"],
+        "logo": static("img/logo-400.webp"),
     }
     return render(request, "public/mission_mdrt_2027.html", {"page": page})
 
@@ -95,4 +98,5 @@ def mission_track(request):
     except Exception:
         logger.exception("MDRT 2027 tracking failed")
         return JsonResponse({"ok": False}, status=500)
-    return JsonResponse({"ok": True})
+    # The stall pass shows MDRT-<id>; staff find the visitor by it in admin.
+    return JsonResponse({"ok": True, "code": journey.pk} if action == "submit" else {"ok": True})

@@ -45,6 +45,7 @@ INTL = ("", "MDRT", "COT", "TOT")
 DEFAULTS = {
     "enabled": True,
     "callback_number": "",  # empty → LIAFI sales number
+    "stall": "",  # where the event stall is, printed on the visitor's stall pass
     "plans": [
         {
             "key": "professional",
@@ -97,6 +98,7 @@ def get_config():
     if isinstance(saved, dict):
         cfg["enabled"] = saved.get("enabled", True) is not False
         cfg["callback_number"] = str(saved.get("callback_number") or "")[:15]
+        cfg["stall"] = str(saved.get("stall") or "")[:120]
         by_key = {
             p.get("key"): p for p in saved.get("plans") or [] if isinstance(p, dict)
         }
@@ -111,10 +113,10 @@ def get_config():
     return cfg
 
 
-def save_config(enabled, callback_number, plans):
+def save_config(enabled, callback_number, plans, stall=""):
     SiteSetting.set_value(
         SETTING,
-        {"enabled": bool(enabled), "callback_number": callback_number, "plans": plans},
+        {"enabled": bool(enabled), "callback_number": callback_number, "plans": plans, "stall": stall},
         group="whatsapp",
     )
 
