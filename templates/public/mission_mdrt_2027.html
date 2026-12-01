@@ -430,7 +430,7 @@ $('form').onsubmit=async e=>{e.preventDefault();const nm=$('nm').value.trim(),mb
  <a class="btn pri big" href="${pdf}" id="dlBtn">${dl} Download 1-page report</a></div>
  <div class="pass" style="margin-top:22px"><div class="pass-top"><div><small>Next step</small><b style="font-size:20px;letter-spacing:0">Collect your full 50-page report</b></div></div>
  <div class="pass-body"><p style="margin:0 0 8px">Visit the PadosiAgent stall to get:</p><div class="pass-row"><span>Framework</span><b>✓</b></div><div class="pass-row"><span>12-month roadmap</span><b>✓</b></div><div class="pass-row"><span>Daily activity plan</span><b>✓</b></div><div class="pass-row"><span>Club rules and tools</span><b>✓</b></div>
- <div class="pass-stall">${pin}<span>${PAGE.stall?esc(PAGE.stall):'PadosiAgent stall'}</span></div></div></div>
+ <div class="pass-stall">${pin}<span>${PAGE.stall?esc(PAGE.stall):'Visit PadosiAgent Stall'}</span></div></div></div>
  <div class="nav" style="justify-content:center;flex-wrap:wrap">${wa?`<a class="btn wa" href="${wa}" target="_blank" rel="noopener" id="waBtn">Message us on WhatsApp</a>`:''}<button class="btn ghost" id="again">Plan another target</button></div>`;
  if($('waBtn'))$('waBtn').onclick=()=>trk('done','whatsapp_click');
  $('again').onclick=()=>{RESET=1;try{localStorage.removeItem(KEY)}catch(e){}location.reload()};S.done=1;show('ok')};

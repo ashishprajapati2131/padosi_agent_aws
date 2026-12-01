@@ -59,7 +59,7 @@
 <div class="stall">
   <b>Collect your full 50-page report at the PadosiAgent stall</b><br>
   Framework · 12-month roadmap · Daily activity plan · Club rules · Digital growth tools
-  {% if stall %}<br><br>Stall: <b style="font-size:10pt">{{ stall }}</b>{% endif %}
+  <br><br><b style="font-size:10pt">{{ stall|default:"Visit PadosiAgent Stall" }}</b>
 </div>
 
 <p class="foot">PadosiAgent is independent and not affiliated with LIC. Figures are for planning only; FYC is taken as 25% of FYP. Check the latest circular for final club rules.</p>
