@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  @page { size: A4; margin: 14mm 14mm 12mm 14mm; }
+  body { font-family: Helvetica; font-size: 9.5pt; color: #0c2340; }
+  h1 { font-size: 19pt; margin: 0; color: #0c2340; }
+  h2 { font-size: 11pt; margin: 12pt 0 5pt 0; color: #0f4c99; }
+  .muted { color: #5b6b82; }
+  table { width: 100%; border-collapse: collapse; }
+  .kpi td { border: 1px solid #e3e9f1; padding: 7pt 8pt; vertical-align: top; }
+  .kpi small { color: #5b6b82; font-size: 8pt; }
+  .kpi b { font-size: 13pt; }
+  .grid td, .grid th { border: 1px solid #e3e9f1; padding: 4pt 3pt; text-align: center; font-size: 8.5pt; }
+  .grid th { background: #f4f7fb; color: #5b6b82; font-weight: bold; }
+  .sprint { background: #e8f3f0; color: #196e5d; font-weight: bold; }
+  .daily td { padding: 4pt 6pt; border-bottom: 1px solid #e3e9f1; }
+  .stall { background: #0f4c99; color: #ffffff; padding: 12pt 14pt; margin-top: 14pt; }
+  .stall b { font-size: 13pt; }
+  .foot { font-size: 7.5pt; color: #5b6b82; margin-top: 10pt; }
+</style>
+</head>
+<body>
+<table>
+  <tr>
+    <td style="width:55%"><img src="{{ logo_src }}" width="150" height="45"></td>
+    <td style="text-align:right" class="muted">Mission MDRT 2027 · 1-page summary<br>{% now "d M Y" %}</td>
+  </tr>
+</table>
+<table style="margin:6pt 0 10pt 0"><tr><td style="border-bottom:2.5pt solid #196e5d;font-size:2pt">&nbsp;</td></tr></table>
+
+<h1>{{ j.target_club }}{% if j.intl_target %} + {{ j.intl_target }}{% endif %} in 2027</h1>
+<p class="muted" style="margin:3pt 0 0 0">{{ j.name }} · Branch {{ j.branch_code }} · {{ j.current_club|default:"No club yet" }} to {{ j.target_club }}</p>
+
+<h2>Your targets</h2>
+<table class="kpi">
+  <tr>
+    <td><small>Customers in 2027</small><br><b style="color:#196e5d">{{ need }}</b></td>
+    <td><small>Per month</small><br><b>{{ per_month }}</b></td>
+    <td><small>Per working day</small><br><b>{{ per_day }}</b></td>
+    <td><small>FYP target</small><br><b>{{ goal_fyp }}</b></td>
+    <td><small>Avg FYP per customer</small><br><b>{{ avg }}</b></td>
+  </tr>
+</table>
+
+<h2>Month by month (Jan–Mar sprint: {{ sprint }} customers = 50%)</h2>
+<table class="grid">
+  <tr><th style="width:13%">Month</th>{% for m in months %}<th>{{ m.name }}</th>{% endfor %}</tr>
+  <tr><th>Customers</th>{% for m in months %}<td{% if forloop.counter <= 3 %} class="sprint"{% endif %}>{{ m.customers }}</td>{% endfor %}</tr>
+  <tr><th>Done</th>{% for m in months %}<td>{{ m.done }}%</td>{% endfor %}</tr>
+</table>
+
+<h2>Every working day</h2>
+<table class="daily">
+  {% for label, n in daily %}<tr><td>{{ label }}</td><td style="text-align:right"><b>{{ n }}</b></td></tr>{% endfor %}
+</table>
+
+<div class="stall">
+  <b>Collect your full 50-page report at the PadosiAgent stall</b><br>
+  Framework · 12-month roadmap · Daily activity plan · Club rules · Digital growth tools
+  {% if stall %}<br><br>Stall: <b style="font-size:10pt">{{ stall }}</b>{% endif %}
+</div>
+
+<p class="foot">PadosiAgent is independent and not affiliated with LIC. Figures are for planning only; FYC is taken as 25% of FYP. Check the latest circular for final club rules.</p>
+</body>
+</html>

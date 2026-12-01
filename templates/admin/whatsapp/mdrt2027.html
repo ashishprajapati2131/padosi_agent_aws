@@ -51,11 +51,11 @@
                     </div>
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label small fw-semibold mb-1">Stall location (printed on the stall pass)</label>
+                    <label class="form-label small fw-semibold mb-1">Stall location (shown after Generate and on the PDF)</label>
                     <input class="form-control form-control-sm" name="stall" value="{{ cfg.stall }}" placeholder="e.g. Stall 12, Hall B, LIAFI GCM" maxlength="120">
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label small fw-semibold mb-1">WhatsApp number on the stall pass</label>
+                    <label class="form-label small fw-semibold mb-1">WhatsApp number on the last screen</label>
                     <input class="form-control form-control-sm" name="callback_number" value="{{ cfg.callback_number }}" placeholder="Empty = LIAFI sales number ({{ callback_default }})" maxlength="15">
                 </div>
             </div>
@@ -87,7 +87,7 @@
 <form method="get" class="card border-0 shadow-sm rounded-4 mb-3">
     <div class="card-body p-3">
         <div class="row g-2 align-items-end">
-            <div class="col-12 col-lg-3"><label class="form-label small mb-1">Search</label><input class="form-control form-control-sm" name="q" value="{{ g.q }}" placeholder="Pass code (MDRT-0042), name, mobile"></div>
+            <div class="col-12 col-lg-3"><label class="form-label small mb-1">Search</label><input class="form-control form-control-sm" name="q" value="{{ g.q }}" placeholder="Name, mobile, email or branch code"></div>
             <div class="col-6 col-lg-2"><label class="form-label small mb-1">Got as far as</label>
                 <select class="form-select form-select-sm" name="step"><option value="">Any</option>{% for k, l in steps %}<option value="{{ k }}" {% if g.step == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
             <div class="col-6 col-lg-2"><label class="form-label small mb-1">Target club</label>
@@ -170,9 +170,9 @@
                 <tbody>
                 {% for j in page %}
                     <tr>
-                        <td class="text-muted">{% if j.submitted_at %}<b class="text-dark">MDRT-{{ j.pk|stringformat:"04d" }}</b>{% else %}{{ j.pk }}{% endif %}</td>
+                        <td class="text-muted">{{ j.pk }}</td>
                         <td>{{ j.created_at|date:"d M, H:i" }}<div class="text-muted m-step">{{ j.source|default:"direct" }}</div></td>
-                        <td>{% if j.name %}<b>{{ j.name }}</b>{% else %}<span class="text-muted">—</span>{% endif %}<div class="text-muted m-step">{{ j.mobile }}{% if j.wa_session_id %} <i class="fa-brands fa-whatsapp text-success" title="Came from the WhatsApp bot"></i>{% endif %}</div></td>
+                        <td>{% if j.name %}<b>{{ j.name }}</b>{% else %}<span class="text-muted">—</span>{% endif %}<div class="text-muted m-step">{% if j.branch_code %}{{ j.branch_code }} · {% endif %}{{ j.mobile }}{% if j.wa_session_id %} <i class="fa-brands fa-whatsapp text-success" title="Came from the WhatsApp bot"></i>{% endif %}</div></td>
                         <td>{{ j.current_club|default:"—" }} → <b>{{ j.target_club|default:"—" }}</b>{% if j.intl_target %} + {{ j.intl_target }}{% endif %}</td>
                         <td>{% if j.avg_fyp %}₹{{ j.avg_fyp|intcomma }}{% else %}—{% endif %}</td>
                         <td>{{ j.customers_needed|default:"—" }}</td>

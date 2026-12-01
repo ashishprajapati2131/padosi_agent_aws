@@ -20,7 +20,7 @@
 
 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
     <div>
-        <h5 class="fw-bold mb-1">{{ j.name|default:"Anonymous visitor" }} <span class="text-muted fw-normal">{% if j.submitted_at %}· Stall pass MDRT-{{ j.pk|stringformat:"04d" }}{% else %}#{{ j.pk }}{% endif %}</span></h5>
+        <h5 class="fw-bold mb-1">{{ j.name|default:"Anonymous visitor" }} <span class="text-muted fw-normal">#{{ j.pk }}</span></h5>
         <div class="m-steps">{% for k, l in steps %}<span class="{% if forloop.counter0 <= reached %}on{% endif %}">{{ l }}</span>{% endfor %}</div>
     </div>
     <div class="d-flex gap-2 flex-wrap">
@@ -37,6 +37,7 @@
             <div class="m-row"><span>Name</span><b>{{ j.name|default:"—" }}</b></div>
             <div class="m-row"><span>Mobile</span><b>{{ j.mobile|default:"—" }}</b></div>
             <div class="m-row"><span>Email</span><b>{{ j.email|default:"—" }}</b></div>
+            <div class="m-row"><span>Branch code</span><b>{{ j.branch_code|default:"—" }}</b></div>
             <div class="m-row"><span>Source</span><b>{{ j.source|default:"direct" }}{% if j.wa_session %} · <a href="{% url 'admin_wa_sessions_list' %}?q={{ j.wa_session.phone_number }}">WhatsApp chat</a>{% endif %}</b></div>
             <div class="m-row"><span>Started</span><b>{{ j.created_at|date:"d M Y, H:i" }}</b></div>
             <div class="m-row"><span>Last activity</span><b>{{ j.updated_at|date:"d M Y, H:i" }}</b></div>

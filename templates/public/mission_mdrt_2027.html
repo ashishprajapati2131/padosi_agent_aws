@@ -129,6 +129,7 @@ tr.q1 td:first-child{color:var(--teal);font-weight:700}
 .fine{font-size:13px;color:var(--muted);margin-top:12px}
 .recbar{position:sticky;bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:22px;padding:14px 16px;border-radius:16px;background:var(--tealbg);box-shadow:0 6px 20px rgba(15,27,51,.08)}
 .recbar small{display:block;font-size:13px;color:var(--teal);font-weight:700}
+.recbar .rsub{display:block;font-size:13px;color:var(--muted);margin-top:2px}
 .recbar b{font:800 19px Outfit,sans-serif}
 .recbar .acts{display:flex;gap:8px;flex-wrap:wrap}
 /* details */
@@ -198,7 +199,7 @@ footer{max-width:880px;margin:auto;padding:0 16px 24px;font-size:12px;color:var(
 <body>
 <header><div class="bar"><a class="brand" href="/" aria-label="PadosiAgent home"><img src="{% static 'img/logo-400.webp' %}" alt="PadosiAgent" width="120" height="36"></a><div class="cd"><b id="cdD">--</b> days to 2027</div></div></header>
 <main>
- <div id="prog" class="hidden"><div class="track" id="track"></div><div class="trackl"><span>Questions</span><span>Report</span><span>Details</span><span>Stall pass</span></div></div>
+ <div id="prog" class="hidden"><div class="track" id="track"></div><div class="trackl"><span>Questions</span><span>Report</span><span>Details</span><span>Your report</span></div></div>
 
  <section id="intro">
   <div class="intro">
@@ -250,18 +251,19 @@ footer{max-width:880px;margin:auto;padding:0 16px 24px;font-size:12px;color:var(
   </div>
   <div class="pane hidden" data-p="2"><div class="scroll"><table><thead><tr><th>Month</th><th>Customers</th><th>FYP</th><th>Done</th></tr></thead><tbody id="mt"></tbody></table></div></div>
   <div class="pane hidden" data-p="3"><div class="rules" id="rules"></div><p class="fine">FYC taken as 25% of FYP. Check the latest circular for final rules.</p></div>
-  <div class="recbar"><div><small>Free at our stall</small><b>1-on-1 MDRT plan review</b></div><div class="acts"><button class="btn ghost" id="share">Share</button><button class="btn pri" id="toPay">Get my stall pass →</button></div></div>
+  <div class="recbar"><div><small>Free at the PadosiAgent stall</small><b>Your 50-page MDRT report</b><span class="rsub">Framework, roadmap and more</span></div><div class="acts"><button class="btn ghost" id="share">Share</button><button class="btn pri" id="toPay">Generate now →</button></div></div>
   <div class="nav"><button class="link" id="edit">← Change answers</button><span></span></div>
  </section>
 
  <section id="pay" class="hidden">
-  <div class="head"><div><div class="route">Last step</div><h1>Get your stall pass</h1></div></div>
+  <div class="head"><div><div class="route">Last step</div><h1>Generate your MDRT report</h1></div></div>
   <form class="checkout" id="form" novalidate>
    <div>
     <label class="field" id="f-name">Full name<span class="in"><input id="nm" autocomplete="name" maxlength="120"></span><span class="err" id="e-name"></span></label>
-    <label class="field" id="f-mobile">WhatsApp mobile<span class="in"><span class="pre">+91</span><input id="mb" type="tel" inputmode="numeric" maxlength="10" autocomplete="tel-national" placeholder="10 digits"></span><span class="err" id="e-mobile"></span></label>
-    <label class="field" id="f-email">Email <span style="font-weight:500">(optional)</span><span class="in"><input id="em" type="email" autocomplete="email" maxlength="190" placeholder="name@example.com"></span><span class="err" id="e-email"></span></label>
-    <p class="fine">Show the pass at the PadosiAgent stall. No payment here.</p>
+    <label class="field" id="f-email">Email<span class="in"><input id="em" type="email" autocomplete="email" maxlength="190" placeholder="name@example.com"></span><span class="err" id="e-email"></span></label>
+    <label class="field" id="f-branch">Branch code<span class="in"><input id="br" autocomplete="off" maxlength="30" placeholder="e.g. 8XA"></span><span class="err" id="e-branch"></span></label>
+    <label class="field" id="f-mobile">Mobile number<span class="in"><span class="pre">+91</span><input id="mb" type="tel" inputmode="numeric" maxlength="10" autocomplete="tel-national" placeholder="10 digits"></span><span class="err" id="e-mobile"></span></label>
+    <p class="fine">Free. No payment here.</p>
    </div>
    <div class="order"><div id="order"></div><button class="btn pri big" style="width:100%;margin-top:12px" type="submit" id="payBtn"></button></div>
   </form>
@@ -400,33 +402,36 @@ function build(silent){const t=S.tgt,n=need(),m=perMonth();S.rec=recommend().p;
  show('report');tab(0,true);if(!silent)trk('report','view')}
 
 /* stall pass */
-$('toPay').onclick=()=>{const m=perMonth();$('order').innerHTML=`<div class="row"><span>Mission</span><b>${esc(S.tgt.n)}${S.intl?' + '+esc(S.intl):''}</b></div><div class="row"><span>Customers in 2027</span><b>${num(need())}</b></div><div class="row"><span>Per month</span><b>${num(m)}</b></div><div class="row tot"><span>At the stall</span><b style="font-size:16px">Free plan review</b></div>`;
- $('payBtn').textContent='Get my stall pass';
- if(!$('nm').value)$('nm').value=PAGE.prefill.name||'';if(!$('mb').value)$('mb').value=PAGE.prefill.mobile||'';if(!$('em').value)$('em').value=PAGE.prefill.email||'';
+$('toPay').onclick=()=>{$('order').innerHTML=`<div class="row"><span>Mission</span><b>${esc(S.tgt.n)}${S.intl?' + '+esc(S.intl):''} 2027</b></div><div class="row"><span>Download now</span><b>1-page summary (PDF)</b></div><div class="row tot"><span>At the stall</span><b style="font-size:16px">Full 50-page report</b></div><p class="fine" style="margin:4px 0 0">Framework · 12-month roadmap · daily activity plan · club rules</p>`;
+ $('payBtn').textContent='Generate';
+ if(!$('nm').value)$('nm').value=PAGE.prefill.name||'';if(!$('mb').value)$('mb').value=PAGE.prefill.mobile||'';if(!$('em').value)$('em').value=PAGE.prefill.email||'';if(!$('br').value)$('br').value=PAGE.prefill.branch||'';
  show('pay');trk('details','view');setTimeout(()=>{try{$('nm').focus({preventScroll:true})}catch(e){}},80)};
 $('bkP').onclick=()=>{show('report');chart()};
 function summary(){const n=need();return`My Mission 2027 plan · PadosiAgent\n${S.cur.n} → ${S.tgt.n}\n${num(n)} customers · ${num(perMonth())}/month · ${num(Math.ceil(perMonth()*20/22))} prospects/day\nJan–Mar sprint: ${num(Math.ceil(n*.5))}\nPlan yours: https://www.padosiagent.com/LIC/MissionMDRT2027`}
 $('share').onclick=async()=>{trk('report','share');const text=summary();try{if(navigator.share){await navigator.share({text});return}}catch(e){if(e&&e.name==='AbortError')return}
  try{await navigator.clipboard.writeText(text);toast('Copied')}catch(e){window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank','noopener')}};
-['nm','mb','em'].forEach(id=>$(id).addEventListener('input',()=>{const k={nm:'name',mb:'mobile',em:'email'}[id];$('f-'+k).classList.remove('bad');$('e-'+k).textContent=''}));
+['nm','mb','em','br'].forEach(id=>$(id).addEventListener('input',()=>{const k={nm:'name',mb:'mobile',em:'email',br:'branch'}[id];$('f-'+k).classList.remove('bad');$('e-'+k).textContent=''}));
 $('mb').addEventListener('input',()=>{$('mb').value=$('mb').value.replace(/\D/g,'').slice(-10)});
-function fieldErrors(er){let first=null;['name','mobile','email'].forEach(k=>{$('f-'+k).classList.toggle('bad',!!er[k]);$('e-'+k).textContent=er[k]||'';if(er[k]&&!first)first=k});if(first)$({name:'nm',mobile:'mb',email:'em'}[first]).focus();return!!first}
-$('form').onsubmit=async e=>{e.preventDefault();const nm=$('nm').value.trim(),mb=$('mb').value.trim(),em=$('em').value.trim(),er={};
+function fieldErrors(er){let first=null;['name','email','branch','mobile'].forEach(k=>{$('f-'+k).classList.toggle('bad',!!er[k]);$('e-'+k).textContent=er[k]||'';if(er[k]&&!first)first=k});if(first)$({name:'nm',mobile:'mb',email:'em',branch:'br'}[first]).focus();return!!first}
+$('form').onsubmit=async e=>{e.preventDefault();const nm=$('nm').value.trim(),mb=$('mb').value.trim(),em=$('em').value.trim(),br=$('br').value.trim().toUpperCase(),er={};
  if(nm.length<2)er.name='Enter your full name';
  if(!/^[6-9]\d{9}$/.test(mb))er.mobile='Enter a valid 10-digit mobile number';
- if(em&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em))er.email='Enter a valid email or leave it empty';
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em))er.email='Enter a valid email';
+ if(!/^[A-Za-z0-9 /-]{2,30}$/.test(br))er.branch='Enter your branch code';
  if(fieldErrors(er)){trk('details','invalid',{fields:Object.keys(er)});return}
- const btn=$('payBtn'),label=btn.textContent;btn.disabled=true;btn.innerHTML='<span class="spin"></span> Saving…';
- const res=await trk('done','submit',{name:nm,mobile:mb,email:em});btn.disabled=false;btn.textContent=label;
+ const btn=$('payBtn'),label=btn.textContent;btn.disabled=true;btn.innerHTML='<span class="spin"></span> Generating…';
+ const res=await trk('done','submit',{name:nm,mobile:mb,email:em,branch:br});btn.disabled=false;btn.textContent=label;
  if(res.status===400&&res.j.errors){fieldErrors(res.j.errors);return}
  if(!res.j.ok){toast('Could not save. Check your internet and try again.');return}
- const code='MDRT-'+String(res.j.code||'').padStart(4,'0'),wa=PAGE.callback?'https://wa.me/'+PAGE.callback+'?text='+encodeURIComponent(`Hi, I am ${nm}. My stall pass is ${code} (target: ${S.tgt.n} 2027).`):'';
+ const pdf='{% url "mission_mdrt_2027_report" %}?t='+TOKEN,wa=PAGE.callback?'https://wa.me/'+PAGE.callback+'?text='+encodeURIComponent(`Hi, I am ${nm} (branch ${br}). I will collect my 50-page MDRT 2027 report at the stall.`):'';
  const pin='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
- $('ok').innerHTML=`<div class="okbox" style="padding-top:0"><h1 style="margin-top:0">Your stall pass is ready</h1><p class="hint" style="margin:0 0 18px">Show this screen at the PadosiAgent stall.</p></div>
- <div class="pass"><div class="pass-top"><div><small>Stall pass</small><b>${code}</b></div><img src="${PAGE.logo}" alt="PadosiAgent" height="30" style="background:#fff;border-radius:8px;padding:4px 6px"></div>
- <div class="pass-body"><div class="pass-row"><span>Name</span><b>${esc(nm)}</b></div><div class="pass-row"><span>Mobile</span><b>+91 ${esc(mb)}</b></div><div class="pass-row"><span>Mission</span><b>${esc(S.tgt.n)} 2027</b></div><div class="pass-row"><span>Customers</span><b>${num(need())} · ${num(perMonth())}/month</b></div>
- <div class="pass-stall">${pin}<span>${PAGE.stall?esc(PAGE.stall):'Visit the PadosiAgent stall'}</span></div></div></div>
- <div class="nav" style="justify-content:center;flex-wrap:wrap">${wa?`<a class="btn wa" href="${wa}" target="_blank" rel="noopener" id="waBtn">Send pass on WhatsApp</a>`:''}<button class="btn ghost" id="again">Plan another target</button></div>`;
+ const dl='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
+ $('ok').innerHTML=`<div class="okbox" style="padding-top:0"><svg width="72" height="72" viewBox="0 0 96 96" aria-hidden="true"><circle cx="48" cy="48" r="44" fill="#e8f3f0"/><circle cx="48" cy="48" r="32" fill="#196e5d"/><path d="M34 49l10 10 19-21" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg><h1>Your report is ready</h1><p class="hint" style="margin:0 0 18px">${esc(nm)} · ${esc(S.tgt.n)} 2027</p>
+ <a class="btn pri big" href="${pdf}" id="dlBtn">${dl} Download 1-page report</a></div>
+ <div class="pass" style="margin-top:22px"><div class="pass-top"><div><small>Next step</small><b style="font-size:20px;letter-spacing:0">Collect your full 50-page report</b></div></div>
+ <div class="pass-body"><p style="margin:0 0 8px">Visit the PadosiAgent stall to get:</p><div class="pass-row"><span>Framework</span><b>✓</b></div><div class="pass-row"><span>12-month roadmap</span><b>✓</b></div><div class="pass-row"><span>Daily activity plan</span><b>✓</b></div><div class="pass-row"><span>Club rules and tools</span><b>✓</b></div>
+ <div class="pass-stall">${pin}<span>${PAGE.stall?esc(PAGE.stall):'PadosiAgent stall'}</span></div></div></div>
+ <div class="nav" style="justify-content:center;flex-wrap:wrap">${wa?`<a class="btn wa" href="${wa}" target="_blank" rel="noopener" id="waBtn">Message us on WhatsApp</a>`:''}<button class="btn ghost" id="again">Plan another target</button></div>`;
  if($('waBtn'))$('waBtn').onclick=()=>trk('done','whatsapp_click');
  $('again').onclick=()=>{RESET=1;try{localStorage.removeItem(KEY)}catch(e){}location.reload()};S.done=1;show('ok')};
 

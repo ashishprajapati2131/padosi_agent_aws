@@ -28,7 +28,7 @@ def mission_page(request):
     if not cfg["enabled"]:
         raise Http404("Mission MDRT 2027 is closed")
     ref = request.GET.get("r", "")[:80]
-    prefill = {"name": "", "email": "", "mobile": ""}
+    prefill = {"name": "", "email": "", "mobile": "", "branch": ""}
     session = _wa_session(ref)
     if session:
         data = session.registration_data or {}
@@ -36,6 +36,7 @@ def mission_page(request):
             "name": str(data.get("name") or "")[:120],
             "email": str(data.get("email") or "")[:190],
             "mobile": "".join(c for c in session.phone_number if c.isdigit())[-10:],
+            "branch": str((data.get("liafi") or {}).get("branch_code") or "")[:30],
         }
     page = {
         "plans": [
@@ -74,10 +75,11 @@ def mission_track(request):
         name = str(data.get("name", "")).strip()
         mobile = "".join(c for c in str(data.get("mobile", "")) if c.isdigit())[-10:]
         email = str(data.get("email", "")).strip()
-        errors = mdrt2027.contact_errors(name, mobile, email)
+        branch = str(data.get("branch", "")).strip().upper()
+        errors = mdrt2027.contact_errors(name, mobile, email, branch)
         if errors:
             return JsonResponse({"ok": False, "errors": errors}, status=400)
-        data = {**data, "name": name, "mobile": mobile, "email": email}
+        data = {**data, "name": name, "mobile": mobile, "email": email, "branch": branch}
 
     journey = MdrtJourney.objects.filter(token=token).first()
     if journey is None:
@@ -98,5 +100,37 @@ def mission_track(request):
     except Exception:
         logger.exception("MDRT 2027 tracking failed")
         return JsonResponse({"ok": False}, status=500)
-    # The stall pass shows MDRT-<id>; staff find the visitor by it in admin.
-    return JsonResponse({"ok": True, "code": journey.pk} if action == "submit" else {"ok": True})
+    return JsonResponse({"ok": True})
+
+
+def mission_report(request):
+    """The visitor's 1-page summary PDF. Only for a journey that submitted its details (token is the secret)."""
+    import io
+
+    from django.http import HttpResponse
+    from django.template.loader import render_to_string
+
+    from apps.agents.services.invoice import get_logo_data_uri, link_callback
+
+    token = request.GET.get("t", "")
+    ip = ThreatMonitorMiddleware.get_client_ip(request) or ""
+    if not mdrt2027.TOKEN_RE.match(token) or _rate_limited(f"mdrt2027:pdf:{ip}", 30, 3600):
+        raise Http404
+    journey = MdrtJourney.objects.filter(token=token).exclude(submitted_at=None).first()
+    if journey is None:
+        raise Http404
+    html = render_to_string("pdf/mdrt2027_report.html", {
+        **mdrt2027.report_context(journey),
+        "logo_src": get_logo_data_uri(),
+    })
+    from xhtml2pdf import pisa  # imported here: heavy, only PDFs need it
+
+    out = io.BytesIO()
+    if pisa.CreatePDF(html, dest=out, link_callback=link_callback, encoding="utf-8").err:
+        logger.error("MDRT 2027 report PDF failed for journey %s", journey.pk)
+        raise Http404
+    mdrt2027.record(journey, "done", "report_download", {})
+    response = HttpResponse(out.getvalue(), content_type="application/pdf")
+    response["Content-Disposition"] = 'attachment; filename="Mission-MDRT-2027-report.pdf"'
+    response["Cache-Control"] = "no-store"
+    return response

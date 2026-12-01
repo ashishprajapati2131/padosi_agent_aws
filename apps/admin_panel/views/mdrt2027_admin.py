@@ -29,11 +29,9 @@ def _filtered(request):
     qs = MdrtJourney.objects.all()
     if g.get("q"):
         q = g["q"].strip()[:60]
-        code = q.upper().removeprefix("MDRT-").lstrip("0")  # stall pass code MDRT-0042 → id 42
-        match = Q(name__icontains=q) | Q(mobile__icontains=q) | Q(email__icontains=q)
-        if code.isdigit():
-            match |= Q(pk=int(code))
-        qs = qs.filter(match)
+        qs = qs.filter(
+            Q(name__icontains=q) | Q(mobile__icontains=q) | Q(email__icontains=q) | Q(branch_code__icontains=q)
+        )
     if g.get("step") in STEP_KEYS:
         qs = qs.filter(furthest_step=g["step"])
     if g.get("status") in dict(MdrtJourney.STATUS_CHOICES):
@@ -223,6 +221,7 @@ def mdrt_export(request):
         "Name",
         "Mobile",
         "Email",
+        "Branch code",
         "Current club",
         "Target club",
         "International",
@@ -248,6 +247,7 @@ def mdrt_export(request):
             j.name,
             j.mobile,
             j.email,
+            j.branch_code,
             j.current_club,
             j.target_club,
             j.intl_target,

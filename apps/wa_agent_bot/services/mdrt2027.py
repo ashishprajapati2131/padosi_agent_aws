@@ -209,15 +209,54 @@ ANSWER_FIELDS = ("current_club", "target_club", "intl_target", "avg_fyp", "missi
                  "recommended_plan", "chosen_plan")
 
 
-def contact_errors(name, mobile, email):
+BRANCH_RE = re.compile(r"^[A-Za-z0-9 /-]{2,30}$")
+
+
+def contact_errors(name, mobile, email, branch):
     errors = {}
     if not (2 <= len(name) <= 120):
         errors["name"] = "Enter your full name"
+    if not (len(email) <= 190 and EMAIL_RE.match(email)):
+        errors["email"] = "Enter a valid email"
+    if not BRANCH_RE.match(branch):
+        errors["branch"] = "Enter your branch code"
     if not MOBILE_RE.match(mobile):
         errors["mobile"] = "Enter a valid 10-digit mobile number"
-    if email and not (len(email) <= 190 and EMAIL_RE.match(email)):
-        errors["email"] = "Enter a valid email or leave it empty"
     return errors
+
+
+# Club targets, same figures as the page (FYC is 25% of FYP when FYP is not stated).
+CLUB_TARGETS = {
+    "BM Club": (0, 37000), "Distinguished Club": (0, 50000), "DM Club": (0, 63000), "ZM Club": (0, 147000),
+    "Chairman’s Club": (0, 210000), "Galaxy Club": (4000000, 1000000), "MDRT": (5210000, 1302500),
+    "Corporate Club": (0, 1800000), "Elite E": (0, 3500000), "COT": (15630000, 3907500), "Elite E1": (0, 5000000),
+    "Elite E2": (0, 7500000), "TOT": (31260000, 7915000), "Elite E3": (0, 10000000),
+}
+# Share of the year's customers per month: a Jan–Mar sprint (50%), then even.
+MONTH_SHARE = [0.15, 0.17, 0.18] + [0.5 / 9] * 9
+MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
+
+def report_context(journey):
+    """Numbers for the 1-page PDF, worked out again on the server from the saved answers."""
+    import math
+
+    fyp, fyc = CLUB_TARGETS.get(journey.target_club, (0, 0))
+    goal = fyp or fyc / 0.25
+    need = math.ceil(goal / journey.avg_fyp) if goal and journey.avg_fyp else journey.customers_needed
+    per_month = max(1, math.ceil(need / 12))
+    cum, months = 0, []
+    for name, share in zip(MONTHS, MONTH_SHARE):
+        cum += share
+        months.append({"name": name, "customers": math.ceil(need * share), "done": min(100, round(cum * 100))})
+    daily = [(label, math.ceil(per_month * k / 22)) for label, k in
+             (("Prospects to contact", 20), ("Appointments", 10), ("Pitches", 5), ("Follow-ups", 4), ("Closures", 1))]
+    def money(v):
+        return f"Rs. {v / 1e7:.2f} Cr" if v >= 1e7 else f"Rs. {v / 1e5:.1f} L" if v >= 1e5 else f"Rs. {v:,.0f}"
+
+    return {"j": journey, "goal_fyp": money(goal), "fyc": money(fyc), "avg": money(journey.avg_fyp), "need": need, "per_month": per_month,
+            "per_day": math.ceil(per_month / 22), "sprint": math.ceil(need * 0.5), "months": months, "daily": daily,
+            "stall": get_config()["stall"]}
 
 
 def record(journey, step, action, data):
@@ -240,6 +279,7 @@ def record(journey, step, action, data):
         journey.name = str(data.get("name", ""))[:120]
         journey.mobile = str(data.get("mobile", ""))[:15]
         journey.email = str(data.get("email", ""))[:190]
+        journey.branch_code = str(data.get("branch", ""))[:30]
         journey.furthest_step = journey.last_step = "done"
         journey.submitted_at = journey.submitted_at or datetime.datetime.now()
     journey.save()

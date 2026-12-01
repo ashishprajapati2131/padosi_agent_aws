@@ -88,14 +88,15 @@ class MdrtPageTests(TestCase):
     def test_submit_validates_and_saves(self):
         r = self.track("done", "submit", {"name": "A", "mobile": "12345"})
         self.assertEqual(r.status_code, 400)
-        self.assertEqual(set(r.json()["errors"]), {"name", "mobile"})
+        self.assertEqual(set(r.json()["errors"]), {"name", "mobile", "email", "branch"})
         r = self.track(
             "done",
             "submit",
             {
                 "name": "Ravi Shah",
                 "mobile": "9825012345",
-                "email": "",
+                "email": "ravi@example.com",
+                "branch": "8xa",
                 "plan": "growth",
             },
         )
@@ -202,24 +203,35 @@ class MdrtAdminTests(TestCase):
         self.assertEqual(v.mdrt_dashboard(r).status_code, 302)
 
 
-class MdrtStallPassTests(TestCase):
+class MdrtReportTests(TestCase):
     def setUp(self):
         cache.clear()
+        self.c = Client()
 
-    def test_submit_returns_pass_code_and_page_shows_stall(self):
+    def submit(self):
+        return self.c.post("/LIC/MissionMDRT2027/track/", json.dumps({
+            "t": TOKEN, "step": "done", "action": "submit",
+            "data": {"name": "Asha Rao", "mobile": "9825011111", "email": "asha@example.com", "branch": "8XA",
+                     "current": "BM Club", "target": "MDRT", "avg": 30000}}), content_type="application/json")
+
+    def test_branch_saved_and_report_pdf_only_after_submit(self):
+        url = f"/LIC/MissionMDRT2027/report/?t={TOKEN}"
+        self.assertEqual(self.c.get(url).status_code, 404)  # nothing submitted yet
+        self.assertEqual(self.submit().status_code, 200)
+        j = MdrtJourney.objects.get(token=TOKEN)
+        self.assertEqual(j.branch_code, "8XA")
+        r = self.c.get(url)
+        self.assertEqual((r.status_code, r["Content-Type"]), (200, "application/pdf"))
+        self.assertTrue(r.content.startswith(b"%PDF"))
+        self.assertTrue(j.events.filter(action="report_download").exists())
+        self.assertEqual(self.c.get("/LIC/MissionMDRT2027/report/?t=" + "z" * 20).status_code, 404)
+
+    def test_report_numbers(self):
+        j = MdrtJourney(target_club="MDRT", avg_fyp=30000)
+        ctx = mdrt2027.report_context(j)
+        self.assertEqual((ctx["need"], ctx["per_month"], ctx["sprint"]), (174, 15, 87))
+        self.assertEqual(ctx["months"][-1]["done"], 100)
+
+    def test_page_shows_stall(self):
         mdrt2027.save_config(True, "", mdrt2027.DEFAULTS["plans"], "Stall 12, Hall B")
-        c = Client()
-        self.assertContains(c.get("/LIC/MissionMDRT2027"), "Stall 12, Hall B")
-        r = c.post("/LIC/MissionMDRT2027/track/", json.dumps(
-            {"t": TOKEN, "step": "done", "action": "submit", "data": {"name": "Asha Rao", "mobile": "9825011111"}}),
-            content_type="application/json")
-        self.assertEqual(r.json()["code"], MdrtJourney.objects.get(token=TOKEN).pk)
-
-    @patch("apps.admin_panel.views.mdrt2027_admin._get_admin_from_session", return_value=1)
-    def test_admin_finds_visitor_by_pass_code(self, _):
-        from apps.admin_panel.views.mdrt2027_admin import _filtered
-
-        j = MdrtJourney.objects.create(token=TOKEN, name="Asha")
-        MdrtJourney.objects.create(token=TOKEN + "x", name="Other")
-        req = RequestFactory().get("/", {"q": f"mdrt-{j.pk:04d}"})
-        self.assertEqual(list(_filtered(req)), [j])
+        self.assertContains(self.c.get("/LIC/MissionMDRT2027"), "Stall 12, Hall B")
