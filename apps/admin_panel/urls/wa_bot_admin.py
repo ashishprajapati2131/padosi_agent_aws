@@ -1,6 +1,8 @@
 """Admin routes served by views/wa_bot_admin.py."""
 from django.urls import path
 
+from ..views.mdrt2027_admin import mdrt_dashboard, mdrt_detail, mdrt_export, mdrt_settings
+
 from ..views.wa_bot_admin import (
     wa_bot_sessions_list,
     wa_bot_logs_list,
@@ -63,6 +65,10 @@ urlpatterns = [
     path("admin/whatsapp/toggle-flow/", wa_bot_toggle_flow, name="admin_wa_toggle_flow"),
     path("admin/whatsapp/pipeline-test/", wa_bot_pipeline_test, name="admin_wa_pipeline_test"),
     path("admin/whatsapp/liafi-flow/", wa_bot_liafi_flow, name="admin_wa_liafi_flow"),
+    path("admin/whatsapp/mdrt-2027/", mdrt_dashboard, name="admin_wa_mdrt2027"),
+    path("admin/whatsapp/mdrt-2027/export/", mdrt_export, name="admin_wa_mdrt2027_export"),
+    path("admin/whatsapp/mdrt-2027/settings/", mdrt_settings, name="admin_wa_mdrt2027_settings"),
+    path("admin/whatsapp/mdrt-2027/<int:journey_id>/", mdrt_detail, name="admin_wa_mdrt2027_detail"),
     path("admin/whatsapp/sync-webhook/", wa_bot_sync_webhook, name="admin_wa_sync_webhook"),
     path("admin/whatsapp/list-sessions/", wa_bot_list_remote_sessions, name="admin_wa_list_remote_sessions"),
 ]

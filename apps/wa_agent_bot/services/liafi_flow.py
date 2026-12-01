@@ -194,6 +194,13 @@ def _lang(session):
     return lang if lang in TEXT else "en"
 
 
+def _mdrt(session, lang):
+    """Mission MDRT 2027 text, its page link tagged with this chat so the page can prefill and track it."""
+    from .mdrt2027 import tag_link
+
+    return tag_link(_t(lang, "mdrt"), session)
+
+
 def _t(lang, key):
     """Admin edit (Hub → Messages & Keywords) for this language first, else the built-in text."""
     from . import message_templates as mt
@@ -369,7 +376,7 @@ def _old_button(session, menu, number, step, lang):
     """A button tapped on an earlier message than the current step's: do what that button says
     without losing the agent's place."""
     if menu == "menu" and number == "4":  # Mission MDRT 2027: its text and link, wherever the agent is
-        return _t(lang, "mdrt")
+        return _mdrt(session, lang)
     if menu == "menu" and step == "lang":  # welcome buttons while the language list is open
         _set_step(session, "menu")
         return handle(session, MENU_WORDS[number], MENU_WORDS[number])
@@ -427,7 +434,7 @@ def handle(session, text, text_lower):
             _set_step(session, "lang")
             return _language_menu()
         if text_lower in ("3", "mdrt", "mission mdrt 2027"):
-            return _t(lang, "mdrt")
+            return _mdrt(session, lang)
         if text_lower in ("contact", "contact us"):
             _send_contact_cards(session)
             return _welcome(lang, _contacts(lang) + "\n\n👉 1 / 2 / 3")

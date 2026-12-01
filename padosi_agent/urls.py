@@ -26,6 +26,7 @@ from apps.agents.views.dashboard import (
 )
 from apps.agents.views import pwa as pwa_views
 from apps.insurance.views.dashboard import InsuranceLoginView
+from apps.wa_agent_bot import mdrt_views
 
 from django.contrib.sitemaps.views import sitemap
 from django.views.decorators.cache import cache_page
@@ -107,6 +108,11 @@ urlpatterns = [
     ),
     path("chatbot-api/", include("apps.chatbot.urls")),
     path("wa-bot/", include("apps.wa_agent_bot.urls")),
+    # Mission MDRT 2027 planner (linked from the LIAFI WhatsApp flow). Other spellings redirect to it.
+    path("LIC/MissionMDRT2027", mdrt_views.mission_page, name="mission_mdrt_2027"),
+    path("LIC/MissionMDRT2027/track/", mdrt_views.mission_track, name="mission_mdrt_2027_track"),
+    re_path(r"^(?:LIC/MissionMDRT2027/|lic/missionmdrt2027/?|Lic/MissionMdrt2027/?)$",
+            RedirectView.as_view(url="/LIC/MissionMDRT2027", query_string=True)),
     path("", include("apps.distributors.urls")),
     path("insurance/", include("apps.insurance.urls")),
     path("wholesale/", include("apps.wholesale.urls")),

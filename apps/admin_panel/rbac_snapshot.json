@@ -1867,6 +1867,22 @@
   "access": "super_only",
   "name": "admin_wa_logs_list"
  },
+ "admin/whatsapp/mdrt-2027/": {
+  "access": "super_only",
+  "name": "admin_wa_mdrt2027"
+ },
+ "admin/whatsapp/mdrt-2027/<int:journey_id>/": {
+  "access": "super_only",
+  "name": "admin_wa_mdrt2027_detail"
+ },
+ "admin/whatsapp/mdrt-2027/export/": {
+  "access": "super_only",
+  "name": "admin_wa_mdrt2027_export"
+ },
+ "admin/whatsapp/mdrt-2027/settings/": {
+  "access": "super_only",
+  "name": "admin_wa_mdrt2027_settings"
+ },
  "admin/whatsapp/messages/": {
   "access": "super_only",
   "name": "admin_wa_messages"

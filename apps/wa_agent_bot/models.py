@@ -285,3 +285,85 @@ class WaBroadcastRecipient(models.Model):
         ordering = ["id"]
         constraints = [models.UniqueConstraint(fields=["broadcast", "phone"], name="uniq_wa_broadcast_phone")]
         indexes = [models.Index(fields=["broadcast", "status"], name="wa_bcast_status_idx")]
+
+
+class MdrtJourney(models.Model):
+    """One visitor's run through the public Mission MDRT 2027 planner (/LIC/MissionMDRT2027).
+
+    Saved from the first tap; every later answer and screen updates it, so drop-offs are kept too.
+    Admin: WhatsApp → LIAFI flow → MDRT 2027.
+    """
+
+    # Screens in order; `furthest_step` only moves forward, `last_step` is where they were last seen.
+    STEPS = [
+        ("landing", "Opened page"),
+        ("q1", "Q1 current club"),
+        ("q2", "Q2 target club"),
+        ("q3", "Q3 average FYP"),
+        ("q4", "Q4 what's missing"),
+        ("report", "Saw report"),
+        ("plans", "Saw plans"),
+        ("details", "Details form"),
+        ("done", "Submitted"),
+    ]
+    STEP_KEYS = [k for k, _ in STEPS]
+
+    STATUS_CHOICES = [
+        ("new", "New"),
+        ("contacted", "Contacted"),
+        ("interested", "Interested"),
+        ("converted", "Converted"),
+        ("lost", "Not interested"),
+    ]
+
+    token = models.CharField(max_length=40, unique=True)
+    wa_session = models.ForeignKey(WaBotSession, null=True, blank=True, on_delete=models.SET_NULL, related_name="mdrt_journeys")
+    source = models.CharField(max_length=40, blank=True, default="", help_text="whatsapp, utm_source or direct")
+    name = models.CharField(max_length=120, blank=True, default="")
+    mobile = models.CharField(max_length=15, blank=True, default="", db_index=True)
+    email = models.CharField(max_length=190, blank=True, default="")
+    current_club = models.CharField(max_length=60, blank=True, default="")
+    target_club = models.CharField(max_length=60, blank=True, default="")
+    intl_target = models.CharField(max_length=10, blank=True, default="")
+    avg_fyp = models.PositiveIntegerField(default=0)
+    missing = models.JSONField(default=list, blank=True)
+    customers_needed = models.PositiveIntegerField(default=0)
+    recommended_plan = models.CharField(max_length=40, blank=True, default="")
+    chosen_plan = models.CharField(max_length=40, blank=True, default="")
+    plan_price = models.PositiveIntegerField(default=0, help_text="Plan price before GST when it was chosen")
+    furthest_step = models.CharField(max_length=12, default="landing", db_index=True)
+    last_step = models.CharField(max_length=12, default="landing")
+    event_count = models.PositiveIntegerField(default=0)
+    submitted_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    status = models.CharField(max_length=12, choices=STATUS_CHOICES, default="new", db_index=True)
+    admin_note = models.TextField(blank=True, default="")
+    ip = models.CharField(max_length=45, blank=True, default="")
+    user_agent = models.CharField(max_length=255, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "mdrt2027_journeys"
+        ordering = ["-updated_at"]
+
+    def __str__(self):
+        return f"MDRT journey #{self.pk} ({self.furthest_step})"
+
+    @property
+    def step_label(self):
+        return dict(self.STEPS).get(self.furthest_step, self.furthest_step)
+
+
+class MdrtEvent(models.Model):
+    """Every tap / screen of an MdrtJourney, in order (the full recording)."""
+
+    journey = models.ForeignKey(MdrtJourney, on_delete=models.CASCADE, related_name="events")
+    step = models.CharField(max_length=12)
+    action = models.CharField(max_length=40)
+    data = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "mdrt2027_events"
+        ordering = ["id"]
+        indexes = [models.Index(fields=["journey", "id"], name="mdrt_event_journey_idx")]

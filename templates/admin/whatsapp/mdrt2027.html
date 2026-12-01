@@ -1,0 +1,197 @@
+{% extends 'admin/base.html' %}
+{% load humanize %}
+
+{% block title %}MDRT 2027 — PadosiAgent Admin{% endblock %}
+{% block breadcrumb %}Communications &rsaquo; WhatsApp &amp; OpenWA &rsaquo; LIAFI flow &rsaquo; MDRT 2027{% endblock %}
+
+{% block content %}
+<style>
+    .m-kpi { border-radius: 14px; background: #fff; padding: 14px 16px; height: 100%; }
+    .m-kpi small { display: block; color: #6b7280; font-size: 12.5px; font-weight: 600; }
+    .m-kpi b { font-size: 24px; }
+    .m-bar { height: 10px; background: #eef1f5; border-radius: 9px; overflow: hidden; }
+    .m-bar i { display: block; height: 100%; background: #198754; border-radius: 9px; }
+    .m-funnel td { vertical-align: middle; }
+    .m-days { display: flex; align-items: flex-end; gap: 3px; height: 110px; }
+    .m-days div { flex: 1; position: relative; height: 100%; display: flex; align-items: flex-end; }
+    .m-days span { position: absolute; bottom: 0; left: 0; right: 0; border-radius: 3px 3px 0 0; }
+    .m-days .v { background: #cfe2ff; }
+    .m-days .s { background: #198754; }
+    .m-list td, .m-list th { font-size: 13px; white-space: nowrap; }
+    .m-step { font-size: 11.5px; }
+</style>
+
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+    <div>
+        <h5 class="fw-bold mb-1"><i class="fa-solid fa-trophy text-warning me-2"></i>Mission MDRT 2027</h5>
+        <p class="text-muted mb-0" style="font-size:13.5px">
+            Every visitor of <a href="{{ page_url }}" target="_blank" rel="noopener">{{ page_url }}</a>: what they answered, how far they got and the plan they chose.
+            Visitors from the LIAFI WhatsApp button are linked to their chat.
+        </p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{% url 'admin_wa_liafi_flow' %}" class="btn btn-sm btn-outline-dark fw-bold"><i class="fa-solid fa-diagram-project me-1"></i> LIAFI flow</a>
+        <a href="{% url 'admin_wa_mdrt2027_export' %}?{{ params }}" class="btn btn-sm btn-success fw-bold"><i class="fa-solid fa-file-csv me-1"></i> Export CSV</a>
+        <button class="btn btn-sm btn-outline-secondary fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#mdrtSettings"><i class="fa-solid fa-gear me-1"></i> Page settings</button>
+    </div>
+</div>
+
+{% if not cfg.enabled %}<div class="alert alert-warning py-2">The page is <b>switched off</b>: visitors get “page not found”. Turn it on in Page settings.</div>{% endif %}
+
+<!-- Settings -->
+<div class="collapse mb-4" id="mdrtSettings">
+    <form method="post" action="{% url 'admin_wa_mdrt2027_settings' %}" class="card border-0 shadow-sm rounded-4">
+        {% csrf_token %}
+        <div class="card-body p-4">
+            <div class="row g-3 mb-3">
+                <div class="col-md-4">
+                    <div class="form-check form-switch mt-2">
+                        <input class="form-check-input" type="checkbox" name="enabled" id="mEnabled" {% if cfg.enabled %}checked{% endif %}>
+                        <label class="form-check-label fw-semibold" for="mEnabled">Page is live</label>
+                    </div>
+                </div>
+                <div class="col-md-8">
+                    <label class="form-label small fw-semibold mb-1">WhatsApp number on the thank-you screen</label>
+                    <input class="form-control form-control-sm" name="callback_number" value="{{ cfg.callback_number }}" placeholder="Empty = LIAFI sales number ({{ callback_default }})" maxlength="15">
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-2">
+                    <thead><tr class="small text-muted"><th>Plan</th><th>Price (₹, before GST)</th><th>Digital marketing %</th><th>Social + AI</th><th>AI tools</th><th>No back-office</th><th>“Popular with” text</th></tr></thead>
+                    <tbody>
+                    {% for p in cfg.plans %}
+                        <tr>
+                            <td><input class="form-control form-control-sm" name="{{ p.key }}_name" value="{{ p.name }}" maxlength="40" required></td>
+                            <td><input class="form-control form-control-sm" type="number" min="0" name="{{ p.key }}_price" value="{{ p.price }}" required></td>
+                            <td><input class="form-control form-control-sm" type="number" min="0" max="100" name="{{ p.key }}_dm" value="{{ p.dm }}"></td>
+                            <td class="text-center"><input class="form-check-input" type="checkbox" name="{{ p.key }}_ai" {% if p.ai %}checked{% endif %}></td>
+                            <td class="text-center"><input class="form-check-input" type="checkbox" name="{{ p.key }}_at" {% if p.at %}checked{% endif %}></td>
+                            <td class="text-center"><input class="form-check-input" type="checkbox" name="{{ p.key }}_bo" {% if p.bo %}checked{% endif %}></td>
+                            <td><input class="form-control form-control-sm" name="{{ p.key }}_by" value="{{ p.by }}" maxlength="80"></td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <p class="small text-muted mb-3">The recommendation picks plan 1–4 by the target club (BM/DM → 1, ZM/Chairman’s → 2, Galaxy/MDRT → 3, Corporate and above → 4). Plan 4 asks for a CEO call instead of booking.</p>
+            <button class="btn btn-sm btn-success fw-bold"><i class="fa-solid fa-floppy-disk me-1"></i> Save settings</button>
+        </div>
+    </form>
+</div>
+
+<!-- Filters -->
+<form method="get" class="card border-0 shadow-sm rounded-4 mb-3">
+    <div class="card-body p-3">
+        <div class="row g-2 align-items-end">
+            <div class="col-12 col-lg-3"><label class="form-label small mb-1">Search</label><input class="form-control form-control-sm" name="q" value="{{ g.q }}" placeholder="Name, mobile or email"></div>
+            <div class="col-6 col-lg-2"><label class="form-label small mb-1">Got as far as</label>
+                <select class="form-select form-select-sm" name="step"><option value="">Any</option>{% for k, l in steps %}<option value="{{ k }}" {% if g.step == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+            <div class="col-6 col-lg-2"><label class="form-label small mb-1">Target club</label>
+                <select class="form-select form-select-sm" name="target"><option value="">Any</option>{% for t in targets %}<option {% if g.target == t %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></div>
+            <div class="col-6 col-lg-1" style="min-width:110px"><label class="form-label small mb-1">Plan</label>
+                <select class="form-select form-select-sm" name="plan"><option value="">Any</option>{% for k, n in plans.items %}<option value="{{ k }}" {% if g.plan == k %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></div>
+            <div class="col-6 col-lg-1" style="min-width:110px"><label class="form-label small mb-1">Status</label>
+                <select class="form-select form-select-sm" name="status"><option value="">Any</option>{% for k, l in statuses %}<option value="{{ k }}" {% if g.status == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+            <div class="col-6 col-lg-1" style="min-width:110px"><label class="form-label small mb-1">From</label><input type="date" class="form-control form-control-sm" name="from" value="{{ g.from }}"></div>
+            <div class="col-6 col-lg-1" style="min-width:110px"><label class="form-label small mb-1">To</label><input type="date" class="form-control form-control-sm" name="to" value="{{ g.to }}"></div>
+            <div class="col-12 col-lg-1 d-flex gap-1">
+                <button class="btn btn-sm btn-dark w-100">Filter</button>
+                <a class="btn btn-sm btn-light border" href="{% url 'admin_wa_mdrt2027' %}" title="Clear">✕</a>
+            </div>
+        </div>
+        <div class="form-check mt-2 mb-0">
+            <input class="form-check-input" type="checkbox" name="submitted" value="1" id="onlySub" {% if g.submitted == '1' %}checked{% endif %} onchange="this.form.submit()">
+            <label class="form-check-label small" for="onlySub">Only people who submitted their details</label>
+        </div>
+    </div>
+</form>
+
+<!-- KPIs -->
+<div class="row g-2 mb-3">
+    <div class="col-6 col-md"><div class="m-kpi shadow-sm"><small>Visitors</small><b>{{ total|intcomma }}</b></div></div>
+    <div class="col-6 col-md"><div class="m-kpi shadow-sm"><small>From WhatsApp</small><b>{{ whatsapp|intcomma }}</b></div></div>
+    <div class="col-6 col-md"><div class="m-kpi shadow-sm"><small>Submitted details</small><b class="text-success">{{ submitted|intcomma }}</b></div></div>
+    <div class="col-6 col-md"><div class="m-kpi shadow-sm"><small>Conversion</small><b>{{ conv }}%</b></div></div>
+    <div class="col-12 col-md"><div class="m-kpi shadow-sm"><small>Pipeline (submitted plans, before GST)</small><b>₹{{ pipeline|intcomma }}</b></div></div>
+</div>
+
+<div class="row g-3 mb-3">
+    <!-- Funnel -->
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm rounded-4 h-100"><div class="card-body p-3">
+            <h6 class="fw-bold mb-2">Funnel: how far visitors got</h6>
+            <table class="table table-sm m-funnel mb-0">
+                <thead><tr class="small text-muted"><th>Step</th><th style="width:40%"></th><th class="text-end">Reached</th><th class="text-end">Left here</th></tr></thead>
+                <tbody>
+                {% for f in funnel %}
+                    <tr>
+                        <td class="small"><a href="?step={{ f.key }}" class="text-decoration-none text-dark">{{ f.label }}</a></td>
+                        <td><div class="m-bar"><i style="width:{{ f.pct }}%"></i></div></td>
+                        <td class="text-end small fw-bold">{{ f.n }} <span class="text-muted fw-normal">({{ f.pct }}%)</span></td>
+                        <td class="text-end small {% if f.drop %}text-danger{% else %}text-muted{% endif %}">{% if not forloop.first %}{{ f.drop }}{% endif %}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div></div>
+    </div>
+    <!-- Daily -->
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm rounded-4 h-100"><div class="card-body p-3">
+            <h6 class="fw-bold mb-1">Last 30 days</h6>
+            <p class="small text-muted mb-2"><span class="badge" style="background:#cfe2ff;color:#084298">Visitors</span> <span class="badge bg-success">Submitted</span></p>
+            <div class="m-days">
+                {% for d in daily %}<div title="{{ d.d|date:'d M' }}: {{ d.n }} visitors, {{ d.s }} submitted"><span class="v" style="height:{{ d.h }}%"></span><span class="s" style="height:{{ d.hs }}%"></span></div>{% endfor %}
+            </div>
+            <div class="d-flex justify-content-between small text-muted mt-1"><span>{{ daily.0.d|date:'d M' }}</span><span>Today</span></div>
+        </div></div>
+    </div>
+</div>
+
+<div class="row g-3 mb-4">
+    {% include "admin/whatsapp/_mdrt_breakdown.html" with title="Target club (2027)" rows=by_target %}
+    {% include "admin/whatsapp/_mdrt_breakdown.html" with title="Current club (2026)" rows=by_current %}
+    {% include "admin/whatsapp/_mdrt_breakdown.html" with title="Plan chosen (submitted)" rows=by_plan %}
+    {% include "admin/whatsapp/_mdrt_breakdown.html" with title="What's missing" rows=missing %}
+    {% include "admin/whatsapp/_mdrt_breakdown.html" with title="Where non-submitters stopped" rows=by_drop %}
+    {% include "admin/whatsapp/_mdrt_breakdown.html" with title="Source" rows=by_source %}
+</div>
+
+<!-- Visitors -->
+<div class="card border-0 shadow-sm rounded-4">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 m-list">
+                <thead class="table-light"><tr><th>#</th><th>Started</th><th>Who</th><th>2026 → 2027</th><th>Avg FYP</th><th>Customers</th><th>Plan</th><th>Reached</th><th>Status</th><th></th></tr></thead>
+                <tbody>
+                {% for j in page %}
+                    <tr>
+                        <td class="text-muted">{{ j.pk }}</td>
+                        <td>{{ j.created_at|date:"d M, H:i" }}<div class="text-muted m-step">{{ j.source|default:"direct" }}</div></td>
+                        <td>{% if j.name %}<b>{{ j.name }}</b>{% else %}<span class="text-muted">—</span>{% endif %}<div class="text-muted m-step">{{ j.mobile }}{% if j.wa_session_id %} <i class="fa-brands fa-whatsapp text-success" title="Came from the WhatsApp bot"></i>{% endif %}</div></td>
+                        <td>{{ j.current_club|default:"—" }} → <b>{{ j.target_club|default:"—" }}</b>{% if j.intl_target %} + {{ j.intl_target }}{% endif %}</td>
+                        <td>{% if j.avg_fyp %}₹{{ j.avg_fyp|intcomma }}{% else %}—{% endif %}</td>
+                        <td>{{ j.customers_needed|default:"—" }}</td>
+                        <td>{{ j.plan_name|default:"—" }}</td>
+                        <td><span class="badge {% if j.submitted_at %}bg-success{% elif j.furthest_step == 'landing' %}bg-light text-dark border{% else %}bg-warning text-dark{% endif %}">{{ j.step_label }}</span></td>
+                        <td>{{ j.get_status_display }}</td>
+                        <td><a class="btn btn-sm btn-outline-primary" href="{% url 'admin_wa_mdrt2027_detail' j.pk %}">Open</a></td>
+                    </tr>
+                {% empty %}
+                    <tr><td colspan="10" class="text-center text-muted py-5">No visitors yet. Share <a href="{{ page_url }}" target="_blank" rel="noopener">{{ page_url }}</a> or tap “Mission MDRT 2027” in the LIAFI WhatsApp flow.</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% if page.paginator.num_pages > 1 %}
+    <div class="card-footer bg-white d-flex justify-content-between align-items-center small">
+        <span class="text-muted">Page {{ page.number }} of {{ page.paginator.num_pages }} · {{ page.paginator.count }} visitors</span>
+        <div class="d-flex gap-1">
+            {% if page.has_previous %}<a class="btn btn-sm btn-light border" href="?{{ params }}&page={{ page.previous_page_number }}">← Prev</a>{% endif %}
+            {% if page.has_next %}<a class="btn btn-sm btn-light border" href="?{{ params }}&page={{ page.next_page_number }}">Next →</a>{% endif %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
