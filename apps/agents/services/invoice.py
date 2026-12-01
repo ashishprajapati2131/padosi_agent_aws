@@ -18,6 +18,7 @@ from django.conf import settings
 from django.template.loader import render_to_string
 
 from apps.agents.models import Agent, AgentSubscription, Invoice
+from apps.agents.services.growth_plans import growth_slug_from_label
 from apps.home.models import SiteSetting
 
 logger = logging.getLogger(__name__)
@@ -302,8 +303,8 @@ class InvoiceService:
 
         plan_name = str(subscription.selected_plan or '').lower()
 
-        if 'trial' in plan_name:
-            return 0.0
+        if 'trial' in plan_name or getattr(subscription, 'growth_plan', None):
+            return 0.0  # growth plans have one fixed price: no discount to show
 
         starter_cfg = pricing_config.get('starter', {})
         prof_cfg = pricing_config.get('professional', {})
@@ -330,7 +331,9 @@ class InvoiceService:
             
             item_name = invoice.plan_name
             
-            if invoice.plan_type == 'free_trial':
+            if growth_slug_from_label(invoice.plan_name):
+                plan_desc = f"PadosiAgent Digital Growth – 1 Year {invoice.plan_name}"
+            elif invoice.plan_type == 'free_trial':
                 plan_desc = "PadosiAgent Subscription – 30 Day Trial"
             elif invoice.plan_type in ('basic', 'starter'):
                 plan_desc = "PadosiAgent Subscription – 1 Year Starter"

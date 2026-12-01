@@ -64,6 +64,10 @@ def renew_plan(request):
         return redirect('agents:agent_dashboard')
 
     pricing_config = SiteSetting.get_value('pricing_config') or {}
+    # A Digital Growth Plan renews as itself, at its own price (not the classic tier price).
+    from apps.agents.services.growth_plans import renewal_growth_plan
+
+    growth = renewal_growth_plan(agent)
 
     active_sub = (
         AgentSubscription.objects
@@ -73,10 +77,14 @@ def renew_plan(request):
     )
 
     if request.method == 'GET':
-        amount_paise = _renewal_price_paise(plan_type, pricing_config)
         from apps.agents.views.registration import _gst_bundle_from_base
 
-        base_price, gst, total = _gst_bundle_from_base(_renewal_base(plan_type, pricing_config))
+        if growth:
+            base_price, gst, total = _gst_bundle_from_base(growth['price'])
+            amount_paise = int(total) * 100
+        else:
+            amount_paise = _renewal_price_paise(plan_type, pricing_config)
+            base_price, gst, total = _gst_bundle_from_base(_renewal_base(plan_type, pricing_config))
 
         new_expiry = None
         if active_sub and active_sub.expires_at:
@@ -87,7 +95,7 @@ def renew_plan(request):
 
         return render(request, 'agents/renew_plan.html', {
             'agent': agent,
-            'plan_name': _PLAN_DISPLAY.get(plan_type, paid_plan_label(plan_type)),
+            'plan_name': f"{growth['name']} Plan" if growth else _PLAN_DISPLAY.get(plan_type, paid_plan_label(plan_type)),
             'plan_type': plan_type,
             'base_price': base_price,
             'gst': gst,
@@ -98,8 +106,14 @@ def renew_plan(request):
         })
 
     # POST — create order and return checkout payload
-    amount_paise = _renewal_price_paise(plan_type, pricing_config)
-    plan_name = _PLAN_DISPLAY.get(plan_type, paid_plan_label(plan_type))
+    if growth:
+        from apps.agents.views.registration import _gst_bundle_from_base
+
+        amount_paise = int(_gst_bundle_from_base(growth['price'])[2]) * 100
+        plan_name = growth['order_label']  # keeps the tier word activation reads
+    else:
+        amount_paise = _renewal_price_paise(plan_type, pricing_config)
+        plan_name = _PLAN_DISPLAY.get(plan_type, paid_plan_label(plan_type))
     plan_name_stored = f'{plan_name} (Renewal)'
 
     # Drop only abandoned rows that never got a Razorpay order. A row with an order id must stay:
@@ -112,6 +126,7 @@ def renew_plan(request):
     sub = AgentSubscription.objects.create(
         agent=agent,
         selected_plan=plan_name_stored,
+        growth_plan=growth['slug'] if growth else None,
         registration_amount=amount_paise / 100,
         payment_status='pending',
         status='inactive',

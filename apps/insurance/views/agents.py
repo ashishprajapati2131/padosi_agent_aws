@@ -6,6 +6,7 @@ from django.db import transaction
 from django.core.paginator import Paginator
 from django.db.models import Q
 from django.utils import timezone
+from django.utils.html import escape
 from django.utils.dateparse import parse_date
 from django.conf import settings
 from apps.agents.models import Agent
@@ -15,9 +16,42 @@ from padosi_agent.razorpay_env import USER_PAYMENT_UNAVAILABLE
 from apps.insurance.models import InsuranceBulkOrder
 from apps.insurance.views.payments import InsurancePaymentRejected, captured_insurance_payment
 from apps.insurance.services.onboarding import create_onboarded_agent
+from apps.agents.services import growth_plans
 import random, string, logging, datetime
 
 logger = logging.getLogger(__name__)
+
+def _onboarding_plan(plan_type):
+    """(plan_type, amount, growth_plan) for a posted plan; growth_plan is the gp plan dict.
+
+    Growth plans are priced server-side from the live config. Returns None when a
+    growth plan is not on sale; classic plans keep their fixed prices.
+    """
+    if growth_plans.is_growth_slug(plan_type):
+        plan = growth_plans.checkout_plan(plan_type)
+        if plan is None:
+            return None
+        return plan['base'], plan['total'], plan
+    return plan_type, (8258 if plan_type == 'professional' else 2359), None
+
+
+def _reprice_cart(cart):
+    """Re-price growth-plan cart items from the live config (in place).
+
+    Returns an error message when one of them is no longer on sale.
+    """
+    for item in cart:
+        slug = item.get('growth_plan')
+        if not slug:
+            continue
+        plan = growth_plans.checkout_plan(slug)
+        if plan is None:
+            # escape(): the page shows this message with SweetAlert, which renders HTML.
+            return f"The plan chosen for {escape(item.get('email') or '')} is no longer on sale. Remove that agent from the cart and add them again."
+        item['plan_type'] = plan['base']
+        item['amount'] = plan['total']
+    return None
+
 
 def is_insurance_manager(user):
     return hasattr(user, 'insurance_profile') and user.insurance_profile.is_insurance_manager()
@@ -90,14 +124,14 @@ def agents_create(request):
 
     request.session.pop('current_agent_id', None)
     
-    import json
     cart = request.session.get('insurance_bulk_cart', [])
-    
+
     context = {
         'agent': None,
         'isVerified': False,
         'verifiedEmail': '',
-        'initial_cart_json': json.dumps(cart)
+        'initial_cart': cart,  # rendered with |safe_json (escapes </script>)
+        'growth_plans': growth_plans.live_plans(),
     }
     return render(request, 'insurance/agents/create.html', context)
 
@@ -113,7 +147,11 @@ def agents_store(request):
                 fullname = request.POST.get('fullname')
                 email = request.POST.get('email')
                 mobile = request.POST.get('mobile')
-                plan_type = request.POST.get('plan_type')
+                chosen = _onboarding_plan(request.POST.get('plan_type'))
+                if chosen is None:
+                    messages.error(request, 'That plan is no longer on sale. Please choose another plan.')
+                    return redirect('insurance:agents_create')
+                plan_type, amount, growth_plan = chosen
 
                 company_id = get_or_sync_insurance_company_id(user)
                 agent_status = 'pending_manager_approval' if is_insurance_onboarding(user) else 'pending_accounts_payment'
@@ -127,12 +165,13 @@ def agents_store(request):
                     plan_type=plan_type,
                     agent_pincode=request.POST.get('agent_pincode', ''),
                     state=request.POST.get('state', ''),
-                    amount=8258 if plan_type == 'professional' else 2359,
+                    amount=amount,
                     agent_status=agent_status,
                     payment_status='pending',
                     starts_at=timezone.now(),
                     expires_at=timezone.now() + timezone.timedelta(days=365),
                     razorpay_order_id='INSURANCE_MANUAL_' + ''.join(random.choices(string.ascii_uppercase + string.digits, k=10)),
+                    growth_plan=growth_plan,
                 )
 
                 msg = f"Agent {fullname} has been registered and submitted."
@@ -221,9 +260,11 @@ def add_to_cart(request):
         if User.objects.filter(email=email).exists():
             return JsonResponse({'success': False, 'errors': {'email': ['Email already registered.']}}, status=422)
 
-        plan_type = request.POST.get('plan_type')
-        amount = 8258 if plan_type == 'professional' else 2359
-        
+        chosen = _onboarding_plan(request.POST.get('plan_type'))
+        if chosen is None:
+            return JsonResponse({'success': False, 'message': 'That plan is no longer on sale. Please choose another plan.'}, status=422)
+        plan_type, amount, growth_plan = chosen
+
         cart_item = {
             'fullname': request.POST.get('fullname'),
             'email': email,
@@ -233,6 +274,9 @@ def add_to_cart(request):
             'agent_pincode': request.POST.get('agent_pincode'),
             'state': request.POST.get('state'),
         }
+        if growth_plan:
+            cart_item['growth_plan'] = growth_plan['slug']
+            cart_item['plan_label'] = growth_plan['name']
         
         cart.append(cart_item)
         request.session['insurance_bulk_cart'] = cart
@@ -312,6 +356,10 @@ def checkout_cart(request):
 
     recorded_at = datetime.datetime.combine(recorded_dt, datetime.datetime.min.time()) if recorded_dt else None
 
+    error = _reprice_cart(cart)
+    if error:
+        return JsonResponse({'success': False, 'message': error}, status=400)
+
     try:
         with transaction.atomic():
             company_id = get_or_sync_insurance_company_id(user)
@@ -342,6 +390,7 @@ def checkout_cart(request):
                     # Never store the UTR in razorpay_order_id: a Razorpay-looking value here
                     # unlocks the dashboard as if paid online (audit INS1).
                     razorpay_order_id='OFFLINE_' + ''.join(random.choices(string.ascii_uppercase + string.digits, k=10)),
+                    growth_plan=growth_plans.PLAN_BY_SLUG.get(item.get('growth_plan')),  # priced by _reprice_cart above
                     agent_fields=dict(
                         payment_method=payment_method if payment_type == 'offline' else '',
                         payment_reference=payment_reference if payment_type == 'offline' else '',
@@ -385,6 +434,11 @@ def checkout_online_start(request):
     cart = request.session.get('insurance_bulk_cart', [])
     if not cart:
         return JsonResponse({'success': False, 'message': 'Your cart is empty.'}, status=400)
+
+    error = _reprice_cart(cart)
+    if error:
+        return JsonResponse({'success': False, 'message': error}, status=400)
+    request.session['insurance_bulk_cart'] = cart
 
     total_amount = sum(item.get('amount', 0) for item in cart)
 
@@ -491,6 +545,8 @@ def fulfil_insurance_bulk_order(order_id, payment_id, payment=None, signature=No
                     starts_at=timezone.now(),
                     expires_at=timezone.now() + timezone.timedelta(days=365),
                     razorpay_order_id=order_id,
+                    # Already paid: keep the plan even if it was switched off since (amount = what was paid).
+                    growth_plan=growth_plans.PLAN_BY_SLUG.get(item.get('growth_plan')),
                     subscription_fields=dict(razorpay_payment_id=payment_id, razorpay_signature=signature),
                 )
 

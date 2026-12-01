@@ -593,6 +593,18 @@
   ],
   "name": "admin_content_faqs_toggle"
  },
+ "admin/content/growth-plans/": {
+  "access": [
+   "content"
+  ],
+  "name": "admin_content_growth_plans"
+ },
+ "admin/content/growth-plans/update/": {
+  "access": [
+   "content"
+  ],
+  "name": "admin_content_growth_plans_update"
+ },
  "admin/content/invite-studio/": {
   "access": [
    "content"

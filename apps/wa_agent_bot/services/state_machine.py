@@ -760,18 +760,26 @@ def _handle_ask_plan(session, text, text_lower):
         "2nd",
     )
 
-    if text_lower in starter_synonyms:
+    plans = get_available_plans()
+    if "starter" not in plans:  # growth plans are live: pick by number or name
+        for i, p in enumerate(plans.values(), 1):
+            name = p["name"].lower()
+            if text_lower in (str(i), f"plan {i}", f"plan{i}", name, f"{name} plan"):
+                plan_key = p["key"]
+                break
+    elif text_lower in starter_synonyms:
         plan_key = "starter"
     elif text_lower in prof_synonyms:
         plan_key = "professional"
-    elif text_lower in ("edit", "change", "modify"):
+    if not plan_key and text_lower in ("edit", "change", "modify"):
         session.state = WaBotSession.STATE_ASK_FULLNAME
         session.registration_data = {}
         session.save()
         return "✏️ Let's start over.\n\n" + _build_ask_fullname_message()
 
+    if not plan_key and "starter" not in plans:
+        return "❌ Invalid option.\n\n" + format_plan_selection_message()
     if not plan_key:
-        plans = get_available_plans()
         starter_name = plans.get("starter", {}).get("name", "Digital Presence")
         prof_name = plans.get("professional", {}).get("name", "Professional Presence")
         return (
@@ -783,6 +791,11 @@ def _handle_ask_plan(session, text, text_lower):
 
     # Generate payment link and save pending agent
     payment_info = create_plan_payment_link(session, plan_key)
+    if payment_info.get("error") == "plan_unavailable":
+        return (
+            "⚠️ Sorry, that plan is no longer available. Please choose again.\n\n"
+            + format_plan_selection_message()
+        )
     if not payment_info.get("success", True):
         reg_data = session.registration_data or {}
         reg_data.pop("email", None)

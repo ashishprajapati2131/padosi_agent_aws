@@ -204,6 +204,12 @@ class _FakeQuery:
     def count(self):
         return self._count
 
+    def order_by(self, *args, **kwargs):
+        return self
+
+    def first(self):
+        return None  # no growth_plans_config row and no growth subscription
+
 
 class _FakeDB:
     def __init__(self, count=0):
@@ -219,6 +225,9 @@ class _FakeDB:
 
     def commit(self):
         self.committed = True
+
+    def rollback(self):
+        pass
 
 
 class FastAPIHandoffApiTests(SimpleTestCase):

@@ -1,0 +1,194 @@
+{% extends 'admin/base.html' %}
+
+{% block title %}Growth Plans — PadosiAgent Admin{% endblock %}
+{% block breadcrumb_title %}Content › Growth Plans{% endblock %}
+
+{% block extra_css %}
+<style>
+    .gpa-master { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; justify-content: space-between; padding: 18px 20px; border-radius: 16px; border: 1.5px solid var(--border-color, #e5e7eb); background: #fff; }
+    .gpa-master.is-live { border-color: #16a34a; background: linear-gradient(135deg, #f0fdf4, #fff); }
+    .gpa-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 800; padding: 4px 10px; border-radius: 999px; background: #f1f5f9; color: #475569; }
+    .gpa-master.is-live .gpa-status { background: #16a34a; color: #fff; }
+    .gpa-switch .form-check-input { width: 3.2em; height: 1.7em; cursor: pointer; }
+    .gpa-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+    .gpa-plan { border: 1.5px solid #e5e7eb; border-radius: 14px; background: #fff; padding: 14px; transition: opacity .15s ease, border-color .15s ease; }
+    .gpa-plan.is-off { opacity: .55; border-style: dashed; }
+    .gpa-plan h6 { font-weight: 800; margin: 0; }
+    .gpa-plan label { font-size: 11px; font-weight: 700; color: #64748b; margin: 8px 0 2px; }
+    .gpa-total { font-size: 11.5px; color: #64748b; margin-top: 3px; }
+    .gpa-buyers { font-size: 11px; color: #475569; background: #f1f5f9; border-radius: 999px; padding: 2px 8px; }
+    .gpa-table-wrap { overflow-x: auto; border: 1px solid #e5e7eb; border-radius: 14px; background: #fff; }
+    .gpa-table { width: 100%; min-width: 820px; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+    .gpa-table th, .gpa-table td { padding: 8px 10px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; text-align: center; }
+    .gpa-table thead th { position: sticky; top: 0; background: #0b2a55; color: #fff; z-index: 2; }
+    .gpa-table .gpa-feat { text-align: left; position: sticky; left: 0; background: #fff; z-index: 1; min-width: 240px; }
+    .gpa-table thead .gpa-feat { background: #0b2a55; z-index: 3; }
+    .gpa-feat small { display: block; color: #94a3b8; font-size: 11px; }
+    .gpa-cat td { background: #f8fafc; text-align: left; font-weight: 800; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #0b2a55; }
+    .gpa-table td.is-off { background: #fafafa; opacity: .5; }
+    .gpa-table .form-switch { display: inline-flex; justify-content: center; padding-left: 0; margin: 0; }
+    .gpa-table .form-switch .form-check-input { margin-left: 0; cursor: pointer; }
+    .gpa-table input[type=number], .gpa-table select { max-width: 110px; margin: 0 auto; }
+    .gpa-savebar { position: sticky; bottom: 0; z-index: 5; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-top: 16px; padding: 12px 16px; background: rgba(255, 255, 255, .96); border: 1px solid #e5e7eb; border-radius: 14px; box-shadow: 0 -6px 20px rgba(15, 23, 42, .08); }
+    .gpa-dirty { font-size: 13px; color: #b45309; font-weight: 700; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+    <div>
+        <h5 class="fw-bold mb-1">Digital Growth Plans</h5>
+        <span style="font-size:13px;color:var(--text-muted);">Turn the new plans on or off, set prices, and choose what each plan includes. Changes apply to every buyer as soon as you save.</span>
+    </div>
+    <a href="{% url 'admin_content_plans' %}" class="btn btn-sm btn-outline-secondary"><i class="fa-solid fa-tags me-1"></i> Classic Plans &amp; Pricing</a>
+</div>
+
+<form method="POST" action="{% url 'admin_content_growth_plans_update' %}" id="gpaForm">
+    {% csrf_token %}
+
+    <div class="gpa-master mb-4{% if config.enabled and live_count %} is-live{% endif %}" id="gpaMaster">
+        <div>
+            <span class="gpa-status" id="gpaStatus">
+                {% if config.enabled and live_count %}<i class="fa-solid fa-circle"></i> LIVE · {{ live_count }} plan{{ live_count|pluralize }} on sale{% else %}<i class="fa-regular fa-circle"></i> OFF · buyers see classic plans{% endif %}
+            </span>
+            <div class="fw-bold mt-2">Show Growth Plans to new buyers</div>
+            <div class="text-muted" style="font-size:12.5px;">When this is OFF, or every plan below is OFF, <code>/chooseplan/</code> shows the classic Starter and Professional plans. Agents who already bought a growth plan keep it until it expires.</div>
+        </div>
+        <div class="form-check form-switch gpa-switch m-0">
+            <input class="form-check-input" type="checkbox" role="switch" id="gpaEnabled" name="enabled" value="1"{% if config.enabled %} checked{% endif %} aria-label="Show growth plans to new buyers">
+        </div>
+    </div>
+
+    <h6 class="fw-bold mb-2">Plans</h6>
+    <div class="gpa-plans mb-4">
+        {% for plan in plans %}
+        <div class="gpa-plan{% if not plan.active %} is-off{% endif %}" data-plan-card="{{ plan.slug }}">
+            <div class="d-flex justify-content-between align-items-center gap-2">
+                <h6>{{ plan.name }}</h6>
+                <div class="form-check form-switch m-0">
+                    <input class="form-check-input gpa-plan-toggle" type="checkbox" role="switch" name="{{ plan.slug }}__active" value="1" data-plan="{{ plan.slug }}"{% if plan.active %} checked{% endif %} aria-label="{{ plan.name }} on sale">
+                </div>
+            </div>
+            <span class="gpa-buyers">{{ plan.buyers }} active buyer{{ plan.buyers|pluralize }}</span>
+            <label for="price-{{ plan.slug }}">Price (₹, before GST)</label>
+            <input type="number" class="form-control form-control-sm gpa-price" id="price-{{ plan.slug }}" name="{{ plan.slug }}__price" value="{{ plan.price }}" min="1" max="1000000" step="1" required data-plan="{{ plan.slug }}">
+            <div class="gpa-total" id="total-{{ plan.slug }}">₹{{ plan.total_inr }} incl. 18% GST</div>
+            <label for="tagline-{{ plan.slug }}">Tagline</label>
+            <input type="text" class="form-control form-control-sm" id="tagline-{{ plan.slug }}" name="{{ plan.slug }}__tagline" value="{{ plan.tagline }}" maxlength="80">
+            <label for="badge-{{ plan.slug }}">Badge (optional)</label>
+            <input type="text" class="form-control form-control-sm" id="badge-{{ plan.slug }}" name="{{ plan.slug }}__badge" value="{{ plan.badge }}" maxlength="24" placeholder="e.g. Most Popular">
+            <div class="form-check form-switch mt-2 mb-0">
+                <input class="form-check-input" type="checkbox" role="switch" id="mb-{{ plan.slug }}" name="{{ plan.slug }}__money_back" value="1"{% if plan.money_back %} checked{% endif %}>
+                <label class="form-check-label m-0" for="mb-{{ plan.slug }}" style="font-size:12px;color:#334155;">MoneyBack Guarantee badge</label>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+    <div class="mb-4">
+        <label for="moneyBackNote" class="fw-bold" style="font-size:13px;">MoneyBack Guarantee terms (shown under the plans when any plan has the badge)</label>
+        <textarea class="form-control form-control-sm" id="moneyBackNote" name="money_back_note" rows="2" maxlength="300">{{ config.money_back_note }}</textarea>
+    </div>
+
+    <h6 class="fw-bold mb-2">Features in each plan</h6>
+    <p class="text-muted" style="font-size:12.5px;">Switch = included or not. Grade = marketing level. Number = minutes or daily leads (0 = not included). Website, Digital Card, Google Rank, AI Visibility, Reputation and Lead Manager also switch on the matching dashboard tools.</p>
+    <div class="gpa-table-wrap">
+        <table class="gpa-table">
+            <thead>
+                <tr>
+                    <th class="gpa-feat" scope="col">Feature</th>
+                    {% for plan in plans %}<th scope="col">{{ plan.name }}</th>{% endfor %}
+                </tr>
+            </thead>
+            <tbody>
+                {% for row in rows %}
+                {% if row.first_in_category %}
+                <tr class="gpa-cat"><td colspan="{{ plans|length|add:1 }}"><i class="{{ row.category.icon }} me-2"></i>{{ row.category.label }}</td></tr>
+                {% endif %}
+                <tr>
+                    <th class="gpa-feat" scope="row">{{ row.feature.label }}<small>{{ row.feature.hint }}</small></th>
+                    {% for cell in row.edit_cells %}
+                    {% with plan=cell.plan value=cell.value field_name=cell.name %}
+                    <td data-plan-col="{{ plan.slug }}"{% if not plan.active %} class="is-off"{% endif %}>
+                        {% if row.feature.kind == 'bool' %}
+                        <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" name="{{ field_name }}" value="1"{% if value %} checked{% endif %} aria-label="{{ row.feature.label }} in {{ plan.name }}"></div>
+                        {% elif row.feature.kind == 'grade' %}
+                        <select class="form-select form-select-sm" name="{{ field_name }}" aria-label="{{ row.feature.label }} in {{ plan.name }}">
+                            {% for grade in grades %}<option value="{{ grade }}"{% if grade == value %} selected{% endif %}>{{ grade|default:"–" }}</option>{% endfor %}
+                        </select>
+                        {% else %}
+                        <input type="number" class="form-control form-control-sm" name="{{ field_name }}" value="{{ value|default:0 }}" min="0" max="1000000" step="1" aria-label="{{ row.feature.label }} ({{ row.feature.unit }}) in {{ plan.name }}">
+                        {% endif %}
+                    </td>
+                    {% endwith %}
+                    {% endfor %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="gpa-savebar">
+        <span class="gpa-dirty" id="gpaDirty" hidden><i class="fa-solid fa-circle-exclamation me-1"></i>Unsaved changes</span>
+        <div class="d-flex gap-2 ms-auto">
+            <button type="submit" name="reset" value="1" class="btn btn-outline-secondary btn-sm" formnovalidate
+                    onclick="return confirm('Reset all 5 plans to the default prices and features? The on/off master switch stays as it is.');">
+                <i class="fa-solid fa-rotate-left me-1"></i> Reset to defaults
+            </button>
+            <button type="submit" class="btn btn-primary btn-sm px-4"><i class="fa-solid fa-floppy-disk me-1"></i> Save changes</button>
+        </div>
+    </div>
+</form>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    var form = document.getElementById('gpaForm');
+    var dirty = document.getElementById('gpaDirty');
+    var submitting = false;
+
+    function inr(n) {
+        return Number(n).toLocaleString('en-IN');
+    }
+    function liveCount() {
+        return Array.prototype.filter.call(document.querySelectorAll('.gpa-plan-toggle'), function (t) { return t.checked; }).length;
+    }
+    function refreshMaster() {
+        var on = document.getElementById('gpaEnabled').checked;
+        var count = liveCount();
+        var live = on && count > 0;
+        document.getElementById('gpaMaster').classList.toggle('is-live', live);
+        document.getElementById('gpaStatus').innerHTML = live
+            ? '<i class="fa-solid fa-circle"></i> LIVE · ' + count + ' plan' + (count === 1 ? '' : 's') + ' on sale'
+            : '<i class="fa-regular fa-circle"></i> OFF · buyers see classic plans';
+    }
+
+    document.querySelectorAll('.gpa-plan-toggle').forEach(function (toggle) {
+        toggle.addEventListener('change', function () {
+            var slug = toggle.getAttribute('data-plan');
+            document.querySelector('[data-plan-card="' + slug + '"]').classList.toggle('is-off', !toggle.checked);
+            document.querySelectorAll('[data-plan-col="' + slug + '"]').forEach(function (cell) {
+                cell.classList.toggle('is-off', !toggle.checked);
+            });
+            refreshMaster();
+        });
+    });
+    document.getElementById('gpaEnabled').addEventListener('change', refreshMaster);
+
+    document.querySelectorAll('.gpa-price').forEach(function (input) {
+        input.addEventListener('input', function () {
+            var base = Math.round(Number(input.value) || 0);
+            var total = Math.round(base + base * 0.18);
+            document.getElementById('total-' + input.getAttribute('data-plan')).textContent = '₹' + inr(total) + ' incl. 18% GST';
+        });
+    });
+
+    form.addEventListener('input', function () { dirty.hidden = false; });
+    form.addEventListener('change', function () { dirty.hidden = false; });
+    form.addEventListener('submit', function () { submitting = true; });
+    window.addEventListener('beforeunload', function (e) {
+        if (!dirty.hidden && !submitting) { e.preventDefault(); e.returnValue = ''; }
+    });
+})();
+</script>
+{% endblock %}

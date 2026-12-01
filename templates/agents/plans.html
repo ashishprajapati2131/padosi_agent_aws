@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static html_tags %}
+{% load static html_tags json_tags %}
 {% block pwa_manifest %}{% endblock %}
 {% block chatbot_widget %}{% endblock %}
 
@@ -1816,8 +1816,10 @@
         </div>
         <!-- ── End Promo Code Widget ─────────────────────────────────────── -->
 
-        <!-- Default: Plan Cards View -->
-        <div id="plansCardsView" class="plans-cards-view">
+        {% if growth_plans %}{% include "agents/partials/growth_plans.html" %}{% endif %}
+
+        <!-- Default: Plan Cards View (kept in the page but hidden while growth plans are on, so its JS still finds its elements) -->
+        <div id="plansCardsView" class="plans-cards-view"{% if growth_plans %} hidden{% endif %}>
             <div class="header-section">
                 <h1>{{ pricing_config.choose_plan_heading|default:"Start your digital journey" }}</h1>
             </div>
@@ -2007,7 +2009,7 @@
         </div><!-- /#plansCardsView -->
 
         <!-- Comparison View (hidden by default) -->
-        <div id="plansCompareView" class="plan-compare-page plans-view-hidden">
+        <div id="plansCompareView" class="plan-compare-page plans-view-hidden"{% if growth_plans %} hidden{% endif %}>
             <div class="plan-compare-hero">
                 <p class="hero-tagline">Bigger Visibility Bigger Opportunities</p>
                 <h1>Compare Plans</h1>
@@ -2551,8 +2553,21 @@
         paymentBtn.setAttribute('aria-disabled', ready ? 'false' : 'true');
     }
 
+    var growthPlans = {{ growth_plans_js|safe_json }};
+
     window.selectPlanForPayment = function (planType) {
-        if (planType === 'free_trial') {
+        if (growthPlans && growthPlans[planType]) {
+            // Shown price only; the server charges from its own config.
+            selectedPlan = {
+                type: planType,
+                name: growthPlans[planType].name,
+                price: growthPlans[planType].price,
+                total: growthPlans[planType].total
+            };
+            document.querySelectorAll('[data-gp-card]').forEach(function (card) {
+                card.classList.toggle('is-selected', card.getAttribute('data-gp-card') === planType);
+            });
+        } else if (planType === 'free_trial') {
             selectedPlan = {
                 type: 'free_trial',
                 name: currentPrices.free_trial.name,

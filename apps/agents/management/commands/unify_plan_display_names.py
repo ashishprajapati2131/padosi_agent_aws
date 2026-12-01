@@ -3,6 +3,7 @@ from django.core.management.base import BaseCommand
 
 from apps.agents.models import AgentSubscription, Invoice
 from apps.agents.services.feature_unlock import PLAN_LABELS, paid_plan_label
+from apps.agents.services.growth_plans import growth_slug_from_label
 from apps.home.models import SiteSetting
 
 
@@ -49,6 +50,9 @@ class Command(BaseCommand):
         for model, field in ((AgentSubscription, 'selected_plan'), (Invoice, 'plan_name')):
             for row in model.objects.exclude(**{f'{field}__isnull': True}).exclude(**{field: ''}):
                 old = getattr(row, field)
+                # Digital Growth Plan labels ("Growth Plan (Professional)") are not legacy names.
+                if getattr(row, 'growth_plan', None) or growth_slug_from_label(old):
+                    continue
                 new = paid_plan_label(old)
                 if new != old and new in (PLAN_LABELS['starter'], PLAN_LABELS['professional']):
                     n += 1

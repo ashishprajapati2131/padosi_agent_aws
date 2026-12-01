@@ -1,4 +1,5 @@
 from sqlalchemy import Column, Integer, String, DateTime, Numeric, ForeignKey
+from sqlalchemy.orm import deferred
 from datetime import datetime
 from fastapi_app.database import Base
 
@@ -17,5 +18,9 @@ class AgentSubscription(Base):
     status = Column(String(50), default="inactive")
     starts_at = Column(DateTime, nullable=True)
     expires_at = Column(DateTime, nullable=True)
+    # gp_* slug (Django migration agents/0046). Deferred: ordinary subscription queries never
+    # select it, so the API keeps working even if it starts before that migration has run.
+    # Only the growth-plan lookups read it, and they fail soft.
+    growth_plan = deferred(Column(String(32), nullable=True))
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

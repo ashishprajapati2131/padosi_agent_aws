@@ -28,4 +28,6 @@ urlpatterns = [
     path('admin/content/plans/update-review-growth/', content.update_review_growth, name='admin_content_plans_update_review_growth'),
     path('admin/content/plans/manage-agent/<str:plan_slug>/', content.manage_agent_preview, name='admin_content_plans_manage_agent'),
     path('admin/content/plans/manage-agent/<str:plan_slug>/toggle/', content.manage_agent_toggle, name='admin_content_plans_manage_agent_toggle'),
+    path('admin/content/growth-plans/',        content.growth_plans,        name='admin_content_growth_plans'),
+    path('admin/content/growth-plans/update/', content.update_growth_plans, name='admin_content_growth_plans_update'),
 ]

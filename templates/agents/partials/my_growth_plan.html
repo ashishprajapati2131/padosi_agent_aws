@@ -1,0 +1,40 @@
+{# Dashboard card: the Digital Growth Plan this agent bought and what it includes (live from admin config). #}
+<style>
+    .mgp { margin: 0 8px 22px; border-radius: 18px; overflow: hidden; border: 1px solid #e5e7eb; background: #fff; box-shadow: 0 6px 22px rgba(15, 23, 42, .06); }
+    .mgp-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; padding: 16px 20px; background: linear-gradient(135deg, #0b2a55, #12396f); color: #fff; }
+    .mgp-head h5 { margin: 0; font-weight: 800; font-size: 18px; color: #fff; }
+    .mgp-head small { color: #cbd5e1; }
+    .mgp-tag { background: #16a34a; color: #fff; font-size: 11px; font-weight: 800; border-radius: 999px; padding: 4px 10px; text-transform: uppercase; letter-spacing: .04em; }
+    .mgp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; padding: 16px 20px 20px; }
+    .mgp-item { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px; background: #f8fafc; }
+    .mgp-item > i { color: #12396f; width: 18px; margin-top: 3px; }
+    .mgp-item strong { display: block; font-size: 13px; color: #0f172a; }
+    .mgp-state { display: inline-block; margin-top: 3px; font-size: 11px; font-weight: 700; border-radius: 999px; padding: 1px 8px; }
+    .mgp-state.active { background: #dcfce7; color: #15803d; }
+    .mgp-state.team { background: #e0e7ff; color: #3730a3; }
+    .mgp-val { font-size: 11px; font-weight: 800; color: #12396f; margin-left: 4px; }
+</style>
+<section class="mgp" aria-labelledby="mgpTitle">
+    <div class="mgp-head">
+        <div>
+            <small>Your Digital Growth Plan</small>
+            <h5 id="mgpTitle">{{ growth_plan.name }}</h5>
+        </div>
+        <div class="text-end">
+            <span class="mgp-tag"><i class="fa-solid fa-circle-check me-1" aria-hidden="true"></i>Active</span>
+            {% if growth_plan.expires_at %}<div><small>Valid till {{ growth_plan.expires_at|date:"d M Y" }}</small></div>{% endif %}
+        </div>
+    </div>
+    <div class="mgp-grid">
+        {% for item in growth_plan_items %}
+        <div class="mgp-item">
+            <i class="{{ item.feature.icon }}" aria-hidden="true"></i>
+            <div>
+                <strong>{{ item.feature.label }}{% if item.text %}<span class="mgp-val">{{ item.text }}</span>{% endif %}</strong>
+                {% if item.status == 'active' %}<span class="mgp-state active">Active</span>
+                {% else %}<span class="mgp-state team">Active · our team sets it up for you</span>{% endif %}
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</section>

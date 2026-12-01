@@ -1,4 +1,5 @@
 """Resolve a one-time app upgrade link without burning it on a page view."""
+
 from datetime import datetime
 
 from apps.agents.models import PlanUpgradeHandoff
@@ -16,7 +17,7 @@ def peek_plan_upgrade_handoff(raw_token):
     A browser prefetch of the link must not burn the token. The token is
     marked used only after the website login succeeds.
     """
-    raw = (raw_token or '').strip()
+    raw = (raw_token or "").strip()
     if not raw or len(raw) > 128:
         return None
     now = datetime.now()
@@ -26,7 +27,7 @@ def peek_plan_upgrade_handoff(raw_token):
             used_at__isnull=True,
             expires_at__gt=now,
         )
-        .select_related('agent')
+        .select_related("agent")
         .first()
     )
 
@@ -47,8 +48,13 @@ def mark_plan_upgrade_handoff_used(row):
 def dashboard_upgrade_slug(agent, raw_upgrade):
     """Plan slug the dashboard should open, or '' when the query is not an upgrade."""
     if not agent:
-        return ''
+        return ""
+    from apps.agents.services.growth_plans import checkout_plan, is_growth_slug
+
+    if is_growth_slug(raw_upgrade):
+        # The upgrade popup itself only lists the growth plans this agent may buy.
+        return raw_upgrade.strip().lower() if checkout_plan(raw_upgrade) else ""
     target = normalize_upgrade_slug(raw_upgrade)
-    if not upgrade_target_allowed(getattr(agent, 'plan_type', ''), target):
-        return ''
+    if not upgrade_target_allowed(getattr(agent, "plan_type", ""), target):
+        return ""
     return target

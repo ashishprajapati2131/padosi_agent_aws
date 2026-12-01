@@ -411,7 +411,12 @@ def app_upgrade_handoff(request):
 
     raw = request.POST.get('token') if request.method == 'POST' else request.GET.get('token')
     row = peek_plan_upgrade_handoff(raw)
-    if row is None or row.agent is None or row.plan_slug not in ALLOWED_UPGRADE_SLUGS:
+    from apps.agents.services.growth_plans import checkout_plan as growth_checkout_plan
+
+    slug_ok = row is not None and (
+        row.plan_slug in ALLOWED_UPGRADE_SLUGS or growth_checkout_plan(row.plan_slug) is not None
+    )
+    if row is None or row.agent is None or not slug_ok:
         return _upgrade_link_expired(request)
 
     if request.method == 'GET':

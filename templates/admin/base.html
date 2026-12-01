@@ -289,6 +289,11 @@
                 <i class="fa-solid fa-tags"></i> Plans &amp; Pricing
             </a>{% endif %}
 
+            {% if 'admin_content_growth_plans' in nav_open %}<a href="{% url 'admin_content_growth_plans' %}"
+                class="menu-item {% if '/admin/content/growth-plans/' in request.path %}active{% endif %}">
+                <i class="fa-solid fa-chart-line"></i> Growth Plans
+            </a>{% endif %}
+
             {% if 'admin_content_about' in nav_open %}<a href="/admin/content/about/"
                 class="menu-item {% if '/admin/content/about/' in request.path %}active{% endif %}">
                 <i class="fa-solid fa-building-columns"></i> About Page

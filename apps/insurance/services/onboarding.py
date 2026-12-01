@@ -24,13 +24,25 @@ def create_onboarded_agent(
     razorpay_order_id,
     agent_fields=None,
     subscription_fields=None,
+    growth_plan=None,
 ):
     """Create the auth User, Agent, AgentProfile and AgentSubscription of one agent.
 
     Callers own validation, the transaction and error handling. ``agent_fields`` /
     ``subscription_fields`` carry the per-path extras (offline payment details,
-    Razorpay payment id / signature). Returns the Agent.
+    Razorpay payment id / signature). ``growth_plan`` is a growth plan dict
+    (slug, base, order_label) when one was sold; it sets the base tier and the
+    order label. Callers own its price. Returns the Agent.
     """
+    if growth_plan:
+        plan_type = growth_plan["base"]
+        selected_plan = growth_plan["order_label"]
+    else:
+        selected_plan = (
+            PLAN_LABELS["professional"]
+            if plan_type == "professional"
+            else PLAN_LABELS["starter"]
+        )
     # Insurance-portal onboarding keeps email-as-password (CLAUDE.md invariant 3).
     new_user = User.objects.create_user(
         username=email,
@@ -61,9 +73,8 @@ def create_onboarded_agent(
 
     AgentSubscription.objects.create(
         agent=agent,
-        selected_plan=PLAN_LABELS["professional"]
-        if plan_type == "professional"
-        else PLAN_LABELS["starter"],
+        selected_plan=selected_plan,
+        growth_plan=growth_plan["slug"] if growth_plan else None,
         registration_amount=amount,
         payment_status=payment_status,
         status="inactive",

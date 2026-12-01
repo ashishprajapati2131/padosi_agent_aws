@@ -34,6 +34,14 @@ from apps.agents.services.feature_unlock import (
     resolve_checkout_plan_slug,
     plan_slug_from_name,
 )
+from apps.agents.services.growth_plans import (
+    add_highlights as growth_add_highlights,
+    checkout_plan as growth_checkout_plan,
+    comparison_rows as growth_comparison_rows,
+    get_config as growth_get_config,
+    is_growth_slug,
+    live_plans as growth_live_plans,
+)
 from apps.agents.services.post_payment import queue_invoice_and_welcome
 from apps.agents.services.razorpay_checkout import (
     checkout_payload,
@@ -1258,6 +1266,8 @@ def chooseplan(request):
     )
 
     scratch_popup = _normalize_scratch_popup(pricing_config.get("scratch_popup"))
+    # Empty list → the classic Starter/Professional cards render unchanged.
+    growth_plans = growth_add_highlights(growth_live_plans())
 
     context = {
         "draft": agent,  # Pass agent as draft to avoid template changes
@@ -1327,6 +1337,21 @@ def chooseplan(request):
         "compare_prof_show_strike": compare_prof_show_strike,
         "scratch_popup": scratch_popup,
         "scratch_popup_json": json.dumps(scratch_popup),
+        "growth_plans": growth_plans,
+        "growth_rows": growth_comparison_rows(growth_plans) if growth_plans else [],
+        "growth_money_back_note": (
+            growth_get_config()["money_back_note"]
+            if any(p["money_back"] for p in growth_plans)
+            else ""
+        ),
+        "growth_plans_js": {
+            p["slug"]: {
+                "name": f"{p['name']} Plan",
+                "price": p["price"],
+                "total": p["total"],
+            }
+            for p in growth_plans
+        },
         "hide_site_nav": True,
         "hide_footer": True,
         "hide_chatbot": True,
@@ -1377,15 +1402,28 @@ def _activate_paid_subscription(
         is_renewal = (
             is_upgrade and not is_trial and _nps(agent.plan_type or "") == plan_type
         )
+        if is_renewal:
+            # Same base tier is not enough: moving between growth plans (or classic ↔ growth)
+            # is a plan change that starts a fresh year, not a renewal that stacks days.
+            current_growth = (
+                AgentSubscription.objects.filter(
+                    agent=agent, status="active", payment_status="completed"
+                )
+                .exclude(pk=subscription.pk)
+                .order_by("-expires_at", "-id")
+                .values_list("growth_plan", flat=True)
+                .first()
+            )
+            is_renewal = (current_growth or "") == (subscription.growth_plan or "")
 
         trial_config = SiteSetting.get_value("trial_plan_config", {"duration_days": 30})
         trial_days = int(trial_config.get("duration_days", 30))
         trial_days = _trial_days_for(subscription, trial_days)
         sub_expiry = timezone.now() + timezone.timedelta(days=365)
 
-        if is_renewal:
-            # Extend from the current active subscription's expiry so early
-            # renewals don't lose remaining days.
+        if is_upgrade and not is_trial:
+            # Days already paid for are never lost: a renewal adds a year after the
+            # current expiry; a step up to another paid plan adds the days left on top.
             prev_sub = (
                 AgentSubscription.objects.filter(
                     agent=agent, status="active", payment_status="completed"
@@ -1394,12 +1432,12 @@ def _activate_paid_subscription(
                 .order_by("-expires_at")
                 .first()
             )
-            if (
-                prev_sub
-                and prev_sub.expires_at
-                and prev_sub.expires_at > timezone.now()
-            ):
-                sub_expiry = prev_sub.expires_at + timezone.timedelta(days=365)
+            now = timezone.now()
+            if prev_sub and prev_sub.expires_at and prev_sub.expires_at > now:
+                if is_renewal:
+                    sub_expiry = prev_sub.expires_at + timezone.timedelta(days=365)
+                elif (prev_sub.registration_amount or 0) > 0:  # a free trial row carries nothing
+                    sub_expiry = now + timezone.timedelta(days=365) + (prev_sub.expires_at - now)
 
         if is_trial:
             agent.plan_type = "free_trial"
@@ -1684,6 +1722,21 @@ def _agent_register_complete_impl(request):
 
     raw_plan_type = data.get("plan_type")
     client_plan_name = data.get("plan_name")
+    # Digital Growth Plan: price and name come only from server config, and only
+    # while admin has that plan on sale (a stale page cannot buy a switched-off plan).
+    growth_plan = None
+    if is_growth_slug(raw_plan_type):
+        growth_plan = growth_checkout_plan(raw_plan_type)
+        if not growth_plan:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "message": "This plan is not available right now. Please refresh and choose again.",
+                },
+                status=400,
+            )
+        raw_plan_type = growth_plan["base"]
+        client_plan_name = None
     plan_type = resolve_checkout_plan_slug(raw_plan_type, client_plan_name)
     # plan_name is stored as subscription.selected_plan and later decides which
     # plan gets activated, so it must name the plan being priced here. The
@@ -1793,7 +1846,16 @@ def _agent_register_complete_impl(request):
     starter_full = float(starter_cfg["full_price"])
     prof_full = float(prof_cfg["full_price"])
 
-    if plan_type == "free_trial":
+    if growth_plan:
+        total_amount = growth_plan["total"]
+        plan_name = growth_plan["order_label"]
+        logger.info(
+            "Growth plan checkout: plan=%s base=%s total=%s",
+            growth_plan["slug"],
+            growth_plan["price"],
+            total_amount,
+        )
+    elif plan_type == "free_trial":
         if has_free_trial_promo and promo_obj:
             if promo_obj.trial_price_override is not None:
                 trial_base_price = float(promo_obj.trial_price_override)
@@ -1917,12 +1979,14 @@ def _agent_register_complete_impl(request):
         # _order_plan_slug() then falls back to agent.plan_type, set below.
         plan_name = _CANONICAL_PLAN_NAMES.get(plan_type, plan_name)
 
-    if plan_type in _PAID_PLAN_NAMES:
+    if plan_type in _PAID_PLAN_NAMES and not growth_plan:
         plan_name = _PAID_PLAN_NAMES[plan_type]
 
     # Store / count a promo only when it actually changed this plan's price:
     # an invalid or other-plan code used to be saved and later counted.
-    if plan_type == "free_trial":
+    if growth_plan:
+        promo_applied = False  # growth plans have a fixed price; promos never apply
+    elif plan_type == "free_trial":
         promo_applied = has_free_trial_promo
     elif (
         plan_type in ("starter", "professional")
@@ -1943,6 +2007,8 @@ def _agent_register_complete_impl(request):
         "email": str(getattr(draft, "email", "") or ""),
         "plan_type": str(plan_type),
     }
+    if growth_plan:
+        order_notes["growth_plan"] = growth_plan["slug"]
     razorpay_order_id, mock_checkout = create_checkout_order(
         amount_paise,
         f"agent_draft_{draft.pk}_{int(time.time())}",
@@ -2076,6 +2142,7 @@ def _agent_register_complete_impl(request):
             )
             if subscription:
                 subscription.selected_plan = plan_name or plan_type
+                subscription.growth_plan = growth_plan["slug"] if growth_plan else None
                 subscription.promo_code = stored_promo_code
                 subscription.registration_amount = total_amount
                 subscription.razorpay_order_id = razorpay_order_id
@@ -2086,6 +2153,7 @@ def _agent_register_complete_impl(request):
                 subscription = AgentSubscription.objects.create(
                     agent=agent,
                     selected_plan=plan_name or plan_type,
+                    growth_plan=growth_plan["slug"] if growth_plan else None,
                     promo_code=stored_promo_code,
                     registration_amount=total_amount,
                     payment_status="pending",

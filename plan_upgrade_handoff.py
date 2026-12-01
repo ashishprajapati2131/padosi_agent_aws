@@ -34,6 +34,18 @@ def plan_rank(slug):
     return PLAN_RANK.get(normalize_upgrade_slug(slug), 0)
 
 
+def growth_upgrade_allowed(plan_price, plan_base, held_price, current_plan, trial_or_unpaid=False):
+    """May an agent buy this Digital Growth Plan? Only a step up (website and app use this one rule).
+
+    held_price: price of the growth plan the agent already holds (0/None when none).
+    """
+    if trial_or_unpaid:
+        return True
+    if held_price:
+        return plan_price > held_price
+    return plan_rank(plan_base) >= plan_rank(current_plan)
+
+
 def upgrade_target_allowed(current_plan, target_slug):
     """True when target is a paid plan strictly above the agent's current plan."""
     target = normalize_upgrade_slug(target_slug)

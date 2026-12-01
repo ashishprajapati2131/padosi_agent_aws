@@ -197,7 +197,7 @@ class LiafiFlowTests(unittest.TestCase):
 
         menu = self.say("4")
         self.assertIn(f"1️⃣ *{plans['professional']['name']}*", menu)
-        self.assertIn(f"2️⃣ *{plans['starter']['name']}* — ₹{plans['starter']['total']}", menu)
+        self.assertIn(f"2️⃣ *{plans['starter']['name']}* — ₹{plans['starter']['total']:,}", menu)
         self.assertIn("Choose your plan", self.say("9"))  # not a plan number: menu again
 
         reply = self.say("2")

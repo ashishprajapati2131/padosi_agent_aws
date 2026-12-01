@@ -159,7 +159,11 @@ def _order_plan_slug(subscription, agent):
     an upgrade whenever a plan display name did not parse.
     """
     from apps.agents.services.feature_unlock import normalize_plan_slug, PLAN_SLUGS
+    from apps.agents.services.growth_plans import PLAN_BY_SLUG
 
+    growth = PLAN_BY_SLUG.get(getattr(subscription, "growth_plan", None) or "")
+    if growth:
+        return growth["base"]
     slug = plan_slug_from_name(getattr(subscription, "selected_plan", "") or "")
     if slug:
         return slug

@@ -8,6 +8,7 @@ from fastapi_app.models.subscription_plan import SubscriptionPlan
 from fastapi_app.models.agent_subscription import AgentSubscription
 from fastapi_app.models.site_setting import SiteSetting
 from fastapi_app.models.referral_code import ReferralCode
+from fastapi_app.services import growth_plans
 from fastapi_app.services.plan_pricing import (
     MOBILE_PLAN_SLUGS,
     allowed_platforms,
@@ -165,6 +166,8 @@ class PlanService:
                     "url": str(link.get("url") or ""),
                 })
 
+        growth_items, current_growth, money_back_note = self._growth_plans(agent)
+
         return PlansListResponse(
             success=True,
             agent_current_plan=agent_current_plan,
@@ -173,7 +176,24 @@ class PlanService:
             followed_platforms=followed,
             social_links=links,
             plans=plan_items,
+            growth_plans_enabled=bool(growth_items),
+            growth_plans=growth_items,
+            current_growth_plan=current_growth,
+            money_back_note=money_back_note if any(p["money_back"] for p in growth_items) else "",
         )
+
+    def _growth_plans(self, agent: Optional[Agent]):
+        """Live growth plans + the agent's held one. Kept apart from `plans` (old builds expect two)."""
+        try:
+            config = growth_plans.load_growth_config(self.db)
+            items = growth_plans.growth_plan_items(config)
+            current = growth_plans.current_growth_slug(self.db, agent)
+        except Exception:
+            # Classic plans must still load if the growth lookup fails (e.g. column not migrated yet).
+            logger.exception("Growth plans could not be loaded for the app plans list")
+            self.db.rollback()
+            return [], None, ""
+        return items, current, config["money_back_note"]
 
     def record_scratch(self, agent: Agent, plan_slug: str) -> PlansListResponse:
         slug = normalize_plan_slug(plan_slug)

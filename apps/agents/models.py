@@ -846,6 +846,8 @@ class AgentSubscription(models.Model):
         db_constraint=False,
     )
     selected_plan = models.CharField(max_length=255)
+    # Digital Growth Plan slug (gp_*) bought on this order; empty for classic plans.
+    growth_plan = models.CharField(max_length=32, null=True, blank=True)
     promo_code = models.CharField(max_length=255, null=True, blank=True)
     registration_amount = models.DecimalField(max_digits=10, decimal_places=2)
     # Indexed: every checkout callback, webhook and recovery looks rows up by these.

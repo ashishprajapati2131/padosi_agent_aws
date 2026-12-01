@@ -1,5 +1,5 @@
 from pydantic import BaseModel
-from typing import List, Optional
+from typing import Any, List, Optional
 from datetime import datetime
 
 
@@ -83,6 +83,7 @@ class PlanUpgradeStatusResponse(BaseModel):
     current_plan_type: Optional[str] = None
     suggested_plan_slug: Optional[str] = None
     allowed_plan_slugs: List[str] = []
+    allowed_growth_slugs: List[str] = []
 
 
 class PlanUpgradeHandoffResponse(BaseModel):
@@ -90,6 +91,31 @@ class PlanUpgradeHandoffResponse(BaseModel):
     url: str
     expires_in: int
     plan_slug: str
+
+
+class GrowthPlanFeature(BaseModel):
+    key: str
+    label: str
+    hint: str = ""
+    category: str
+    kind: str  # bool | grade | number
+    value: Any = None
+    display_text: str = ""
+    is_included: bool = False
+
+
+class GrowthPlanSchema(BaseModel):
+    slug: str
+    name: str
+    tagline: str = ""
+    badge: str = ""
+    money_back: bool = False  # show the "MoneyBack Guarantee*" badge; terms in money_back_note
+    base_price: float
+    gst_amount: float
+    final_price_inclusive_gst: float
+    formatted_price: str
+    formatted_final_price: str
+    features: List[GrowthPlanFeature] = []
 
 
 class PlansListResponse(BaseModel):
@@ -100,3 +126,7 @@ class PlansListResponse(BaseModel):
     followed_platforms: List[str] = []
     social_links: List[SocialLink] = []
     plans: List[PlanItemSchema] = []
+    growth_plans_enabled: bool = False
+    growth_plans: List[GrowthPlanSchema] = []
+    current_growth_plan: Optional[str] = None
+    money_back_note: str = ""

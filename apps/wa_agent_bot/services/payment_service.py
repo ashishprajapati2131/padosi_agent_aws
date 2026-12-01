@@ -31,6 +31,8 @@ from apps.agents.services.razorpay_checkout import (
     razorpay_client,
 )
 from apps.agents.services.post_payment import queue_invoice_and_welcome
+from apps.agents.services import growth_plans
+from apps.agents.views.registration_common import _deactivate_superseded_subscriptions
 from apps.wa_agent_bot.models import WaBotSession
 from apps.wa_agent_bot.services.message_sender import send_text_message
 from apps.wa_agent_bot.services.registration_handler import (
@@ -60,11 +62,30 @@ _DEFAULT_PRICING = {
 }
 
 
+def _growth_entry(plan):
+    """A live Digital Growth Plan in the bot's plan-dict shape (keyed by its gp_ slug)."""
+    return {
+        "key": plan["slug"],
+        "name": plan["name"],
+        "base": float(plan["price"]),
+        "gst": plan["gst"],
+        "total": plan["total"],
+        "duration_days": 365,
+        "description": plan["tagline"],
+        "features": [],
+    }
+
+
 def get_available_plans():
     """
     Fetch plans and pricing configured in the database / site settings (admin panel).
     Calculates base, 18% GST, and final inclusive amounts.
+    While Digital Growth Plans are live they replace the classic two (same as /chooseplan/).
     """
+    growth = growth_plans.live_plans()
+    if growth:
+        return {p["slug"]: _growth_entry(p) for p in growth}
+
     try:
         pricing_config = SiteSetting.get_value("pricing_config", _DEFAULT_PRICING)
     except Exception:
@@ -127,6 +148,21 @@ def format_plan_selection_message():
     Generate the WhatsApp message prompting the agent to choose their membership plan.
     """
     plans = get_available_plans()
+    if "starter" not in plans:  # growth plans are live
+        lines = [
+            f"{i}\ufe0f\u20e3 *{p['name']}* \u2014 \u20b9{growth_plans.inr(p['total'])} (incl. 18% GST)\n"
+            f"   \u2728 {p['description']}\n"
+            for i, p in enumerate(plans.values(), 1)
+        ]
+        return (
+            "\U0001f31f *Choose Your Digital Growth Plan*\n"
+            "\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\n\n"
+            + "\n".join(lines)
+            + "\n\u23f1\ufe0f *Validity:* 1 Year\n"
+            "\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\n"
+            f"Reply with the plan number (1-{len(plans)}) to select your plan.\n"
+            "_(Or reply *back* to edit your details)_"
+        )
     starter = plans["starter"]
     prof = plans["professional"]
 
@@ -302,17 +338,26 @@ def create_plan_payment_link(session, plan_key):
         gst: float
         agent: Agent
     """
-    plans = get_available_plans()
-    if plan_key not in plans:
-        plan_key = "starter"
-
-    plan = plans[plan_key]
+    # Growth plans: re-priced here from the admin config, never from the menu the user saw.
+    growth = None
+    if growth_plans.is_growth_slug(plan_key):
+        growth = growth_plans.checkout_plan(plan_key)
+        plan = _growth_entry(growth) if growth else None
+    else:
+        plans = get_available_plans()
+        if plan_key not in plans:
+            plan_key = "starter"
+        plan = plans.get(plan_key)  # None when growth plans replaced the classic ones
+    if not plan:
+        return {"success": False, "error": "plan_unavailable"}
     site_url = bot_site_url()
 
     # Create / update Agent in pending_payment status
     try:
         agent, user, temp_password = create_or_update_pending_agent(
-            session.registration_data, plan_key, owner_agent=session.agent
+            session.registration_data,
+            growth["base"] if growth else plan_key,  # activation normalises plan_type: never a gp_ slug
+            owner_agent=session.agent,
         )
     except EmailAlreadyTaken:
         return {"success": False, "error": "email_taken"}
@@ -346,7 +391,8 @@ def create_plan_payment_link(session, plan_key):
     # Create pending AgentSubscription
     subscription = AgentSubscription.objects.create(
         agent=agent,
-        selected_plan=plan["name"],
+        selected_plan=growth["order_label"] if growth else plan["name"],
+        growth_plan=growth["slug"] if growth else None,
         registration_amount=Decimal(str(plan["total"])),
         payment_status="pending",
         status="inactive",
@@ -505,6 +551,10 @@ def activate_agent_subscription_after_payment(
         agent = subscription.agent
         now = timezone.now()
 
+        # The plan paid for is on the order: a later plan switch may have changed agent.plan_type.
+        if subscription.growth_plan in growth_plans.PLAN_BY_SLUG:
+            agent.plan_type = growth_plans.PLAN_BY_SLUG[subscription.growth_plan]["base"]
+
         # Determine duration
         plan_slug = normalize_plan_slug(agent.plan_type or subscription.selected_plan)
         duration_days = 30 if plan_slug == "free_trial" else 365
@@ -530,6 +580,7 @@ def activate_agent_subscription_after_payment(
         if signature:
             subscription.razorpay_signature = signature
         subscription.save()
+        _deactivate_superseded_subscriptions(agent, subscription.pk)  # same as the web activation
 
         # 2. Update Agent Status to pending_approval (Admin must approve before it becomes active, matching website flow)
         # An already-approved agent (renewal/upgrade) must not be demoted back into the approval queue.

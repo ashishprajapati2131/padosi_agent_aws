@@ -1450,3 +1450,129 @@ def update_invite_studio(request):
         messages.success(request, 'Invite & Share Studio content updated successfully.')
 
     return redirect('admin_content_invite_studio')
+
+
+def growth_plans(request):
+    """Digital Growth Plans editor: master switch, plan on/off, price and per-feature values."""
+    from django.db.models import Count
+
+    from apps.agents.models import AgentSubscription
+    from apps.agents.services import growth_plans as gp
+
+    admin_id = _get_admin_from_session(request)
+    if not admin_id:
+        return redirect("admin_login")
+
+    config = gp.get_config()
+    plans = gp.all_plans(config)
+    buyers = dict(
+        AgentSubscription.objects.filter(
+            growth_plan__startswith=gp.GROWTH_PREFIX,
+            payment_status="completed",
+            status="active",
+        )
+        .values_list("growth_plan")
+        .annotate(n=Count("id"))
+    )
+    for plan in plans:
+        plan["buyers"] = buyers.get(plan["slug"], 0)
+    rows = gp.comparison_rows(plans)
+    for row in rows:
+        key = row["feature"]["key"]
+        row["edit_cells"] = [
+            {
+                "plan": plan,
+                "value": plan["features"].get(key),
+                "name": f"{plan['slug']}__f__{key}",
+            }
+            for plan in plans
+        ]
+    return render(
+        request,
+        "admin/content/growth_plans.html",
+        {
+            "config": config,
+            "plans": plans,
+            "rows": rows,
+            "grades": gp.GRADES,
+            "live_count": len(gp.live_plans(config)),
+        },
+    )
+
+
+@require_POST
+def update_growth_plans(request):
+    from apps.agents.services import growth_plans as gp
+
+    admin_id = _get_admin_from_session(request)
+    if not admin_id:
+        return redirect("admin_login")
+
+    if request.POST.get("reset") == "1":
+        config = gp.default_config()
+        config["enabled"] = gp.get_config()["enabled"]
+        gp.save_config(config)
+        AdminActivityLog.log(
+            "Reset Digital Growth Plans to default features and prices",
+            "SiteSetting",
+            request=request,
+        )
+        messages.success(
+            request, "Growth plans reset to the default prices and features."
+        )
+        return redirect("admin_content_growth_plans")
+
+    post = request.POST
+    raw = {
+        "enabled": post.get("enabled") == "1",
+        "money_back_note": post.get("money_back_note", ""),
+        "plans": {},
+    }
+    errors = []
+    for plan in gp.PLANS:
+        slug = plan["slug"]
+        price = (post.get(f"{slug}__price") or "").strip()
+        if not price.isdigit() or not 1 <= int(price) <= gp.MAX_PRICE:
+            errors.append(
+                f"{plan['name']}: price must be a whole number from 1 to {gp.inr(gp.MAX_PRICE)}."
+            )
+        raw["plans"][slug] = {
+            "active": post.get(f"{slug}__active") == "1",
+            "money_back": post.get(f"{slug}__money_back") == "1",
+            "price": price,
+            "tagline": post.get(f"{slug}__tagline", ""),
+            "badge": post.get(f"{slug}__badge", ""),
+            "features": {
+                feature["key"]: post.get(f"{slug}__f__{feature['key']}", "")
+                for feature in gp.FEATURES
+            },
+        }
+    if errors:
+        for error in errors:
+            messages.error(request, error)
+        return redirect("admin_content_growth_plans")
+
+    before = gp.get_config()
+    gp.save_config(raw)
+    saved = gp.get_config()
+    live = [p["name"] for p in gp.live_plans(saved)]
+    # Price changes are money: keep old -> new in the audit log.
+    repriced = [
+        f"{p['name']} {gp.inr(before['plans'][p['slug']]['price'])} -> {gp.inr(saved['plans'][p['slug']]['price'])}"
+        for p in gp.PLANS
+        if before["plans"][p["slug"]]["price"] != saved["plans"][p["slug"]]["price"]
+    ]
+    AdminActivityLog.log(
+        f"Updated Digital Growth Plans (switch {'ON' if saved['enabled'] else 'OFF'}; live: {', '.join(live) or 'none'})",
+        "SiteSetting",
+        details={"price_changes": repriced} if repriced else None,
+        request=request,
+    )
+    if live:
+        messages.success(request, f"Saved. Buyers now see: {', '.join(live)}.")
+    else:
+        messages.success(
+            request,
+            "Saved. Growth plans are off, so buyers see the classic Starter and Professional plans.",
+        )
+    return redirect("admin_content_growth_plans")

@@ -296,17 +296,47 @@ def _apply_form(session, answers):
     return reply
 
 
+# Digital Growth Plans offered to LIAFI agents: every live plan except Limited Edition,
+# with Professional (₹14,999) pre-selected for the first payment link.
+LIAFI_HIDDEN_GROWTH_PLANS = frozenset({"gp_limited"})
+LIAFI_DEFAULT_GROWTH_PLAN = "gp_professional"
+
+
 def _plans_by_price():
-    """Plans from Admin → Plans & Pricing, highest first: the first is the LIAFI default."""
+    """Plans the LIAFI flow offers.
+
+    Growth plans live: cheapest first, without Limited Edition. Classic plans:
+    highest first, as before.
+    """
+    from apps.agents.services.growth_plans import is_growth_slug
+
     from .payment_service import get_available_plans
 
-    return sorted(get_available_plans().values(), key=lambda p: p["total"], reverse=True)
+    plans = list(get_available_plans().values())
+    if any(is_growth_slug(p["key"]) for p in plans):
+        plans = [p for p in plans if p["key"] not in LIAFI_HIDDEN_GROWTH_PLANS]
+        return sorted(plans, key=lambda p: p["total"])
+    return sorted(plans, key=lambda p: p["total"], reverse=True)
 
 
-def _plan_menu(lang):
+def _default_plan(plans):
+    """Plan of the first payment link: Professional growth plan when offered, else the first."""
+    for plan in plans:
+        if plan["key"] == LIAFI_DEFAULT_GROWTH_PLAN:
+            return plan
+    return plans[0] if plans else None
+
+
+def _plan_menu(lang, session=None):
+    from apps.agents.services.growth_plans import inr
+
     plans = _plans_by_price()
-    lines = [f"{i}️⃣ *{p['name']}* — ₹{p['total']}" for i, p in enumerate(plans, 1)]
-    choices = [(f"plan:{i}", p["name"], f"₹{p['total']}") for i, p in enumerate(plans, 1)]
+    current = ((session.registration_data or {}).get("plan_name") if session else "") or ""
+    lines = [
+        f"{i}️⃣ *{p['name']}* — ₹{inr(p['total'])}" + (" ✅" if current and p["name"] == current else "")
+        for i, p in enumerate(plans, 1)
+    ]
+    choices = [(f"plan:{i}", p["name"], f"₹{inr(p['total'])}") for i, p in enumerate(plans, 1)]
     return with_choices(_t(lang, "choosePlan") + "\n\n" + "\n".join(lines), choices, "Plans")
 
 
@@ -507,7 +537,7 @@ def handle(session, text, text_lower):
     if step == "plan":
         plans = _plans_by_price()
         if not (text.isdigit() and 1 <= int(text) <= len(plans)):
-            return _plan_menu(lang)
+            return _plan_menu(lang, session)
         return _make_payment_link(session, lang, plans[int(text) - 1]["key"])
 
     _set_step(session, "menu")
@@ -556,7 +586,13 @@ def _reserve_profile(session, lang):
     """Create the agent + Razorpay link (pending payment) and send the profile-reserved message."""
     from .payment_service import create_plan_payment_link
 
-    info = create_plan_payment_link(session, _plans_by_price()[0]["key"])
+    default = _default_plan(_plans_by_price())
+    if default is None:
+        return _contacts(lang)
+    info = create_plan_payment_link(session, default["key"])
+    if info.get("error") == "plan_unavailable":  # switched off between menu and link
+        _set_step(session, "plan")
+        return _plan_menu(lang)
     if not info.get("success"):
         # Only failure mode is an email owned by another account: ask for a different one.
         _set_step(session, "email")
@@ -593,7 +629,7 @@ def _handle_profile_menu(session, text_lower, lang):
         return _profile_menu(lang, _contacts(lang))
     if text_lower in ("4", "plan", "change plan", "change"):
         _set_step(session, "plan")
-        return _plan_menu(lang)
+        return _plan_menu(lang, session)
     return _profile_menu(lang)
 
 
@@ -602,6 +638,9 @@ def _make_payment_link(session, lang, plan_key):
     from .payment_service import create_plan_payment_link
 
     info = create_plan_payment_link(session, plan_key)
+    if info.get("error") == "plan_unavailable":  # switched off between menu and link
+        _set_step(session, "plan")
+        return _plan_menu(lang)
     _set_step(session, "profile")
     if not info.get("success"):
         return _profile_menu(lang, _contacts(lang))
@@ -870,7 +909,7 @@ def costing(liafi_analytics, now=None):
     rates = cost_rates()
     per_msg = rates["service_rate"] * (1 + rates["gst_pct"] / 100)
     plans = _plans_by_price()
-    plan = plans[0] if plans else {"name": "-", "total": 0}
+    plan = _default_plan(plans) or {"name": "-", "total": 0}
     msgs_form = sum(step[1] for step in RUN_STEPS)
     msgs_typed = sum(step[2] for step in RUN_STEPS)
     one_run = {

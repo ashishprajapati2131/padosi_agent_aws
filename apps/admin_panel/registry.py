@@ -237,6 +237,8 @@ ROUTE_PERMISSIONS = {
     "admin_content_plans_update_review_growth": "content",
     "admin_content_plans_manage_agent": "content",
     "admin_content_plans_manage_agent_toggle": "content",
+    "admin_content_growth_plans": "content",
+    "admin_content_growth_plans_update": "content",
     "admin_settings_homepage": "content",
     "admin_settings_homepage_update": "content",
     "admin_settings_hero_section": "content",

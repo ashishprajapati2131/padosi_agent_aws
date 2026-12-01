@@ -1,0 +1,246 @@
+{% comment %}
+Digital Growth Plans on /chooseplan/ (shown instead of the classic cards while admin has them on).
+Desktop: the same plan table as the printed "Digital Growth Plans" sheet. Phones: swipeable cards,
+with that table one tap away.
+{% endcomment %}
+<style>
+    .gp-wrap { --gp-navy: #0b2a55; --gp-navy-2: #12396f; --gp-green: #15803d; --gp-green-2: #1f9d4c; --gp-green-soft: #e3f6e8; --gp-line: #e2e8f0; --gp-muted: #64748b; color: #0f172a; }
+    /* Break out of the narrow plans container so the full table fits on desktop. */
+    .gp-wrap { width: min(1320px, 97vw); position: relative; left: 50%; transform: translateX(-50%); }
+
+    .gp-hero { text-align: center; margin: 4px auto 22px; }
+    .gp-hero h1 { font-size: clamp(22px, 3.4vw, 38px); font-weight: 800; color: var(--gp-navy); margin: 0; letter-spacing: -0.02em; }
+    .gp-hero-line { width: 220px; max-width: 40%; height: 4px; border-radius: 4px; background: var(--gp-green); margin: 10px auto 10px; }
+    .gp-hero p { color: var(--gp-muted); font-size: 14px; margin: 0; }
+
+    .gp-trial { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin: 0 auto 20px; max-width: 760px; padding: 14px 18px; border-radius: 16px; border: 1.5px solid #10b981; background: linear-gradient(135deg, #ecfdf5, #fff); }
+    .gp-trial-icon { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: #10b981; color: #fff; font-size: 18px; flex: none; }
+    .gp-trial-text { flex: 1; min-width: 200px; }
+    .gp-trial-text strong { display: block; color: #065f46; font-size: 15px; }
+    .gp-trial-text span { color: #047857; font-size: 13px; }
+    .gp-trial-btn { border: 0; border-radius: 12px; padding: 10px 18px; font-weight: 800; background: #10b981; color: #fff; }
+
+    /* ---------- Plan table (printed sheet layout) ---------- */
+    .gp-table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; padding-top: 14px; }
+    .gp-table { width: 100%; min-width: 980px; border-collapse: separate; border-spacing: 0; font-size: 13px; }
+    .gp-table th, .gp-table td { padding: 7px 10px; vertical-align: middle; }
+    .gp-table tbody td.gp-cell { text-align: center; border-bottom: 1px solid #edf1f5; border-left: 1px solid #edf1f5; background: #fff; }
+    .gp-table tbody tr:last-child td { border-bottom: 0; }
+
+    .gp-solutions { background: var(--gp-navy); color: #fff; border-radius: 18px 0 0 0; padding: 18px 22px !important; text-align: left; }
+    .gp-solutions strong { font-size: 26px; font-weight: 800; }
+    .gp-solutions span { font-size: 16px; font-weight: 500; margin-left: 8px; opacity: .9; }
+
+    .gp-plan-th { position: relative; background: var(--gp-navy); color: #fff; text-align: center; border-left: 3px solid #fff; padding: 12px 8px 10px !important; border-radius: 14px 14px 0 0; min-width: 150px; }
+    .gp-plan-th.is-mb { background: linear-gradient(180deg, var(--gp-green-2), var(--gp-green)); }
+    .gp-plan-name { font-size: 20px; font-weight: 800; line-height: 1.1; }
+    .gp-plan-price { display: inline-block; margin-top: 7px; background: #fff; color: #0f172a; border-radius: 999px; padding: 3px 14px; font-size: 17px; font-weight: 800; white-space: nowrap; }
+    .gp-plan-price small { font-size: 11px; font-weight: 700; }
+    .gp-mb { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 11.5px; font-weight: 700; line-height: 1.1; text-align: left; }
+    .gp-mb i { font-size: 20px; color: #bbf7d0; }
+    .gp-ribbon { position: absolute; top: -12px; left: 50%; transform: translateX(-50%); white-space: nowrap; background: #f59e0b; color: #fff; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; padding: 3px 10px; border-radius: 999px; }
+
+    /* height:1px lets the tile's height:100% fill the whole rowspan (Chrome/Safari/Firefox). */
+    .gp-cat-cell { width: 190px; height: 1px; padding: 4px 8px 4px 0 !important; border-bottom: 0 !important; }
+    .gp-cat-tile { display: flex; align-items: center; gap: 12px; height: 100%; min-height: 64px; padding: 12px 14px; border-radius: 12px; border: 1px solid #e5eaf0; box-shadow: 0 2px 6px rgba(15, 23, 42, .05); }
+    .gp-cat-tile > i { font-size: 32px; flex: none; width: 40px; text-align: center; }
+    .gp-cat-tile strong { display: block; font-size: 17px; font-weight: 800; color: var(--gp-navy); line-height: 1.15; }
+    .gp-cat-tile span { display: block; font-size: 12.5px; color: #334155; line-height: 1.25; margin-top: 2px; }
+    .tone-blue { background: #ecf4fd; } .tone-blue > i { color: var(--gp-navy); }
+    .tone-red { background: #fdeff0; } .tone-red > i { color: #dc2626; }
+    .tone-sky { background: #eef5fd; } .tone-sky > i { color: #dc2626; }
+    .tone-purple { background: #f3f0fc; } .tone-purple > i { color: #dc2626; }
+    .tone-orange { background: #fff5ea; } .tone-orange > i { color: #dc2626; }
+    .tone-green { background: #ecf8ee; } .tone-green > i { color: var(--gp-green); }
+    .tone-white { background: #fff; } .tone-white > i { color: var(--gp-green); }
+
+    .gp-feature { text-align: left; border-bottom: 1px solid #edf1f5; background: #fff; min-width: 270px; }
+    .gp-feature-in { display: flex; align-items: center; gap: 10px; }
+    .gp-feature-in > i { width: 22px; text-align: center; font-size: 18px; color: var(--gp-navy); flex: none; }
+    .gp-feature-in .fa-google { color: #4285f4; }
+    .gp-feature-in .fa-whatsapp { color: #25d366; }
+    .gp-feature-in .fa-instagram { color: #e1306c; }
+    .gp-feature-in .fa-crosshairs { color: #ef4444; }
+    .gp-avatar { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; flex: none; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(15, 23, 42, .2); }
+    .gp-feature strong { display: block; font-size: 13.5px; font-weight: 800; color: #0f172a; line-height: 1.2; }
+    .gp-feature small { display: block; font-size: 11.5px; color: #475569; line-height: 1.2; }
+
+    .gp-yes { color: var(--gp-green); font-size: 20px; }
+    .gp-no { color: #1e293b; font-weight: 800; font-size: 18px; }
+    .gp-grade { font-weight: 800; font-size: 17px; color: #0f172a; }
+    .gp-pill { display: inline-block; font-weight: 800; color: #0f172a; background: var(--gp-green-soft); border-radius: 999px; padding: 4px 14px; white-space: nowrap; }
+    .gp-table tbody .gp-row-highlight td.gp-cell, .gp-table .gp-row-highlight .gp-feature { background: var(--gp-green-soft); }
+    .gp-row-highlight .gp-num { font-weight: 800; font-size: 17px; }
+    .gp-row-highlight .gp-feature strong { font-size: 15px; }
+
+    .gp-choose-row td { padding-top: 12px !important; background: transparent !important; border: 0 !important; }
+    .gp-choose { width: 100%; border: 0; border-radius: 12px; padding: 11px 12px; font-weight: 800; font-size: 14px; background: var(--gp-navy); color: #fff; transition: filter .15s ease; }
+    .gp-choose.is-mb { background: var(--gp-green); }
+    .gp-choose:hover { filter: brightness(1.12); }
+    .gp-choose:focus-visible, .gp-trial-btn:focus-visible, .gp-compare-toggle button:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+    .gp-table .is-selected.gp-plan-th { box-shadow: inset 0 0 0 3px #fbbf24; }
+
+    .gp-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+    .gp-pillars { display: grid; grid-template-columns: repeat(3, 1fr); align-items: center; margin-top: 22px; background: linear-gradient(180deg, var(--gp-navy-2), var(--gp-navy)); border-radius: 999px; padding: 14px 24px; color: #fff; text-align: center; font-weight: 800; font-size: 17px; box-shadow: 0 8px 20px rgba(11, 42, 85, .25); }
+    .gp-pillars > div + div { border-left: 2px solid rgba(255, 255, 255, .6); }
+    .gp-pillars i { color: #4ade80; margin-right: 10px; font-size: 22px; }
+    .gp-note { text-align: right; font-style: italic; font-size: 12.5px; color: #1e293b; margin: 10px 6px 0; }
+
+    /* ---------- Phone cards ---------- */
+    .gp-cards { display: none; }
+    .gp-compare-toggle { display: none; }
+    @media (max-width: 991.98px) {
+        .gp-cards { display: grid; grid-auto-flow: column; grid-auto-columns: min(82%, 320px); gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 14px 4px 10px; }
+        .gp-compare-toggle { display: flex; justify-content: center; margin: 14px 0 6px; }
+        .gp-compare-toggle button { border: 1.5px solid var(--gp-navy); background: #fff; color: var(--gp-navy); font-weight: 700; border-radius: 999px; padding: 9px 20px; font-size: 14px; }
+        #gpCompare.is-collapsed { display: none; }
+        .gp-pillars { grid-template-columns: 1fr; border-radius: 18px; gap: 8px; font-size: 15px; }
+        .gp-pillars > div + div { border-left: 0; border-top: 1px solid rgba(255, 255, 255, .25); padding-top: 8px; }
+        .gp-note { text-align: left; }
+    }
+    .gp-card { position: relative; display: flex; flex-direction: column; scroll-snap-align: center; background: #fff; border: 1.5px solid var(--gp-line); border-radius: 18px; overflow: hidden; box-shadow: 0 6px 20px rgba(15, 23, 42, .07); }
+    .gp-card.is-selected { outline: 3px solid #fbbf24; }
+    .gp-card-head { background: var(--gp-navy); color: #fff; text-align: center; padding: 14px 12px 12px; }
+    .gp-card.is-mb .gp-card-head { background: linear-gradient(180deg, var(--gp-green-2), var(--gp-green)); }
+    .gp-card-body { padding: 14px 16px 16px; display: flex; flex-direction: column; flex: 1; }
+    .gp-total { font-size: 12px; color: var(--gp-muted); margin-bottom: 10px; text-align: center; }
+    .gp-inherits { font-size: 12px; font-weight: 800; color: var(--gp-navy-2); margin-bottom: 8px; }
+    .gp-list { list-style: none; padding: 0; margin: 0 0 16px; display: grid; gap: 8px; flex: 1; }
+    .gp-list li { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; line-height: 1.35; }
+    .gp-list li > i { color: var(--gp-green); margin-top: 2px; }
+    .gp-list .gp-pill { margin-left: auto; padding: 1px 9px; font-size: 11.5px; }
+    @media (prefers-reduced-motion: reduce) { .gp-choose { transition: none; } }
+</style>
+
+<div class="gp-wrap" id="growthPlansView">
+    <div class="gp-hero">
+        <h1>Digital Growth Plans for Insurance Professionals</h1>
+        <div class="gp-hero-line" aria-hidden="true"></div>
+        <p>Every plan is for 1 year. Prices are + 18% GST.</p>
+    </div>
+
+    {% if has_free_trial_promo and trial_active %}
+    <div class="gp-trial" role="region" aria-label="Trial plan">
+        <div class="gp-trial-icon" aria-hidden="true"><i class="fa-solid fa-gift"></i></div>
+        <div class="gp-trial-text">
+            <strong>Your promo unlocked a Trial Plan</strong>
+            <span>₹{{ trial_base_price|floatformat:"0" }} + GST for {{ trial_duration }} days{% if trial_config.description %} · {{ trial_config.description }}{% endif %}</span>
+        </div>
+        <button type="button" class="gp-trial-btn" onclick="selectPlanForPayment('free_trial')">Start Trial <i class="fa-solid fa-arrow-right ms-1" aria-hidden="true"></i></button>
+    </div>
+    {% endif %}
+
+    {# Phones: one card per plan #}
+    <div class="gp-cards" role="list">
+        {% for plan in growth_plans %}
+        <article class="gp-card{% if plan.money_back %} is-mb{% endif %}" role="listitem" data-gp-card="{{ plan.slug }}" aria-label="{{ plan.name }} plan">
+            <div class="gp-card-head">
+                <div class="gp-plan-name">{{ plan.name }}</div>
+                <div class="gp-plan-price">₹{{ plan.price_inr }} <small>+ GST</small></div>
+                {% if plan.money_back %}<div><span class="gp-mb"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i>MoneyBack<br>Guarantee*</span></div>{% endif %}
+                {% if plan.badge %}<div class="mt-1" style="font-size:11px;font-weight:800;text-transform:uppercase;">{{ plan.badge }}</div>{% endif %}
+            </div>
+            <div class="gp-card-body">
+                <div class="gp-total">₹{{ plan.total_inr }} total incl. GST · 1 year</div>
+                {% if plan.inherits %}<div class="gp-inherits">Everything in {{ plan.inherits }}, plus:</div>{% endif %}
+                <ul class="gp-list">
+                    {% for item in plan.highlights %}
+                    <li><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>{{ item.label }}</span>{% if item.text %}<span class="gp-pill">{{ item.text }}</span>{% endif %}</li>
+                    {% empty %}
+                    <li><i class="fa-solid fa-circle-check" aria-hidden="true"></i><span>Everything in {{ plan.inherits }}</span></li>
+                    {% endfor %}
+                </ul>
+                <button type="button" class="gp-choose{% if plan.money_back %} is-mb{% endif %}" onclick="selectPlanForPayment('{{ plan.slug }}')">
+                    Choose {{ plan.name }} <i class="fa-solid fa-arrow-right ms-1" aria-hidden="true"></i>
+                </button>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+
+    <div class="gp-compare-toggle">
+        <button type="button" id="gpCompareBtn" aria-expanded="false" aria-controls="gpCompare" onclick="gpToggleCompare()">
+            <i class="fa-solid fa-table-columns me-1" aria-hidden="true"></i> <span>Compare all features</span>
+        </button>
+    </div>
+
+    {# Desktop: the full plan table (on phones it opens from the button above) #}
+    <div id="gpCompare" class="is-collapsed">
+        <div class="gp-table-wrap">
+            <table class="gp-table">
+                <caption class="gp-sr">Digital Growth Plans: what each plan includes</caption>
+                <thead>
+                    <tr>
+                        <th scope="col" colspan="2" class="gp-solutions"><strong>Solutions</strong><span>(Category-wise)</span></th>
+                        {% for plan in growth_plans %}
+                        <th scope="col" class="gp-plan-th{% if plan.money_back %} is-mb{% endif %}" data-gp-card="{{ plan.slug }}">
+                            {% if plan.badge %}<span class="gp-ribbon">{{ plan.badge }}</span>{% endif %}
+                            <div class="gp-plan-name">{{ plan.name }}</div>
+                            <div class="gp-plan-price">₹{{ plan.price_inr }} <small>+ GST</small></div>
+                            {% if plan.money_back %}<div><span class="gp-mb"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i>MoneyBack<br>Guarantee*</span></div>{% endif %}
+                        </th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for row in growth_rows %}
+                    <tr{% if row.feature.highlight %} class="gp-row-highlight"{% endif %}>
+                        {% if row.first_in_category %}
+                        <th scope="rowgroup" rowspan="{{ row.category_size }}" class="gp-cat-cell">
+                            <div class="gp-cat-tile tone-{{ row.category.tone }}">
+                                <i class="{{ row.category.icon }}" aria-hidden="true"></i>
+                                <div><strong>{{ row.category.label }}</strong>{% if row.category_size > 1 or row.feature.label != row.category.label %}<span>{{ row.category.hint }}</span>{% endif %}</div>
+                            </div>
+                        </th>
+                        {% endif %}
+                        <th scope="row" class="gp-feature">
+                            <div class="gp-feature-in">
+                                {% if row.category_size == 1 and row.feature.label == row.category.label %}
+                                <div><strong style="font-weight:600;">{{ row.feature.hint }}</strong></div>
+                                {% else %}
+                                <i class="{{ row.feature.icon }}" aria-hidden="true"></i>
+                                {% if row.avatar %}<img class="gp-avatar" src="{{ row.avatar }}" alt="" width="32" height="32" loading="lazy">{% endif %}
+                                <div><strong>{{ row.feature.label }}</strong>{% if row.feature.hint and not row.feature.highlight %}<small>({{ row.feature.hint }})</small>{% endif %}</div>
+                                {% endif %}
+                            </div>
+                        </th>
+                        {% for cell in row.cells %}
+                        <td class="gp-cell">
+                            {% if not cell.on %}<span class="gp-no" aria-label="Not included">–</span>
+                            {% elif row.feature.kind == 'grade' %}<span class="gp-grade">{{ cell.text }}</span>
+                            {% elif row.feature.highlight %}<span class="gp-num">{{ cell.text }}</span>
+                            {% elif cell.text %}<span class="gp-pill">{{ cell.text }}</span>
+                            {% else %}<i class="fa-solid fa-check gp-yes" aria-label="Included"></i>{% endif %}
+                        </td>
+                        {% endfor %}
+                    </tr>
+                    {% endfor %}
+                    <tr class="gp-choose-row">
+                        <td colspan="2"></td>
+                        {% for plan in growth_plans %}
+                        <td><button type="button" class="gp-choose{% if plan.money_back %} is-mb{% endif %}" onclick="selectPlanForPayment('{{ plan.slug }}')" aria-label="Choose {{ plan.name }} plan">Choose <i class="fa-solid fa-arrow-right ms-1" aria-hidden="true"></i></button></td>
+                        {% endfor %}
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="gp-pillars" aria-hidden="true">
+        <div><i class="fa-solid fa-chart-column"></i>Build Digital Presence</div>
+        <div><i class="fa-solid fa-users"></i>Get More Local Customers</div>
+        <div><i class="fa-solid fa-gear"></i>Automate &amp; Grow Your Business</div>
+    </div>
+    {% if growth_money_back_note %}<p class="gp-note">{{ growth_money_back_note }}</p>{% endif %}
+</div>
+<script>
+    function gpToggleCompare() {
+        // Only phones collapse the table (CSS); the button is hidden on desktop.
+        var table = document.getElementById('gpCompare');
+        var btn = document.getElementById('gpCompareBtn');
+        var open = table.classList.toggle('is-collapsed') === false;
+        btn.setAttribute('aria-expanded', String(open));
+        btn.querySelector('span').textContent = open ? 'Hide full comparison' : 'Compare all features';
+        if (open) table.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+</script>

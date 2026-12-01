@@ -1,0 +1,46 @@
+{# Upgrade popup body while Digital Growth Plans are on sale: only plans above the agent's current one. #}
+<style>
+    .gpu-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+    .gpu-card { display: flex; flex-direction: column; border: 1.5px solid #e2e8f0; border-radius: 16px; padding: 16px; background: #f8fafc; }
+    .gpu-card.is-featured { border-color: #15803d; background: #f0fdf4; }
+    .gpu-badge { align-self: flex-start; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; color: #fff; background: #15803d; border-radius: 999px; padding: 3px 9px; margin-bottom: 6px; }
+    .gpu-name { font-weight: 800; font-size: 17px; color: #0b2a55; }
+    .gpu-price { font-size: 22px; font-weight: 800; color: #0f172a; margin-top: 4px; }
+    .gpu-price small { font-size: 12px; color: #64748b; font-weight: 600; }
+    .gpu-total { font-size: 11.5px; color: #64748b; margin-bottom: 10px; }
+    .gpu-list { list-style: none; padding: 0; margin: 0 0 14px; font-size: 12.5px; flex: 1; }
+    .gpu-list li { display: flex; gap: 6px; margin-bottom: 5px; }
+    .gpu-list i { color: #15803d; margin-top: 3px; }
+    .gpu-btn { border: 0; border-radius: 12px; padding: 10px; font-weight: 800; color: #fff; background: #0b2a55; }
+    .gpu-card.is-featured .gpu-btn { background: #15803d; }
+    .gpu-btn:focus-visible { outline: 3px solid #93c5fd; outline-offset: 2px; }
+</style>
+{% if growth_upgrade_options %}
+<div class="gpu-grid">
+    {% for plan in growth_upgrade_options %}
+    <div class="gpu-card{% if plan.badge %} is-featured{% endif %}">
+        {% if plan.badge %}<span class="gpu-badge">{{ plan.badge }}</span>{% endif %}
+        <div class="gpu-name">{{ plan.name }}</div>
+        <div class="gpu-price">₹{{ plan.price_inr }} <small>+ GST</small></div>
+        <div class="gpu-total">₹{{ plan.total_inr }} total · 1 year</div>
+        {% if plan.inherits %}<div class="small fw-bold mb-1" style="color:#12396f;">Everything in {{ plan.inherits }}, plus:</div>{% endif %}
+        <ul class="gpu-list">
+            {% for item in plan.highlights|slice:":6" %}
+            <li><i class="fas fa-check-circle" aria-hidden="true"></i><span>{{ item.label }}{% if item.text %} <strong>· {{ item.text }}</strong>{% endif %}</span></li>
+            {% endfor %}
+        </ul>
+        <button type="button" class="gpu-btn" data-gp-upgrade="{{ plan.slug }}" data-gp-name="{{ plan.name }} Plan"
+                onclick="initiateUpgradePayment('{{ plan.slug }}', {{ plan.total }}, this)">
+            Upgrade to {{ plan.name }} (₹{{ plan.total_inr }})
+        </button>
+    </div>
+    {% endfor %}
+</div>
+<p class="text-muted small mt-3 mb-0"><i class="fas fa-calendar-plus me-1" aria-hidden="true"></i>Days left on your current paid plan are added on top of the new plan's 1 year: you never lose them.</p>
+{% else %}
+<div class="text-center py-4">
+    <i class="fas fa-trophy text-warning" style="font-size: 32px;" aria-hidden="true"></i>
+    <h5 class="fw-bold mt-2 mb-1">You are on our top plan</h5>
+    <p class="text-muted small mb-0">There is no higher plan to upgrade to right now.</p>
+</div>
+{% endif %}

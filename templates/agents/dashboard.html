@@ -1215,6 +1215,7 @@
 
         <!-- Overview Section Grid -->
         <div id="overview-content">
+            {% if growth_plan %}{% include 'agents/partials/my_growth_plan.html' %}{% endif %}
             <div class="row px-2">
                 <!-- Performance Card -->
                 <div class="col-lg-4 mb-4">
@@ -2679,6 +2680,7 @@
 
     // ──────── FREE TRIAL UPGRADE FLOW ────────────────────────
     function openUpgradeModal(planType, planAmount, options) {
+        {% if growth_upgrade_mode %}openUpgradeChoiceModal(); return;{% endif %}
         options = options || {};
         const planNames = { basic: "Starter's Plan", professional: "Professional's Plan" };
         const content = document.getElementById('upgradeModalContent');
@@ -2764,6 +2766,7 @@
     }
 
     function openProfessionalUpgradeModal() {
+        {% if growth_upgrade_mode %}openUpgradeChoiceModal(); return;{% endif %}
         const modalEl = document.getElementById('professionalUpgradeModal');
         if (modalEl) {
             if (typeof $ !== 'undefined' && $.fn.modal) {
@@ -2818,6 +2821,12 @@
             return generic;
         }
         return text;
+    }
+
+    function upgradePlanLabel(planType) {
+        const gpBtn = document.querySelector('[data-gp-upgrade="' + planType + '"]');
+        if (gpBtn) return gpBtn.getAttribute('data-gp-name');
+        return planType === 'basic' || planType === 'starter' ? "Starter's Plan" : "Professional's Plan";
     }
 
     function initiateUpgradePayment(planType, planAmount, sourceBtn) {
@@ -2881,7 +2890,7 @@
                 key:         data.key,
                 currency:    'INR',
                 name:        'PadosiAgent',
-                description: 'Plan Upgrade — ' + (planType === 'basic' || planType === 'starter' ? "Starter's Plan" : "Professional's Plan"),
+                description: 'Plan Upgrade — ' + upgradePlanLabel(planType),
                 order_id:    data.order_id,
                 prefill: {
                     name:  '{{ agent.fullname|escapejs }}',
@@ -4590,10 +4599,13 @@
     (function () {
         var plan = document.getElementById('app-upgrade-plan');
         var slug = plan ? (plan.getAttribute('data-plan') || '') : '';
-        if (slug !== 'starter' && slug !== 'professional') return;
+        var isGrowth = slug.indexOf('gp_') === 0;
+        if (slug !== 'starter' && slug !== 'professional' && !isGrowth) return;
 
         function openAppUpgrade() {
-            if (slug === 'professional' && typeof openProfessionalUpgradeModal === 'function') {
+            if (isGrowth && typeof openUpgradeChoiceModal === 'function') {
+                openUpgradeChoiceModal();
+            } else if (slug === 'professional' && typeof openProfessionalUpgradeModal === 'function') {
                 openProfessionalUpgradeModal();
             } else if (slug === 'starter' && typeof openUpgradeModal === 'function') {
                 openUpgradeModal('basic', {{ starterDisc|default:0 }});

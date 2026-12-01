@@ -226,4 +226,11 @@ def _resolve_agent_plan(plan_type, agent=None):
     except Exception:
         logger.exception("Review-growth unlock overlay failed")
     extra = filter_overlay_extras(plan_slug, extra, features_config)
+    # Paid Digital Growth Plan features are added after the lock filter: they were bought.
+    try:
+        from apps.agents.services.growth_plans import agent_growth_plan, unlocked_attrs
+
+        extra |= unlocked_attrs(agent_growth_plan(agent))
+    except Exception:
+        logger.exception("Growth plan unlock overlay failed")
     return overlay_plan(base, extra)

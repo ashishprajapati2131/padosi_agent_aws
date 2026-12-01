@@ -155,22 +155,38 @@ def agent_upgrade_plan(request):
             data = request.POST
 
         raw_plan_type = data.get("plan_type")
+        from plan_upgrade_handoff import upgrade_target_allowed
+        from apps.agents.services import growth_plans as gp
+
+        is_trial_or_unpaid = gp.is_trial_or_unpaid(agent)
+        # Digital Growth Plan: fixed server-side price, only while on sale, only a step up.
+        growth = None
+        if gp.is_growth_slug(raw_plan_type):
+            growth = gp.checkout_plan(raw_plan_type)
+            if not growth:
+                return JsonResponse(
+                    {"success": False, "message": "This plan is not available right now."},
+                    status=400,
+                )
+            if not gp.upgrade_allowed(agent, growth, is_trial_or_unpaid):
+                return JsonResponse(
+                    {"success": False, "message": "You are already on this plan or a higher one."},
+                    status=400,
+                )
+            raw_plan_type = growth["base"]
         plan_type = resolve_checkout_plan_slug(raw_plan_type)
         if plan_type not in ["starter", "professional"]:
             return JsonResponse(
                 {"success": False, "message": "Invalid plan selection."}, status=400
             )
+        if not growth and not is_trial_or_unpaid and gp.agent_growth_plan(agent):
+            # A classic plan would replace the growth plan the agent paid for.
+            return JsonResponse(
+                {"success": False, "message": "You are on a Digital Growth Plan. Choose a higher growth plan to upgrade."},
+                status=400,
+            )
         # Same rule as the app upgrade link: only a plan above the current one.
-        from plan_upgrade_handoff import upgrade_target_allowed
-        from apps.agents.services.account_auth import agent_has_completed_payment
-
-        is_trial_or_unpaid = (
-            agent.isOnFreeTrial()
-            or agent.status in ("event_challenge", "trial")
-            or getattr(agent, "event_referral_participant", None) is not None
-            or not agent_has_completed_payment(agent)
-        )
-        if not is_trial_or_unpaid and not upgrade_target_allowed(agent.plan_type, plan_type):
+        if not growth and not is_trial_or_unpaid and not upgrade_target_allowed(agent.plan_type, plan_type):
             return JsonResponse(
                 {
                     "success": False,
@@ -273,6 +289,13 @@ def agent_upgrade_plan(request):
             plan_amount = prof_base
             plan_name = PLAN_LABELS["professional"]
 
+        if growth:
+            # Growth plans have one fixed price: no trial, promo, review or referral discount.
+            total_amount = growth["total"]
+            plan_amount = growth["price"]
+            plan_name = growth["order_label"]
+            promo_obj = None
+
         # Check duplicate paid subscription: trial/festive agents are never blocked from buying a 1-year plan.
         # Only a real captured Razorpay payment for this exact plan that is still active blocks checkout.
         already_paid = None
@@ -285,6 +308,7 @@ def agent_upgrade_plan(request):
                 payment_status="completed",
                 status="active",
                 selected_plan=plan_name,
+                growth_plan=growth["slug"] if growth else None,
                 expires_at__gt=timezone.now(),
             ):
                 if float(sub.registration_amount or 0) > 0 and (
@@ -327,6 +351,7 @@ def agent_upgrade_plan(request):
             razorpay_order_id=razorpay_order_id,
             defaults={
                 "selected_plan": plan_name or plan_type,
+                "growth_plan": growth["slug"] if growth else None,
                 "promo_code": promo_code if promo_obj else None,
                 "registration_amount": total_amount,
                 "payment_status": "pending",

@@ -1,4 +1,5 @@
 {% extends 'insurance/base.html' %}
+{% load json_tags %}
 
 {% block title %}Onboard Agent — Insurance Portal {% endblock %}
 {% block page-title %}Onboard New Agent {% endblock %}
@@ -320,6 +321,17 @@
                                 <li><i class="fas fa-check"></i> Priority Leads Visibility</li>
                             </ul>
                         </div>
+                        {% for gp in growth_plans %}
+                        <div class="plan-card" onclick="selectPlan('single', '{{ gp.slug }}')">
+                            <input type="radio" name="plan_type" id="single_plan_{{ gp.slug }}" value="{{ gp.slug }}">
+                            <div class="plan-name">{{ gp.name }} Plan</div>
+                            <div class="plan-price">₹{{ gp.price_inr }} <span style="font-size:11px; font-weight:500; color:#64748b;">+ GST / Year</span></div>
+                            <ul class="plan-features">
+                                <li><i class="fas fa-check"></i> ₹{{ gp.total_inr }} total (incl. GST)</li>
+                                {% if gp.tagline %}<li><i class="fas fa-check"></i> {{ gp.tagline }}</li>{% endif %}
+                            </ul>
+                        </div>
+                        {% endfor %}
                     </div>
 
                     <div class="d-flex gap-3 mt-4">
@@ -452,6 +464,17 @@
                                 <li><i class="fas fa-check"></i> Priority Leads Visibility</li>
                             </ul>
                         </div>
+                        {% for gp in growth_plans %}
+                        <div class="plan-card" onclick="selectPlan('bulk', '{{ gp.slug }}')">
+                            <input type="radio" name="plan_type" id="bulk_plan_{{ gp.slug }}" value="{{ gp.slug }}">
+                            <div class="plan-name">{{ gp.name }} Plan</div>
+                            <div class="plan-price">₹{{ gp.price_inr }} <span style="font-size:11px; font-weight:500; color:#64748b;">+ GST / Year</span></div>
+                            <ul class="plan-features">
+                                <li><i class="fas fa-check"></i> ₹{{ gp.total_inr }} total (incl. GST)</li>
+                                {% if gp.tagline %}<li><i class="fas fa-check"></i> {{ gp.tagline }}</li>{% endif %}
+                            </ul>
+                        </div>
+                        {% endfor %}
                     </div>
 
                     <div class="mt-4">
@@ -580,7 +603,7 @@
 {% block scripts %}
 <script>
     var currentTab = 'single';
-    var cartList = {{ initial_cart_json|safe|default:"[]" }};
+    var cartList = {{ initial_cart|safe_json }} || [];
 
     $(document).ready(function() {
         renderCart();
@@ -601,6 +624,11 @@
     }
 
     function selectPlan(prefix, planType) {
+        if (planType.indexOf('gp_') === 0) {
+            $('#' + prefix + 'OnboardTab .plan-card').removeClass('selected');
+            $('#' + prefix + '_plan_' + planType).prop('checked', true).parent().addClass('selected');
+            return;
+        }
         if (prefix === 'single') {
             $('#singleOnboardTab .plan-card').removeClass('selected');
             if (planType === 'basic') {
@@ -648,7 +676,14 @@
                 .then(res => {
                     if (res && res[0] && res[0].Status === 'Success' && res[0].PostOffice && res[0].PostOffice.length > 0) {
                         var postOffice = res[0].PostOffice[0];
-                        feedback.innerHTML = '<span style="color:#10b981;"><i class="fas fa-check-circle"></i> Service Area: ' + postOffice.Name + ', ' + postOffice.State + '</span>';
+                        // Third-party API text: insert as text, never as HTML.
+                        var ok = document.createElement('span');
+                        ok.style.color = '#10b981';
+                        var okIcon = document.createElement('i');
+                        okIcon.className = 'fas fa-check-circle';
+                        ok.appendChild(okIcon);
+                        ok.appendChild(document.createTextNode(' Service Area: ' + postOffice.Name + ', ' + postOffice.State));
+                        feedback.replaceChildren(ok);
                         stateField.value = postOffice.State;
                     } else {
                         feedback.innerHTML = '<span style="color:#f59e0b;"><i class="fas fa-info-circle"></i> Invalid Pincode</span>';
@@ -691,35 +726,69 @@
         tbody.empty();
         var subtotal = 0;
 
+        // Cart fields are user-typed (name, email...): build the row with text nodes only.
+        function cell(className) {
+            var td = document.createElement('td');
+            if (className) td.className = className;
+            return td;
+        }
+        function line(className, iconClass, text) {
+            var div = document.createElement('div');
+            div.className = className;
+            if (iconClass) {
+                var icon = document.createElement('i');
+                icon.className = iconClass;
+                div.appendChild(icon);
+            }
+            div.appendChild(document.createTextNode(text));
+            return div;
+        }
+
         cartList.forEach(function(item) {
             subtotal += parseFloat(item.amount);
-            
-            tbody.append(`
-                <tr>
-                    <td>
-                        <div class="fw-bold text-dark">${item.fullname}</div>
-                        <div class="text-muted small">
-                            <i class="fas fa-envelope me-1"></i> ${item.email} | 
-                            <i class="fas fa-phone me-1"></i> ${item.mobile}
-                        </div>
-                    </td>
-                    <td>
-                        <div style="font-size:13px; font-weight:600;">Pin: ${item.agent_pincode}</div>
-                        <div class="text-muted small">${item.state}</div>
-                    </td>
-                    <td>
-                        <span class="badge bg-primary text-white px-2 py-1 fw-bold" style="font-size:11px; background:#0f3460 not important;">
-                            ${item.plan_type === 'starter' ? "Starter's Plan" : "Professional's Plan"}
-                        </span>
-                    </td>
-                    <td class="fw-bold">₹${parseFloat(item.amount).toLocaleString('en-IN')}</td>
-                    <td>
-                        <button type="button" class="btn btn-sm btn-light text-danger border" onclick="removeAgentFromCart('${item.email}')" style="border-radius:8px;">
-                            <i class="fas fa-trash"></i>
-                        </button>
-                    </td>
-                </tr>
-            `);
+            var tr = document.createElement('tr');
+
+            var who = cell();
+            who.appendChild(line('fw-bold text-dark', null, item.fullname || ''));
+            var contact = line('text-muted small', 'fas fa-envelope me-1', ' ' + (item.email || '') + ' | ');
+            var phoneIcon = document.createElement('i');
+            phoneIcon.className = 'fas fa-phone me-1';
+            contact.appendChild(phoneIcon);
+            contact.appendChild(document.createTextNode(' ' + (item.mobile || '')));
+            who.appendChild(contact);
+
+            var where = cell();
+            var pin = line('', null, 'Pin: ' + (item.agent_pincode || ''));
+            pin.style.fontSize = '13px';
+            pin.style.fontWeight = '600';
+            where.appendChild(pin);
+            where.appendChild(line('text-muted small', null, item.state || ''));
+
+            var planCell = cell();
+            var badge = document.createElement('span');
+            badge.className = 'badge bg-primary text-white px-2 py-1 fw-bold';
+            badge.style.fontSize = '11px';
+            badge.textContent = item.plan_label ? item.plan_label + ' Plan'
+                : (item.plan_type === 'starter' || item.plan_type === 'basic' ? "Starter's Plan" : "Professional's Plan");
+            planCell.appendChild(badge);
+
+            var amount = cell('fw-bold');
+            amount.textContent = '₹' + parseFloat(item.amount).toLocaleString('en-IN');
+
+            var actions = cell();
+            var removeBtn = document.createElement('button');
+            removeBtn.type = 'button';
+            removeBtn.className = 'btn btn-sm btn-light text-danger border';
+            removeBtn.style.borderRadius = '8px';
+            removeBtn.setAttribute('aria-label', 'Remove ' + (item.fullname || 'agent') + ' from cart');
+            var trash = document.createElement('i');
+            trash.className = 'fas fa-trash';
+            removeBtn.appendChild(trash);
+            removeBtn.addEventListener('click', function () { removeAgentFromCart(item.email); });
+            actions.appendChild(removeBtn);
+
+            [who, where, planCell, amount, actions].forEach(function (td) { tr.appendChild(td); });
+            tbody.append(tr);
         });
 
         var basePrice = subtotal / 1.18;

@@ -1,4 +1,5 @@
 {% extends 'insurance/base.html' %}
+{% load json_tags %}
 
 {% block title %}Dashboard — Insurance Portal {% endblock %}
 {% block page-title %}Overview {% endblock %}
@@ -822,10 +823,10 @@
             new Chart(ctx, {
                 type: 'bar',
                 data: {
-                    labels: {{ trendLabels|safe }},
+                    labels: {{ trendLabels|safe_json }},
                     datasets: [{
                         label: 'Agents Onboarded',
-                        data: {{ trendData|safe }},
+                        data: {{ trendData|safe_json }},
                         backgroundColor: 'rgba(29, 84, 152, 0.15)',
                         borderColor: '#1d5498',
                         borderWidth: 2,

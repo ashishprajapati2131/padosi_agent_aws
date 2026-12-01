@@ -914,6 +914,27 @@ def agent_dashboard(request):
     context["wholesale_products"] = wholesale_products
     context["wholesale_categories"] = wholesale_categories
     context["agent_inquiries"] = agent_inquiries
+    from apps.agents.services.growth_plans import (
+        add_highlights,
+        agent_growth_plan,
+        get_config,
+        live_plans,
+        plan_cards,
+        upgrade_options,
+    )
+    from apps.agents.services.growth_plans import is_trial_or_unpaid as growth_is_trial_or_unpaid
+
+    growth_config = get_config()
+    held_growth = agent_growth_plan(agent, growth_config)
+    context["growth_plan"] = held_growth
+    context["growth_plan_items"] = plan_cards(held_growth)
+    # While growth plans are on sale, the upgrade popup offers them instead of the classic two.
+    context["growth_upgrade_mode"] = bool(live_plans(growth_config))
+    if context["growth_upgrade_mode"]:
+        is_trial_or_unpaid = growth_is_trial_or_unpaid(agent)
+        context["growth_upgrade_options"] = add_highlights(
+            upgrade_options(agent, is_trial_or_unpaid, held=held_growth or False, config=growth_config)
+        )
 
     return render(request, "agents/dashboard.html", context)
 

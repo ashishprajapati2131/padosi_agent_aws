@@ -14,7 +14,10 @@ from fastapi_app.schemas.plans import (
     PlansListResponse,
 )
 from fastapi_app.services.plan_service import PlanService
-from fastapi_app.services.plan_upgrade_handoff import issue_plan_upgrade_handoff
+from fastapi_app.services.plan_upgrade_handoff import (
+    upgrade_overview,
+    issue_plan_upgrade_handoff,
+)
 
 router = APIRouter(
     prefix="/v1/agents",
@@ -62,23 +65,23 @@ def follow_platform(
 @router.get("/plan-upgrade/status", response_model=PlanUpgradeStatusResponse)
 def plan_upgrade_status(
     current_agent: Agent = Depends(get_current_agent),
+    db: Session = Depends(get_db),
 ):
     """
     Whether this agent can upgrade via the website handoff.
 
     Use before showing Upgrade Plan in the app. When `plan_slug` is omitted on
-    POST /plan-upgrade/handoff, `suggested_plan_slug` is used.
+    POST /plan-upgrade/handoff, `suggested_plan_slug` is used. While Digital Growth
+    Plans are on sale it is a growth slug (gp_*); `allowed_growth_slugs` lists them all.
     """
-    from plan_upgrade_handoff import allowed_handoff_targets, suggest_upgrade_slug
-
     current = getattr(current_agent, 'plan_type', '') or ''
-    allowed = allowed_handoff_targets(current)
-    suggested = suggest_upgrade_slug(current)
+    overview = upgrade_overview(db, current_agent)
     return PlanUpgradeStatusResponse(
-        can_upgrade=bool(suggested),
+        can_upgrade=overview["can_upgrade"],
         current_plan_type=current or None,
-        suggested_plan_slug=suggested,
-        allowed_plan_slugs=allowed,
+        suggested_plan_slug=overview["suggested_plan_slug"],
+        allowed_plan_slugs=overview["allowed_plan_slugs"],
+        allowed_growth_slugs=overview["allowed_growth_slugs"],
     )
 
 
