@@ -32,6 +32,7 @@ SETTING_SUPPORT = "liafi_support_number"
 SETTING_APP_LINK = "liafi_app_link"
 SETTING_REMINDER_ON = "liafi_reminder_enabled"
 SETTING_REMINDER_HOURS = "liafi_reminder_hours"
+SETTING_WELCOME_IMAGE = "liafi_welcome_image"  # picture on the first message (Hub upload)
 SETTING_CONTACT_IMAGE = "liafi_contact_image"  # optional picture sent before the contact cards
 # Meta Flow id of the name / email / branch code form (Hub -> LIAFI panel). Empty = typed questions.
 SETTING_FORM_FLOW_ID = "liafi_form_flow_id"
@@ -120,6 +121,7 @@ def get_settings():
         "support_effective": support,
         "form_flow_id": _setting(SETTING_FORM_FLOW_ID),
         "contact_image": _setting(SETTING_CONTACT_IMAGE),
+        "welcome_image": _setting(SETTING_WELCOME_IMAGE),
     }
 
 
@@ -244,8 +246,8 @@ def _profile_menu(lang, intro=""):
 WELCOME_CHOICES = [("menu:1", "🚀 Register Now"), ("menu:2", "🌐 Change Language"), ("menu:3", "📞 Contact Us")]
 
 
-def _welcome(lang, text=None):
-    return with_choices(text or _t(lang, "welcome"), WELCOME_CHOICES)
+def _welcome(lang, text=None, image=None):
+    return with_choices(text or _t(lang, "welcome"), WELCOME_CHOICES, image=image)
 
 
 def _language_menu():
@@ -331,7 +333,7 @@ def start(session):
     session.registration_data = {"liafi": {"language": "en"}}
     session.session_context = {**(session.session_context or {}), "liafi_step": "menu"}
     session.save()
-    return _welcome("en")
+    return _welcome("en", image=_setting(SETTING_WELCOME_IMAGE) or None)
 
 
 def _set_step(session, step):

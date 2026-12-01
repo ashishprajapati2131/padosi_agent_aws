@@ -285,6 +285,46 @@ def wa_bot_save_liafi_costs(request):
     return JsonResponse({"success": True})
 
 
+WELCOME_IMAGE_MAX = 5 * 1024 * 1024  # WhatsApp's limit for an image
+
+
+@require_POST
+def wa_bot_liafi_welcome_image(request):
+    """Upload (JPEG/PNG, real file type checked) or remove the picture on the LIAFI first message."""
+    from django.core.files.base import ContentFile
+    from django.core.files.storage import default_storage
+    from django.urls import reverse
+
+    from apps.agents.utils.file_validation import detect_binary_kind
+    from apps.wa_agent_bot.services.site_url import bot_site_url
+
+    if not _get_admin_from_session(request):
+        return redirect("admin_login")
+    back = redirect(reverse("admin_wa_dashboard") + "#liafiPanel")
+    if request.POST.get("remove"):
+        SiteSetting.set_value(liafi_flow.SETTING_WELCOME_IMAGE, "", group="whatsapp")
+        _log_admin_action(request, "remove_liafi_welcome_image", "System", 0, "")
+        messages.success(request, "Welcome picture removed: the first LIAFI message is text only.")
+        return back
+
+    upload = request.FILES.get("welcome_image")
+    data = upload.read(WELCOME_IMAGE_MAX + 1) if upload else b""
+    kind = detect_binary_kind(data)
+    if kind not in ("jpeg", "png"):
+        messages.error(request, "Choose a JPG or PNG picture (WhatsApp accepts only these).")
+        return back
+    if len(data) > WELCOME_IMAGE_MAX:
+        messages.error(request, "The picture must be under 5 MB.")
+        return back
+    path = default_storage.save(f"wa_bot/liafi/welcome_{timezone.now():%Y%m%d%H%M%S}.{'jpg' if kind == 'jpeg' else 'png'}",
+                                ContentFile(data))
+    url = bot_site_url() + default_storage.url(path)  # absolute: WhatsApp fetches it
+    SiteSetting.set_value(liafi_flow.SETTING_WELCOME_IMAGE, url, group="whatsapp")
+    _log_admin_action(request, "set_liafi_welcome_image", "System", 0, url[:200])
+    messages.success(request, "Welcome picture saved: it now shows on the first LIAFI message.")
+    return back
+
+
 @require_POST
 def wa_bot_liafi_create_form(request):
     """Create + publish the LIAFI registration form on the official WhatsApp number."""

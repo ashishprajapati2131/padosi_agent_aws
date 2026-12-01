@@ -125,7 +125,7 @@ def _without_menu(text):
     return re.sub(r"\n{3,}", "\n\n", kept).strip() or "\U0001f447"
 
 
-def with_choices(text, choices, button="Choose", body=None):
+def with_choices(text, choices, button="Choose", body=None, image=None):
     """`text` plus tap-able choices: up to 3 → reply buttons, more → a list (max 10).
     choices: (id, title) or (id, title, description); the id is what the bot receives, like a typed reply."""
     body = body or _without_menu(text)  # `text` keeps the menu for numbers that cannot show buttons
@@ -134,6 +134,8 @@ def with_choices(text, choices, button="Choose", body=None):
     if len(choices) <= 3:
         interactive = {
             "type": "button",
+            # Picture above the text (reply buttons only: WhatsApp lists take no image).
+            **({"header": {"type": "image", "image": {"link": image}}} if image else {}),
             "body": {"text": body},
             "action": {"buttons": [{"type": "reply", "reply": {"id": c[0], "title": c[1][:20]}} for c in choices]},
         }
@@ -229,6 +231,9 @@ def send_text_message(phone_number, text, category="bot", session=None):
         except Exception:
             pass
     if not (result and result["success"]):
+        image = ((interactive or {}).get("header") or {}).get("image", {}).get("link")
+        if image:  # the picture still goes, as its own message, before the text
+            send_image_message(phone_number, image, "", category=category, session=session)
         result = _send(phone_number, str(text))
     _log_outbound(phone_number, text, category, session, result)
     return result

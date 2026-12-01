@@ -1855,6 +1855,10 @@
   "access": "super_only",
   "name": "admin_wa_liafi_flow"
  },
+ "admin/whatsapp/liafi-welcome-image/": {
+  "access": "super_only",
+  "name": "admin_wa_liafi_welcome_image"
+ },
  "admin/whatsapp/list-sessions/": {
   "access": "super_only",
   "name": "admin_wa_list_remote_sessions"

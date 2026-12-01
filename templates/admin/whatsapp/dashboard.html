@@ -409,6 +409,33 @@
             </div>
         </div>
 
+        <div class="border rounded-3 p-3 mb-3" id="liafiWelcomeImage">
+            <div class="d-flex gap-3 align-items-start flex-wrap">
+                {% if liafi.welcome_image %}
+                <img src="{{ liafi.welcome_image }}" alt="Picture on the first LIAFI message" class="rounded-3 border" style="width: 160px; max-height: 120px; object-fit: cover;">
+                {% else %}
+                <div class="rounded-3 border bg-light d-flex align-items-center justify-content-center text-muted small" style="width: 160px; height: 90px;">No picture</div>
+                {% endif %}
+                <div class="flex-grow-1">
+                    <div class="fw-bold small mb-1">Welcome picture (first LIAFI message)</div>
+                    <div class="form-text mt-0 mb-2">Shown above the welcome text and its 3 buttons when an agent sends LIAFI. JPG or PNG, under 5 MB.</div>
+                    <form method="post" enctype="multipart/form-data" action="{% url 'admin_wa_liafi_welcome_image' %}" class="d-flex gap-2 flex-wrap align-items-center">
+                        {% csrf_token %}
+                        <label class="visually-hidden" for="welcomeImageFile">Welcome picture file</label>
+                        <input type="file" name="welcome_image" id="welcomeImageFile" accept="image/jpeg,image/png" class="form-control form-control-sm" style="max-width: 280px;" required>
+                        <button type="submit" class="btn btn-sm btn-success fw-bold">{% if liafi.welcome_image %}Replace{% else %}Upload{% endif %}</button>
+                    </form>
+                    {% if liafi.welcome_image %}
+                    <form method="post" action="{% url 'admin_wa_liafi_welcome_image' %}" class="mt-2">
+                        {% csrf_token %}
+                        <input type="hidden" name="remove" value="1">
+                        <button type="submit" class="btn btn-sm btn-outline-danger">Remove picture</button>
+                    </form>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
         <form id="liafiForm" onsubmit="saveLiafi(event)">
             <div class="row g-3">
                 <div class="col-md-6">

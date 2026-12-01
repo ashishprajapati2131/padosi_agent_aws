@@ -372,3 +372,77 @@ class KeepButtonsTests(unittest.TestCase):
             message_sender.send_text_message("919800000088", message_sender.with_choices("Pick", [("1", "A")]))
         self.assertEqual(record.call_args[0][0], webhook_trace.BUTTONS_FAILED)
         self.assertIn("bad row", record.call_args[0][1])
+
+
+class WelcomeImageTests(unittest.TestCase):
+    """The first LIAFI message can carry a picture uploaded in the Hub."""
+
+    setUp = test_liafi.LiafiFlowTests.setUp
+    say = test_liafi.LiafiFlowTests.say
+
+    def test_picture_above_the_welcome_buttons(self):
+        self.values[liafi_flow.SETTING_WELCOME_IMAGE] = "https://padosiagent.com/media/wa_bot/liafi/w.jpg"
+        reply = self.say("LIAFI")
+        self.assertEqual(reply.interactive["header"],
+                         {"type": "image", "image": {"link": "https://padosiagent.com/media/wa_bot/liafi/w.jpg"}})
+        self.assertEqual(len(reply.interactive["action"]["buttons"]), 3)
+        self.assertNotIn("header", self.say("hello").interactive)  # only on the first message
+
+    def test_no_picture_set_means_text_and_buttons_only(self):
+        self.assertNotIn("header", self.say("LIAFI").interactive)
+
+    @patch.object(message_sender, "_log_outbound")
+    @patch.object(message_sender, "send_image_message", return_value={"success": True})
+    @patch.object(message_sender, "_send", return_value={"success": True})
+    @patch.object(message_sender, "_send_interactive", return_value={"success": False, "error": "no buttons here"})
+    def test_without_buttons_the_picture_goes_first(self, _interactive, send_text, send_image, _log):
+        reply = message_sender.with_choices("Hello", [("menu:1", "A")], image="https://x/w.jpg")
+        message_sender.send_text_message("919800000099", reply)
+        self.assertEqual(send_image.call_args[0][:2], ("919800000099", "https://x/w.jpg"))
+        send_text.assert_called_once()
+
+
+class WelcomeImageUploadTests(unittest.TestCase):
+    PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+
+    def _post(self, data):
+        import shutil
+        import tempfile
+
+        from django.contrib.messages.storage.fallback import FallbackStorage
+        from django.test import override_settings
+
+        from apps.admin_panel.views import wa_bot_admin
+
+        media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, media, True)
+        req = RequestFactory().post("/admin/whatsapp/liafi-welcome-image/", data)
+        req.session = {}
+        req._messages = FallbackStorage(req)
+        with override_settings(MEDIA_ROOT=media), \
+                patch.object(wa_bot_admin, "_get_admin_from_session", return_value=1), \
+                patch.object(wa_bot_admin, "_log_admin_action"), \
+                patch.object(wa_bot_admin.SiteSetting, "set_value") as set_value, \
+                patch("apps.wa_agent_bot.services.site_url.bot_site_url", return_value="https://padosiagent.com"):
+            response = wa_bot_admin.wa_bot_liafi_welcome_image(req)
+        return response, set_value, [str(m) for m in req._messages]
+
+    def test_png_is_saved_with_a_public_link(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        response, set_value, notes = self._post({"welcome_image": SimpleUploadedFile("w.png", self.PNG)})
+        self.assertEqual(response.status_code, 302)
+        key, url = set_value.call_args[0][:2]
+        self.assertEqual(key, liafi_flow.SETTING_WELCOME_IMAGE)
+        self.assertRegex(url, r"^https://padosiagent\.com/media/wa_bot/liafi/welcome_\d+\.png$")
+
+    def test_a_non_image_is_refused(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        _, set_value, notes = self._post({"welcome_image": SimpleUploadedFile("w.png", b"<script>x</script>")})
+        set_value.assert_not_called()
+        self.assertIn("JPG or PNG", notes[-1])
+
+    def test_remove_clears_it(self):
+        _, set_value, _ = self._post({"remove": "1"})
+        self.assertEqual(set_value.call_args[0][:2], (liafi_flow.SETTING_WELCOME_IMAGE, ""))
