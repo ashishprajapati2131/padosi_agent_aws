@@ -235,3 +235,22 @@ class MdrtReportTests(TestCase):
     def test_page_shows_stall(self):
         mdrt2027.save_config(True, "", mdrt2027.DEFAULTS["plans"], "Stall 12, Hall B")
         self.assertContains(self.c.get("/LIC/MissionMDRT2027"), "Stall 12, Hall B")
+
+
+class MdrtPartialDetailsTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def field(self, name, value):
+        return Client().post("/LIC/MissionMDRT2027/track/", json.dumps(
+            {"t": TOKEN, "step": "details", "action": "field", "data": {"field": name, "value": value}}),
+            content_type="application/json")
+
+    def test_valid_fields_saved_before_submit_value_not_logged(self):
+        self.field("mobile", "12345")  # invalid: ignored
+        self.field("mobile", "9876543210")
+        self.field("branch", "12b")
+        self.field("name", "Neha")
+        j = MdrtJourney.objects.get(token=TOKEN)
+        self.assertEqual((j.mobile, j.branch_code, j.name, j.submitted_at), ("9876543210", "12B", "Neha", None))
+        self.assertEqual(j.events.last().data, {"field": "name"})

@@ -216,6 +216,13 @@ ANSWER_FIELDS = ("current_club", "target_club", "intl_target", "avg_fyp", "missi
 
 
 BRANCH_RE = re.compile(r"^[A-Za-z0-9 /-]{2,30}$")
+FIELD_TARGETS = {"name": "name", "mobile": "mobile", "email": "email", "branch": "branch_code"}
+FIELD_CHECKS = {
+    "name": lambda v: 2 <= len(v) <= 120,
+    "mobile": lambda v: bool(MOBILE_RE.match(v)),
+    "email": lambda v: len(v) <= 190 and bool(EMAIL_RE.match(v)),
+    "branch": lambda v: bool(BRANCH_RE.match(v)),
+}
 
 
 def contact_errors(name, mobile, email, branch):
@@ -288,6 +295,14 @@ def record(journey, step, action, data):
         journey.branch_code = str(data.get("branch", ""))[:30]
         journey.furthest_step = journey.last_step = "done"
         journey.submitted_at = journey.submitted_at or datetime.datetime.now()
+    elif action == "field" and not journey.submitted_at:
+        # A form field the visitor filled but has not submitted yet: keep it only when it is valid.
+        field, value = data.get("field"), str(data.get("value", "")).strip()
+        if field == "branch":
+            value = value.upper()
+        if field in FIELD_TARGETS and FIELD_CHECKS[field](value):
+            setattr(journey, FIELD_TARGETS[field], value)
+        data = {"field": field if field in FIELD_TARGETS else "?"}  # the value itself stays out of the event log
     journey.save()
     if journey.event_count <= MAX_EVENTS:
         extra = {k: v for k, v in data.items() if k not in ANSWER_KEYS and k not in ("mobile", "email")}

@@ -240,7 +240,7 @@ footer{max-width:760px;margin:auto;padding:8px 16px;font-size:11px;color:#9aa3b5
   <label class="field" id="f-branch">Branch code<input id="br" autocomplete="off" maxlength="30" placeholder="88A" style="text-transform:uppercase"><span class="err" id="e-branch"></span></label></div>
   <label class="field" id="f-email">Email ID<input id="em" type="email" autocomplete="email" maxlength="190" placeholder="name@example.com"><span class="err" id="e-email"></span></label>
   <button class="btn pri" style="width:100%;margin-top:4px" type="submit" id="payBtn">Generate My Report</button>
-  <p class="fine" style="text-align:center">Free. No payment.</p>
+  <p class="fine" style="text-align:center">Free. No payment. Your details are saved as you fill them.</p>
  </form>
  <div id="s2" class="hidden"></div>
  </div>
@@ -397,6 +397,8 @@ $('sheet').onclick=e=>{if(e.target===$('sheet'))closeKit()};
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeKit()});
 ['nm','mb','em','br'].forEach(id=>$(id).addEventListener('input',()=>{const k={nm:'name',mb:'mobile',em:'email',br:'branch'}[id];$('f-'+k).classList.remove('bad');$('e-'+k).textContent=''}));
 $('mb').addEventListener('input',()=>{$('mb').value=$('mb').value.replace(/\D/g,'').slice(-10)});
+/* save each detail as the visitor leaves the field (the server keeps only valid values) */
+['nm','mb','em','br'].forEach(id=>$(id).addEventListener('change',()=>{if(!S.done)trk('details','field',{field:{nm:'name',mb:'mobile',em:'email',br:'branch'}[id],value:$(id).value.trim()})}));
 function fieldErrors(er){let first=null;['name','mobile','branch','email'].forEach(k=>{$('f-'+k).classList.toggle('bad',!!er[k]);$('e-'+k).textContent=er[k]||'';if(er[k]&&!first)first=k});if(first)$({name:'nm',mobile:'mb',email:'em',branch:'br'}[first]).focus();return!!first}
 $('s1').onsubmit=async e=>{e.preventDefault();const nm=$('nm').value.trim(),mb=$('mb').value.trim(),em=$('em').value.trim(),br=$('br').value.trim().toUpperCase(),er={};
  if(nm.length<2)er.name='Enter your full name';
@@ -418,7 +420,7 @@ function done(nm,br){const pdf='{% url "mission_mdrt_2027_report" %}?t='+TOKEN,w
  <div class="acts">${wa?`<a class="btn wa" href="${wa}" target="_blank" rel="noopener" id="waBtn">Message us on WhatsApp</a>`:''}<button class="btn ghost" type="button" id="again">Plan another target</button></div>`;
  $('kitLbl').innerHTML='Collect Your Full Report<small>At the PadosiAgent Stall</small>';
  if($('waBtn'))$('waBtn').onclick=()=>trk('done','whatsapp_click');
- $('again').onclick=()=>{RESET=1;try{localStorage.removeItem(KEY)}catch(e){}location.reload()}}
+ $('again').onclick=()=>{trk('done','again',{},true);RESET=1;try{localStorage.removeItem(KEY)}catch(e){}location.reload()}}
 
 /* resume where the visitor left off */
 q1();q3();
