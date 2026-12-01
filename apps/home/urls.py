@@ -23,6 +23,7 @@ urlpatterns = [
     path('insurance-claim-assistance/<slug:city_slug>/', pages.city_agents_directory, {'service_slug': 'insurance-claim-assistance'}, name='city_claim_assistance'),
     path('insurance-renewal/<slug:city_slug>/', pages.city_agents_directory, {'service_slug': 'insurance-renewal'}, name='city_insurance_renewal'),
     path('find-agents/ai-picks/', pages.ai_picks_comparison, name='ai_picks_comparison'),
+    path('find-agents/top-picks/', pages.hero_top_agents, name='hero_top_agents'),
     path('terms/',          pages.terms,          name='terms'),
     path('privacy/',        pages.privacy,        name='privacy'),
     path('privacy-policy/', RedirectView.as_view(pattern_name='home:privacy', permanent=True), name='privacy_policy_redirect'),

@@ -1,10 +1,13 @@
 from django.shortcuts import render, redirect
-from django.http import JsonResponse
+from django.http import JsonResponse, QueryDict
 from django.views.decorators.http import require_GET, require_POST
 from django.views.decorators.cache import cache_page
 from django.views.decorators.vary import vary_on_cookie
+import copy
+import hashlib
 import re
 import math
+from urllib.parse import urlparse
 import logging
 import json
 import requests as http_requests
@@ -900,6 +903,74 @@ def blacklisted_agents(request):
         'insurer_types': insurer_types,
         'page_obj': page_obj,
     })
+
+
+HERO_TOP_AGENTS_TTL = 300
+
+
+def _hero_location_key(session):
+    """Cache key part for the visitor's saved location ('' when none is saved)."""
+    lat, lng = session.get('last_lat', ''), session.get('last_lng', '')
+    try:
+        coords = f'{float(lat):.2f},{float(lng):.2f}' if lat and lng else ''
+    except (TypeError, ValueError):
+        coords = ''
+    parts = (session.get('last_pincode', ''), coords, session.get('last_location', ''))
+    return '|'.join(parts) if any(parts) else ''
+
+
+def _hero_agent_payload(index, agent):
+    profile = getattr(agent, 'profile', None)
+    has_photo = bool(profile and (profile.profile_photo_path or '').strip())
+    return {
+        'index': index,
+        'name': agent.display_name,
+        'photo': small_avatar_url(profile.profile_photo_url, size=192) if has_photo else '',
+        'rating': round(agent.average_rating, 1) if agent.average_rating else 0,
+        'reviews': agent.review_count,
+        'experience_years': agent.experience_years or 0,
+        'distance': agent.formatted_distance if agent.has_distance else '',
+        'verified': bool(agent.is_verified_agent),
+        'url': f'/{agent.state_code or "gj"}/{agent.agent_slug}/',
+    }
+
+
+@require_GET
+def hero_top_agents(request):
+    """Top nearby agent for each homepage hero tile, for the visitor's saved location.
+
+    Each tile links to a /find-agents filter; the pick is that page's first result
+    (same ranking), so the hero never disagrees with the directory. Tiles with no
+    agent near the visitor are left out and keep their illustration.
+    """
+    loc_key = _hero_location_key(request.session)
+    if not loc_key:
+        return JsonResponse({'agents': []})
+
+    tiles = build_homepage_cms_context().get('product_tiles') or []
+    cache_key = 'hero_top_agents_' + hashlib.sha256(
+        (loc_key + '#' + '|'.join(t['url'] for t in tiles)).encode()
+    ).hexdigest()
+    payload = cache.get(cache_key)
+    if payload is None:
+        picks = []
+        for index, tile in enumerate(tiles):
+            url = urlparse(tile.get('url') or '')
+            if url.path.rstrip('/') != '/find-agents':
+                continue
+            tile_request = copy.copy(request)  # shares the session, like a real /find-agents visit
+            tile_request.GET = QueryDict(url.query)
+            try:
+                agents = fetch_filtered_agents_list(tile_request)[0]
+            except Exception:
+                logger.warning('hero_top_agents: ranking failed for %s', tile.get('label'), exc_info=True)
+                continue
+            best = next((a for a in agents if getattr(a, 'is_nearby', False)), None)
+            if best:
+                picks.append(_hero_agent_payload(index, best))
+        payload = {'agents': picks, 'area': request.session.get('detected_area', '')}
+        cache.set(cache_key, payload, HERO_TOP_AGENTS_TTL)
+    return JsonResponse(payload)
 
 
 def ai_picks_comparison(request):

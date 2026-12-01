@@ -440,6 +440,7 @@
                         }).then(function(res) {
                             // Reload once so /find-agents re-sorts by the saved location.
                             // Never on a failed save: that looped (reload -> ask -> fail -> reload).
+                            if (res.ok) document.dispatchEvent(new Event('padosi:location-saved'));
                             var reloadKey = 'padosi_location_reloaded';
                             var alreadyReloaded = false;
                             try { alreadyReloaded = sessionStorage.getItem(reloadKey) === '1'; } catch (e) {}

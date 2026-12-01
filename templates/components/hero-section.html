@@ -54,64 +54,6 @@
   }
 
   
-  /* ═══ Quadrant Icon Grid ═══ */
-  .pa-quadrant-grid {
-    position: relative;
-    margin-left: auto;
-    margin-right: auto;
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    grid-template-rows: repeat(2, 1fr);
-    height: 100%;
-    width: 100%;
-    aspect-ratio: 1 / 1;
-  }
-
-  .pa-quadrant-cell {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .pa-quadrant-cell svg {
-    width: 100%;
-    height: 100%;
-  }
-
-  .pa-quadrant-cell-accident {
-    padding-left: 2px !important;
-    padding-bottom: 2px !important;
-  }
-
-  .pa-quadrant-cell-rickshaw {
-    padding-left: 2px !important;
-    padding-top: 2px !important;
-  }
-
-  .pa-quadrant-cell-tl {
-    padding-right: 6px;
-    padding-bottom: 6px;
-    border-right: 1px solid #000000;
-    border-bottom: 1px solid #000000;
-  }
-
-  .pa-quadrant-cell-tr {
-    padding-left: 6px;
-    padding-bottom: 6px;
-    border-bottom: 1px solid #000000;
-  }
-
-  .pa-quadrant-cell-bl {
-    padding-right: 6px;
-    padding-top: 6px;
-    border-right: 1px solid #000000;
-  }
-
-  .pa-quadrant-cell-br {
-    padding-left: 6px;
-    padding-top: 6px;
-  }
-
   /* ═══ Section ═══ */
   .pa-hero {
     position: relative;
@@ -899,6 +841,7 @@
   }
 
   .pa-tile {
+    --pa-accent: #be123c;
     position: relative;
     display: flex;
     flex-direction: column;
@@ -916,8 +859,8 @@
   }
 
   .pa-mobile-layout .pa-tile {
-    padding-top: 1.25rem;
-    padding-bottom: 0.75rem;
+    padding-top: 2.15rem;
+    padding-bottom: 0.7rem;
     padding-left: 0.5rem;
     padding-right: 0.5rem;
   }
@@ -957,139 +900,174 @@
     border-bottom: 1px solid #000000;
   }
 
+  /* Phone: two-line label so "Business Insurance" is never cut off. */
   .pa-mobile-layout .pa-tile-badge {
-    font-size: 8px;
+    font-size: 10px;
+    white-space: normal;
+    height: 1.75rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1.1;
   }
 
   .pa-desktop-layout .pa-tile-badge {
     font-size: 10px;
   }
 
-  .pa-tile-image-container {
-    margin-left: auto;
-    margin-right: auto;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+  /* Dummy agent portrait on each tile: the user came to find a person, so show one. */
+  .pa-agent {
+    position: relative;
+    margin: 0 auto;
   }
 
-  .pa-mobile-layout .pa-tile-image-container {
-    height: 58px;
-    width: 58px;
-    padding: 0.1rem;
+  .pa-agent-photo {
+    border-radius: 9999px;
+    overflow: hidden;
+    border: 2px solid var(--pa-accent);
+    box-shadow: 0 6px 14px -6px var(--pa-accent);
+    transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  .pa-desktop-layout .pa-tile-image-container {
-    height: 84px;
+  .pa-tile:hover .pa-agent-photo {
+    transform: scale(1.06);
+  }
+
+  .pa-mobile-layout .pa-agent-photo {
+    width: 64px;
+    height: 64px;
+  }
+
+  .pa-desktop-layout .pa-agent-photo {
     width: 84px;
-    padding: 0.125rem;
+    height: 84px;
   }
 
-  .pa-tile-image-container svg {
-    height: 100%;
-    width: 100%;
-    object-fit: contain;
-    filter: drop-shadow(0 4px 3px rgba(0, 0, 0, 0.07)) drop-shadow(0 2px 2px rgba(0, 0, 0, 0.06));
-  }
-
-  .pa-tile-icon-box {
+  .pa-agent-type,
+  .pa-agent-ok {
+    position: absolute;
+    bottom: -2px;
     display: flex;
-    height: 2.5rem;
-    width: 2.5rem;
     align-items: center;
     justify-content: center;
-    border-radius: 1rem;
-    overflow: visible;
+    border-radius: 9999px;
+    border: 2px solid #ffffff;
   }
 
-  @media (min-width: 640px) {
-    .pa-tile-icon-box {
-      height: 3.5rem;
-      width: 3.5rem;
-      border-radius: 1.5rem;
-    }
+  .pa-agent-type {
+    left: -4px;
+    background: #ffffff;
+    color: var(--pa-accent);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18);
   }
 
-  @media (min-width: 1400px) {
-    .pa-tile-icon-box {
-      height: 4rem;
-      width: 4rem;
-      border-radius: 1.5rem;
-    }
+  .pa-agent-ok {
+    right: -4px;
+    background: #16a34a;
+    color: #ffffff;
   }
 
-  @media (min-width: 1600px) {
-    .pa-tile-icon-box {
-      height: 4.5rem;
-      width: 4.5rem;
-      border-radius: 2rem;
-    }
+  .pa-mobile-layout .pa-agent-type,
+  .pa-mobile-layout .pa-agent-ok {
+    width: 22px;
+    height: 22px;
+    padding: 3px;
   }
 
-  .pa-tile-icon-box svg {
-    height: 1.1rem;
-    width: 1.1rem;
-    filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.12));
-    overflow: visible;
+  .pa-desktop-layout .pa-agent-type,
+  .pa-desktop-layout .pa-agent-ok {
+    width: 28px;
+    height: 28px;
+    padding: 5px;
   }
 
-  @media (min-width: 640px) {
-    .pa-tile-icon-box svg {
-      height: 1.75rem;
-      width: 1.75rem;
-    }
+  .pa-agent-type svg,
+  .pa-agent-ok svg {
+    width: 100%;
+    height: 100%;
   }
 
-  @media (min-width: 1400px) {
-    .pa-tile-icon-box svg {
-      height: 2rem;
-      width: 2rem;
-    }
+  .pa-agent-meta {
+    display: none;
+    margin-top: 0.5rem;
+    font-size: 11px;
+    font-weight: 500;
+    color: #15803d;
+    white-space: nowrap;
   }
 
-  @media (min-width: 1600px) {
-    .pa-tile-icon-box svg {
-      height: 2.25rem;
-      width: 2.25rem;
-    }
+  .pa-desktop-layout .pa-agent-meta {
+    display: block;
   }
 
-  .pa-tile-label {
-    font-size: 10px;
+  .pa-agent-cta {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.2rem;
+    margin-top: 0.4rem;
+    padding: 0.15rem 0.5rem;
+    border-radius: 9999px;
+    background: var(--pa-accent);
+    color: #ffffff;
     font-weight: 600;
-    color: var(--pa-foreground);
-    text-align: center;
-    line-height: 1.25;
+    white-space: nowrap;
+    line-height: 1.5;
   }
 
-  @media (min-width: 640px) {
-    .pa-tile-label {
-      font-size: 0.75rem;
-    }
+  .pa-agent-cta svg {
+    width: 1.1em;
+    height: 1.1em;
+    flex: none;
   }
 
-  @media (min-width: 1024px) {
-    .pa-tile-label {
-      font-size: 13px;
-    }
+  .pa-mobile-layout .pa-agent-cta {
+    margin-top: 0.5rem;
+    font-size: 11px;
+    padding: 0.2rem 0.5rem;
+    text-transform: capitalize;
   }
 
-  @media (min-width: 1400px) {
-    .pa-tile-label {
-      font-size: 15px;
-    }
+  .pa-mobile-layout .pa-agent-cta-long {
+    display: none;
   }
 
-  @media (min-width: 1600px) {
-    .pa-tile-label {
-      font-size: 16px;
-    }
+  /* Real top agent near the visitor (filled in by the script below). */
+  .pa-agent-img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .pa-tile.is-real .pa-agent-meta {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: #111827;
+    font-weight: 600;
+  }
+
+  .pa-mobile-layout .pa-tile.is-real .pa-agent-meta {
+    margin-top: 0.4rem;
+    font-size: 10px;
+  }
+
+  .pa-desktop-layout .pa-tile.is-real .pa-agent-meta {
+    font-size: 12px;
+  }
+
+  .pa-desktop-layout .pa-agent-cta {
+    margin-top: 0.35rem;
+    font-size: 12px;
+    padding: 0.2rem 0.75rem;
   }
 
   /* ═══ Per-tile colors ═══ */
   .pa-tile-rose {
     background: #ffffff;
     border-color: #be123c;
+    --pa-accent: #be123c;
   }
   .pa-tile-rose .pa-tile-badge {
     border-bottom-color: #be123c;
@@ -1098,6 +1076,7 @@
   .pa-tile-sky {
     background: #ffffff;
     border-color: #0369a1;
+    --pa-accent: #0369a1;
   }
   .pa-tile-sky .pa-tile-badge {
     border-bottom-color: #0369a1;
@@ -1106,6 +1085,7 @@
   .pa-tile-amber {
     background: #ffffff;
     border-color: #92400e;
+    --pa-accent: #92400e;
   }
   .pa-tile-amber .pa-tile-badge {
     border-bottom-color: #92400e;
@@ -1114,6 +1094,7 @@
   .pa-tile-violet {
     background: #ffffff;
     border-color: #5b21b6;
+    --pa-accent: #5b21b6;
   }
   .pa-tile-violet .pa-tile-badge {
     border-bottom-color: #5b21b6;
@@ -1395,17 +1376,21 @@
 
       {# 4. Product tiles (4 columns) #}
       <div style="margin-top: -0.5rem; margin-bottom: -0.65rem;">
-        <div style="font-size: 11px; font-weight: 500; color: #000000; margin: 0; font-family: 'Jost', sans-serif;">
-          Select to Buy New / Port / Renew Insurance
+        <div class="pa-tiles-hint" style="font-size: 11px; font-weight: 500; color: #000000; margin: 0; font-family: 'Jost', sans-serif;">
+          Tap your need &middot; meet a verified agent near you
         </div>
       </div>
       <div class="pa-tiles-row">
         {% for tile in product_tiles %}
-          <a href="{{ tile.url }}" class="pa-tile {{ tile.tileClass }}" aria-label="Find {{ tile.label }} agent near me">
+          <a href="{{ tile.url }}" class="pa-tile {{ tile.tileClass }}" aria-label="Find a verified {{ tile.label }} agent near me">
             <div class="pa-tile-badge">{{ tile.label }}</div>
-            <div class="pa-tile-image-container">
-                {% include 'components/quadrant_icon.html' with tile=tile %}
-              </div>
+            <div class="pa-agent">
+              <div class="pa-agent-photo">{% include 'components/hero_agent_figure.html' with tile=tile %}</div>
+              <span class="pa-agent-type" aria-hidden="true">{% include 'components/hero-icon.html' with name=tile.icon sw='2.4' %}</span>
+              <span class="pa-agent-ok" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg></span>
+            </div>
+            <span class="pa-agent-meta">Licensed &amp; verified</span>
+            <span class="pa-agent-cta">{% include 'components/hero-icon.html' with name='map-pin' sw='2.6' %}<span class="pa-agent-cta-long">Agents</span>near me</span>
           </a>
         {% endfor %}
       </div>
@@ -1506,17 +1491,21 @@
             <h2 class="pa-subtitle" style="margin-bottom: 0.25rem;">
               {{ settings.hero_claims_card_label }}
             </h2>
-            <div style="font-size: 15px; font-weight: 500; color: #000; margin-bottom: 12px; font-family: 'Jost', sans-serif;">
-              Select to Buy New / Port / Renew Insurance
+            <div class="pa-tiles-hint" style="font-size: 15px; font-weight: 500; color: #000; margin-bottom: 12px; font-family: 'Jost', sans-serif;">
+              Pick your need and meet a verified agent near you: new policy, port, renewal or claim help.
             </div>
           </div>
           <div class="pa-tiles-row" id="pa-tiles">
             {% for tile in product_tiles %}
-              <a href="{{ tile.url }}" class="pa-tile {{ tile.tileClass }}" aria-label="Find {{ tile.label }} agent near me">
+              <a href="{{ tile.url }}" class="pa-tile {{ tile.tileClass }}" aria-label="Find a verified {{ tile.label }} agent near me">
                 <div class="pa-tile-badge">{{ tile.label }}</div>
-                <div class="pa-tile-image-container">
-                {% include 'components/quadrant_icon.html' with tile=tile %}
-              </div>
+                <div class="pa-agent">
+                  <div class="pa-agent-photo">{% include 'components/hero_agent_figure.html' with tile=tile %}</div>
+                  <span class="pa-agent-type" aria-hidden="true">{% include 'components/hero-icon.html' with name=tile.icon sw='2.4' %}</span>
+                  <span class="pa-agent-ok" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12" /></svg></span>
+                </div>
+                <span class="pa-agent-meta">Licensed &amp; verified</span>
+                <span class="pa-agent-cta">{% include 'components/hero-icon.html' with name='map-pin' sw='2.6' %}<span class="pa-agent-cta-long">Agents</span>near me</span>
               </a>
             {% endfor %}
           </div>
@@ -1746,5 +1735,68 @@
 
     var mob = initSlider('pa-track-mob', null);
     var desk = initSlider('pa-track-desk', null);
+  })();
+</script>
+
+<script>
+  // Swap each tile's illustration for the real top agent near the visitor's saved location.
+  (function () {
+    var loading = false;
+
+    function fillTile(tile, a) {
+      var photo = tile.querySelector('.pa-agent-photo');
+      if (photo && a.photo) {
+        var img = new Image();
+        img.src = a.photo;
+        img.alt = a.name;
+        img.width = 84;
+        img.height = 84;
+        img.decoding = 'async';
+        img.className = 'pa-agent-img';
+        photo.replaceChildren(img);
+      }
+      var ok = tile.querySelector('.pa-agent-ok');
+      if (ok && !a.verified) ok.remove();
+      var meta = tile.querySelector('.pa-agent-meta');
+      if (meta) {
+        meta.textContent = a.name;
+        meta.title = a.name;
+      }
+      var cta = tile.querySelector('.pa-agent-cta');
+      if (cta) {
+        var extra = document.createElement('span');
+        extra.className = 'pa-agent-cta-long';
+        extra.textContent = a.distance ? '· ' + a.distance : (a.rating ? '' : 'profile');
+        cta.replaceChildren(document.createTextNode(a.rating ? '★ ' + a.rating : 'View'), extra);
+      }
+      var label = (tile.querySelector('.pa-tile-badge') || {}).textContent || 'insurance';
+      tile.href = a.url;
+      tile.setAttribute('aria-label', a.name + ', top ' + label.trim() + ' agent near you');
+      tile.classList.add('is-real');
+    }
+
+    function load() {
+      if (loading) return;
+      loading = true;
+      fetch('{% url "home:hero_top_agents" %}', { credentials: 'same-origin' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (data) {
+          loading = false;
+          if (!data || !data.agents || !data.agents.length) return;
+          document.querySelectorAll('.pa-tiles-row').forEach(function (row) {
+            var tiles = row.querySelectorAll('.pa-tile');
+            data.agents.forEach(function (a) { if (tiles[a.index]) fillTile(tiles[a.index], a); });
+          });
+          var where = (data.area || '').split(',')[0].trim() || 'you';
+          document.querySelectorAll('.pa-tiles-hint').forEach(function (el) {
+            el.textContent = 'Top-rated agents near ' + where + ' · tap to see their profile';
+          });
+        })
+        .catch(function () { loading = false; });
+    }
+
+    document.addEventListener('padosi:location-saved', load);
+    if (document.readyState === 'complete') load();
+    else window.addEventListener('load', load);
   })();
 </script>

@@ -1,0 +1,3 @@
+{% load static %}{# Sample (AI-illustrated) agent for a hero tile until a real nearby agent is loaded. #}
+{% if 'Health' in tile.label %}{% static 'img/hero-agent-health.webp' as src %}{% elif 'Life' in tile.label %}{% static 'img/hero-agent-life.webp' as src %}{% elif 'Vehicle' in tile.label or 'Motor' in tile.label %}{% static 'img/hero-agent-vehicle.webp' as src %}{% else %}{% static 'img/hero-agent-business.webp' as src %}{% endif %}
+<img src="{{ src }}" alt="" class="pa-agent-img" width="84" height="84" loading="lazy" decoding="async" draggable="false">
