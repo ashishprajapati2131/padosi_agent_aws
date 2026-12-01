@@ -94,9 +94,27 @@ main{max-width:880px;margin:auto;padding:18px 16px 32px;min-height:calc(100vh - 
 .kpi{padding:14px 16px;border-left:1px solid var(--line)}.kpi:first-child{border:0}
 .kpi small{display:block;font-size:13px;color:var(--muted)}
 .kpi b{display:block;font:800 21px Outfit,sans-serif;white-space:nowrap}
-.tabs{display:flex;gap:22px;border-bottom:1px solid var(--line);margin-bottom:18px;overflow-x:auto;scrollbar-width:none}
-.tab{border:0;background:none;padding:10px 0 12px;font-weight:600;font-size:15px;color:var(--muted);border-bottom:2.5px solid transparent;margin-bottom:-1px;min-height:44px;white-space:nowrap}
-.tab.on{color:var(--ink);border-color:var(--ink)}
+.tabs{position:sticky;top:57px;z-index:4;display:flex;gap:6px;margin:0 -4px 18px;padding:6px 4px;background:#fff;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:none;display:inline-flex;align-items:center;gap:7px;border:1.5px solid var(--line);background:#fff;border-radius:99px;padding:8px 14px;font-weight:600;font-size:14px;color:var(--muted);min-height:42px;white-space:nowrap}
+.tab svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tab:hover{border-color:var(--teal);color:var(--ink)}
+.tab.on{background:var(--blue);border-color:var(--blue);color:#fff}
+/* roadmap */
+.road{position:relative;list-style:none;margin:0;padding:0}
+.road li{position:relative;padding:0 0 22px 48px}
+.road li::before{content:"";position:absolute;left:17px;top:36px;bottom:0;width:2px;background:var(--line)}
+.road li:last-child::before{display:none}
+.road .dot{position:absolute;left:0;top:0;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--tealbg);color:var(--teal);font-weight:800;font-size:14px}
+.road li.q1 .dot{background:var(--teal);color:#fff}
+.road li.goal .dot{background:var(--green);color:#fff}
+.road .dot svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.road .when{font-size:13px;font-weight:700;color:var(--teal);text-transform:uppercase;letter-spacing:.04em}
+.road h3{font-size:18px;margin:2px 0 4px}
+.road p{margin:0 0 8px;color:var(--muted);font-size:14.5px}
+.road .rbar{height:8px;border-radius:9px;background:var(--soft);overflow:hidden;max-width:420px}
+.road .rbar i{display:block;height:100%;border-radius:9px;background:var(--teal)}
+.road .num{display:flex;gap:14px;font-size:13px;color:var(--muted);margin-top:6px}.road .num b{color:var(--ink)}
 .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--muted);margin-bottom:6px}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px}
 .fig{position:relative;height:250px}.fig svg{position:absolute;inset:0;width:100%;height:100%}
@@ -118,19 +136,26 @@ svg text{font-family:Outfit,sans-serif}
 .td{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line);font-size:15px;cursor:pointer}
 .td input{width:19px;height:19px;accent-color:var(--teal);margin:0;flex:none}
 .td:has(input:checked) span{color:var(--muted);text-decoration:line-through}
-.scroll{overflow-x:auto}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:16px}
 table{width:100%;border-collapse:collapse;font-size:14px}
-th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th,td{padding:10px 14px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+thead th{background:var(--soft)}
+tr.q1 td{background:#f2f8f6}
+tr.qend td{border-bottom:2px solid var(--line)}
 th:first-child,td:first-child{text-align:left}
 th{font-size:13px;color:var(--muted);font-weight:600}
 tr.q1 td:first-child{color:var(--teal);font-weight:700}
-.rules div{display:grid;grid-template-columns:140px minmax(0,1fr);gap:12px;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
-.rules span:first-child{color:var(--muted)}
+.rules{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.rules div{background:var(--soft);border-radius:14px;padding:12px 14px;font-size:15px}
+.rules div.wide{grid-column:1/-1}
+.rules span{display:block}.rules span:first-child{font-size:13px;color:var(--muted);margin-bottom:2px}.rules span:last-child{font-weight:700}
 .fine{font-size:13px;color:var(--muted);margin-top:12px}
 .recbar{position:sticky;bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:22px;padding:14px 16px;border-radius:16px;background:var(--tealbg);box-shadow:0 6px 20px rgba(15,27,51,.08)}
 .recbar small{display:block;font-size:13px;color:var(--teal);font-weight:700}
 .recbar .rsub{display:block;font-size:13px;color:var(--muted);margin-top:2px}
 .recbar b{font:800 19px Outfit,sans-serif}
+.recbar .ico{width:48px;padding:0}.recbar .ico svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .recbar .acts{display:flex;gap:8px;flex-wrap:wrap}
 /* details */
 .checkout{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px}
@@ -161,7 +186,7 @@ footer{max-width:880px;margin:auto;padding:0 16px 24px;font-size:12px;color:var(
 .spin{width:18px;height:18px;border:2.5px solid rgba(0,0,0,.2);border-top-color:currentColor;border-radius:50%;animation:sp .7s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
 @media(max-width:720px){.intro{grid-template-columns:1fr;gap:18px}.art{order:-1;max-height:200px}.split,.checkout{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.kpi:nth-child(3){border-left:0}.kpi:nth-child(n+3){border-top:1px solid var(--line)}}
-@media(max-width:520px){.chip{padding:8px 12px;font-size:14px;min-height:46px}.hero{text-align:left}.pair{grid-template-columns:1fr 1fr}.pair .tile:first-child{grid-column:1/-1}.rules div{grid-template-columns:1fr;gap:0}.fig{height:220px}.tabs{gap:16px}.recbar .acts{width:100%}.recbar .acts .btn{flex:1}.intro .btn.big{width:100%}.cd{font-size:12px;padding:4px 10px}}
+@media(max-width:520px){.chip{padding:8px 12px;font-size:14px;min-height:46px}.hero{text-align:left}.pair{grid-template-columns:1fr 1fr}.pair .tile:first-child{grid-column:1/-1}.fig{height:220px}.tabs{top:53px}.recbar{padding:10px 12px;gap:8px;flex-wrap:nowrap}.recbar small{font-size:12px}.recbar b{font-size:15px;line-height:1.2}.recbar .rsub{display:none}.recbar .acts{flex-wrap:nowrap}.recbar .acts .pri{padding:11px 16px}.intro .btn.big{width:100%}.cd{font-size:12px;padding:4px 10px}}
 @media(min-width:721px){#intro{min-height:calc(100vh - 190px);display:flex;align-items:center}.intro{width:100%}}
 @media(min-width:900px){
  body{background:var(--soft);min-height:100vh;display:flex;flex-direction:column}
@@ -243,15 +268,16 @@ footer{max-width:880px;margin:auto;padding:0 16px 24px;font-size:12px;color:var(
    <div class="fig"><svg id="chart" role="img" aria-label="Monthly customer target chart"></svg></div>
    <div class="pair" id="pair"></div>
   </div>
-  <div class="pane hidden" data-p="1">
+  <div class="pane hidden" data-p="1"><ol class="road" id="road"></ol></div>
+  <div class="pane hidden" data-p="2">
    <div class="split">
     <div><div class="seg" id="seg"><button data-v="22" class="on">Daily</button><button data-v="4.33">Weekly</button><button data-v="1">Monthly</button></div><div id="funnel"></div></div>
     <div><p class="sub">Today’s to-do</p><div id="todo"></div></div>
    </div>
   </div>
-  <div class="pane hidden" data-p="2"><div class="scroll"><table><thead><tr><th>Month</th><th>Customers</th><th>FYP</th><th>Done</th></tr></thead><tbody id="mt"></tbody></table></div></div>
-  <div class="pane hidden" data-p="3"><div class="rules" id="rules"></div><p class="fine">FYC taken as 25% of FYP. Check the latest circular for final rules.</p></div>
-  <div class="recbar"><div><small>Free at the PadosiAgent stall</small><b>Your 50-page MDRT report</b><span class="rsub">Framework, roadmap and more</span></div><div class="acts"><button class="btn ghost" id="share">Share</button><button class="btn pri" id="toPay">Generate now →</button></div></div>
+  <div class="pane hidden" data-p="3"><div class="scroll"><table><thead><tr><th>Month</th><th>Customers</th><th>FYP</th><th>Done</th></tr></thead><tbody id="mt"></tbody></table></div></div>
+  <div class="pane hidden" data-p="4"><div class="rules" id="rules"></div><p class="fine">FYC taken as 25% of FYP. Check the latest circular for final rules.</p></div>
+  <div class="recbar"><div><small>Free</small><b>Get your full MDRT report</b><span class="rsub">Framework, roadmap and more</span></div><div class="acts"><button class="btn ghost ico" id="share" aria-label="Share my plan" title="Share"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg></button><button class="btn pri" id="toPay">Generate now</button></div></div>
   <div class="nav"><button class="link" id="edit">← Change answers</button><span></span></div>
  </section>
 
@@ -383,10 +409,16 @@ $('seg').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.div=+b.da
 function todo(){const c=perMonth(),d=k=>Math.ceil(c*k/22);$('todo').innerHTML=[`Contact ${d(20)} prospects`,`Hold ${d(10)} appointments`,`Give ${d(5)} pitches`,`Do ${d(4)} follow-ups`,`Close ${d(1)} ${d(1)>1?'policies':'policy'}`,'Post on social media','Log new leads'].map((t,i)=>`<label class="td"><input type="checkbox" id="t${i}"><span>${t}</span></label>`).join('')}
 $('todo').onchange=e=>trk('report','todo_tick',{item:e.target.nextElementSibling.textContent});
 
+/* roadmap: four quarters to the target */
+function roadmap(){const n=need(),t=S.tgt.n,Q=[[0,3,'Jan – Mar','Sprint quarter','Build your prospect list and close fast. Half the year’s target is done here.'],[3,6,'Apr – Jun','Keep the pace','Same number every month. Ask each new customer for two referrals.'],[6,9,'Jul – Sep','Follow up','Revisit pending proposals and serve renewals on time.'],[9,12,'Oct – Dec','Qualify for '+t,'Close the gap and complete the club requirements.']];
+ let cum=0;$('road').innerHTML=Q.map(([a,z,when,h,p],i)=>{const share=W8.slice(a,z).reduce((x,y)=>x+y,0);cum+=share;const c=Math.ceil(n*share),pct=Math.round(cum*100),last=i===3;
+  return`<li class="${i===0?'q1':''} ${last?'goal':''}"><span class="dot">${last?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>':'Q'+(i+1)}</span><div class="when">${when}</div><h3>${esc(h)}</h3><p>${esc(p)}</p><div class="rbar"><i style="width:${pct}%"></i></div><div class="num"><span><b>${num(c)}</b> customers</span><span><b>${pct}%</b> of target</span></div></li>`}).join('')}
+
 /* tabs */
-const TABS=['Overview','Daily plan','Monthly','Club rules'];
-$('tabs').innerHTML=TABS.map((t,i)=>`<button class="tab ${i?'':'on'}" role="tab" data-i="${i}">${t}</button>`).join('');
-function tab(i,silent){[...$('tabs').children].forEach((x,k)=>x.classList.toggle('on',k===i));document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('hidden',+p.dataset.p!==i));if(i===0)chart();if(!silent)trk('report','tab',{tab:TABS[i]})}
+const TI={o:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',r:'<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',d:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',m:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',c:'<path d="M4 5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2zM4 17h14"/>'};
+const TL=[['Overview','o'],['Roadmap','r'],['Daily plan','d'],['Monthly','m'],['Club rules','c']],TABS=TL.map(x=>x[0]);
+$('tabs').innerHTML=TL.map(([t,k],i)=>`<button class="tab ${i?'':'on'}" role="tab" data-i="${i}"><svg viewBox="0 0 24 24" aria-hidden="true">${TI[k]}</svg>${t}</button>`).join('');
+function tab(i,silent){[...$('tabs').children].forEach((x,k)=>x.classList.toggle('on',k===i));if(!silent)$('tabs').children[i].scrollIntoView({block:'nearest',inline:'center'});document.querySelectorAll('.pane').forEach(p=>p.classList.toggle('hidden',+p.dataset.p!==i));if(i===0)chart();if(!silent)trk('report','tab',{tab:TABS[i]})}
 $('tabs').onclick=e=>{const b=e.target.closest('.tab');if(b)tab(+b.dataset.i)};
 
 function build(silent){const t=S.tgt,n=need(),m=perMonth();S.rec=recommend().p;
@@ -395,19 +427,19 @@ function build(silent){const t=S.tgt,n=need(),m=perMonth();S.rec=recommend().p;
  $('big').textContent=num(n);
  $('kpis').innerHTML=[['FYP target',sh(goal(t))],['FYC target',sh(t.fyc)],['Customers / month',num(m)],['Customers / day',num(Math.ceil(m/22))]].map(([a,b])=>`<div class="kpi"><small>${a}</small><b>${b}</b></div>`).join('');
  $('pair').innerHTML=`<div class="tile"><small>Jan–Mar sprint (50%)</small><b>${num(Math.ceil(n*.5))} customers</b></div><div class="tile warn"><small>If you start in Feb</small><b>+${Math.round((12/11-1)*100)}% / month</b></div><div class="tile warn"><small>If you start in Apr</small><b>+${Math.round((12/9-1)*100)}% / month</b></div>`;
- funnel();todo();
- let cum=0;$('mt').innerHTML=W8.map((w,i)=>{cum+=w;const v=Math.ceil(n*w);return`<tr class="${i<3?'q1':''}"><td>${MON[i]}</td><td>${num(v)}</td><td>${sh(v*S.avg)}</td><td>${Math.min(100,Math.round(cum*100))}%</td></tr>`}).join('');
+ funnel();todo();roadmap();
+ let cum=0;$('mt').innerHTML=W8.map((w,i)=>{cum+=w;const v=Math.ceil(n*w);return`<tr class="${i<3?'q1':''} ${i%3===2?'qend':''}"><td>${MON[i]}</td><td>${num(v)}</td><td>${sh(v*S.avg)}</td><td>${Math.min(100,Math.round(cum*100))}%</td></tr>`}).join('');
  const life=t.life?(t.life[1]?`${t.life[0]} net OR ${t.life[1]} in-force lives`:`${t.life[0]} net lives`):'—';
- $('rules').innerHTML=[['Route',t.or?'FYP OR FYC':t.life?'FYC + lives':'FYC only'],['FYP',t.fyp?fmt(t.fyp):'Not stated (planning: '+sh(goal(t))+')'],['FYC',fmt(t.fyc)],['Lives',life],t.life?['Check',LIVES]:null,t.n==='Corporate Club'?['Recognition','Crosses MDRT FYC threshold']:null].filter(Boolean).map(([a,b])=>`<div><span>${a}</span><span>${b}</span></div>`).join('');
+ $('rules').innerHTML=[['Route',t.or?'FYP OR FYC':t.life?'FYC + lives':'FYC only'],['FYP',t.fyp?fmt(t.fyp):'Not stated (planning: '+sh(goal(t))+')'],['FYC',fmt(t.fyc)],['Lives',life],t.life?['Check',LIVES]:null,t.n==='Corporate Club'?['Recognition','Crosses MDRT FYC threshold']:null].filter(Boolean).map(([a,b])=>`<div class="${String(b).length>40?'wide':''}"><span>${a}</span><span>${b}</span></div>`).join('');
  show('report');tab(0,true);if(!silent)trk('report','view')}
 
 /* stall pass */
-$('toPay').onclick=()=>{$('order').innerHTML=`<div class="row"><span>Mission</span><b>${esc(S.tgt.n)}${S.intl?' + '+esc(S.intl):''} 2027</b></div><div class="row"><span>Download now</span><b>1-page summary (PDF)</b></div><div class="row tot"><span>At the stall</span><b style="font-size:16px">Full 50-page report</b></div><p class="fine" style="margin:4px 0 0">Framework · 12-month roadmap · daily activity plan · club rules</p>`;
+$('toPay').onclick=()=>{$('order').innerHTML=`<div class="row"><span>Mission</span><b>${esc(S.tgt.n)}${S.intl?' + '+esc(S.intl):''} 2027</b></div><div class="row"><span>Download now</span><b>1-page summary (PDF)</b></div><div class="row tot"><span>You get</span><b style="font-size:16px">Your full MDRT report</b></div><p class="fine" style="margin:4px 0 0">Framework · 12-month roadmap · daily activity plan · club rules</p>`;
  $('payBtn').textContent='Generate';
  if(!$('nm').value)$('nm').value=PAGE.prefill.name||'';if(!$('mb').value)$('mb').value=PAGE.prefill.mobile||'';if(!$('em').value)$('em').value=PAGE.prefill.email||'';if(!$('br').value)$('br').value=PAGE.prefill.branch||'';
  show('pay');trk('details','view');setTimeout(()=>{try{$('nm').focus({preventScroll:true})}catch(e){}},80)};
 $('bkP').onclick=()=>{show('report');chart()};
-function summary(){const n=need();return`My Mission 2027 plan · PadosiAgent\n${S.cur.n} → ${S.tgt.n}\n${num(n)} customers · ${num(perMonth())}/month · ${num(Math.ceil(perMonth()*20/22))} prospects/day\nJan–Mar sprint: ${num(Math.ceil(n*.5))}\nPlan yours: https://www.padosiagent.com/LIC/MissionMDRT2027`}
+function summary(){const n=need();return`*My Mission ${S.tgt.n} 2027 plan*\n${S.cur.n} → ${S.tgt.n}\n\n• ${num(n)} customers in 2027\n• ${num(perMonth())} a month, ${num(Math.ceil(perMonth()*20/22))} prospects a day\n• Jan–Mar sprint: ${num(Math.ceil(n*.5))} customers\n\nMake your plan in 1 minute 👇\nhttps://www.padosiagent.com/LIC/MissionMDRT2027\n\n_PadosiAgent_`}
 $('share').onclick=async()=>{trk('report','share');const text=summary();try{if(navigator.share){await navigator.share({text});return}}catch(e){if(e&&e.name==='AbortError')return}
  try{await navigator.clipboard.writeText(text);toast('Copied')}catch(e){window.open('https://wa.me/?text='+encodeURIComponent(text),'_blank','noopener')}};
 ['nm','mb','em','br'].forEach(id=>$(id).addEventListener('input',()=>{const k={nm:'name',mb:'mobile',em:'email',br:'branch'}[id];$('f-'+k).classList.remove('bad');$('e-'+k).textContent=''}));
