@@ -1,7 +1,10 @@
 """Admin routes served by views/wa_bot_admin.py."""
 from django.urls import path
 
-from ..views.mdrt2027_admin import mdrt_dashboard, mdrt_detail, mdrt_export, mdrt_settings
+from ..views.mdrt2027_admin import (
+    mdrt_dashboard, mdrt_detail, mdrt_export, mdrt_report_data, mdrt_report_i18n, mdrt_report_queue,
+    mdrt_report_send, mdrt_settings,
+)
 
 from ..views.wa_bot_admin import (
     wa_bot_sessions_list,
@@ -69,6 +72,10 @@ urlpatterns = [
     path("admin/whatsapp/mdrt-2027/export/", mdrt_export, name="admin_wa_mdrt2027_export"),
     path("admin/whatsapp/mdrt-2027/settings/", mdrt_settings, name="admin_wa_mdrt2027_settings"),
     path("admin/whatsapp/mdrt-2027/<int:journey_id>/", mdrt_detail, name="admin_wa_mdrt2027_detail"),
+    path("admin/whatsapp/mdrt-2027/<int:journey_id>/report-data/", mdrt_report_data, name="admin_wa_mdrt2027_report_data"),
+    path("admin/whatsapp/mdrt-2027/<int:journey_id>/report-send/", mdrt_report_send, name="admin_wa_mdrt2027_report_send"),
+    path("admin/whatsapp/mdrt-2027/report-i18n/", mdrt_report_i18n, name="admin_wa_mdrt2027_report_i18n"),
+    path("admin/whatsapp/mdrt-2027/report-queue/", mdrt_report_queue, name="admin_wa_mdrt2027_report_queue"),
     path("admin/whatsapp/sync-webhook/", wa_bot_sync_webhook, name="admin_wa_sync_webhook"),
     path("admin/whatsapp/list-sessions/", wa_bot_list_remote_sessions, name="admin_wa_list_remote_sessions"),
 ]

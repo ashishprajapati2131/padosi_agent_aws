@@ -254,3 +254,67 @@ class MdrtPartialDetailsTests(TestCase):
         j = MdrtJourney.objects.get(token=TOKEN)
         self.assertEqual((j.mobile, j.branch_code, j.name, j.submitted_at), ("9876543210", "12B", "Neha", None))
         self.assertEqual(j.events.last().data, {"field": "name"})
+
+
+class MdrtFullReportTests(TestCase):
+    def setUp(self):
+        from apps.agents.models import SubscriptionPlan
+
+        SubscriptionPlan.objects.create(name="Starter", actual_price=4999, discounted_price=2999, sort_order=1)
+        self.j = MdrtJourney.objects.create(token=TOKEN, name="Asha Rao", mobile="9825011111", email="asha@example.com",
+                                            branch_code="88A", target_club="MDRT", current_club="ZM Club", avg_fyp=30000,
+                                            submitted_at="2026-12-01 10:00:00", furthest_step="done", last_step="done")
+
+    def admin(self, method, path, data=None, **kw):
+        from django.contrib.messages.storage.fallback import FallbackStorage
+
+        r = getattr(RequestFactory(), method)(path, data or {}, **kw)
+        r.session = {"admin_id": 1, "admin_role": "super"}
+        r._messages = FallbackStorage(r)
+        return r
+
+    def test_report_input_has_live_plans_links_and_one_sales_qr(self):
+        from apps.admin_panel.models.qr_link import QrLink
+        from apps.wa_agent_bot.services import mdrt2027_report as rep
+
+        a = rep.report_input(self.j)
+        b = rep.report_input(self.j)
+        self.assertEqual(a["plans"][0]["name"], "Starter")
+        self.assertEqual(a["plans"][0]["price"], 2999.0)
+        self.assertIn("/agent-register-step1/", a["regUrl"])
+        self.assertIn("/go/", a["salesQrUrl"])
+        self.assertEqual(a["salesQrUrl"], b["salesQrUrl"])
+        self.assertEqual(QrLink.objects.count(), 1)
+        self.assertIn("Mission MDRT 2027 report", QrLink.objects.get().pre_text)
+
+    def test_translate_keeps_tokens_and_caches(self):
+        from apps.wa_agent_bot.services import mdrt2027_report as rep
+
+        with patch.object(rep, "_ask_llm", return_value={"0": "નમસ્તે {0}", "1": "ખોટું"}) as ask:
+            got = rep.translate("gu", ["Hello {0}", "Week {0} of {1}"])
+            self.assertEqual(got, {"Hello {0}": "નમસ્તે {0}"})  # second lost its tokens: not saved
+            rep.translate("gu", ["Hello {0}"])
+            self.assertEqual(ask.call_count, 1)  # cached
+        self.assertEqual(rep.fill("Hello {0}", "gu", "Asha"), "નમસ્તે Asha")
+
+    @patch("apps.admin_panel.views.mdrt2027_admin._get_admin_from_session", return_value=1)
+    def test_send_endpoint_stores_pdf_sends_and_records(self, _):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        from apps.admin_panel.views import mdrt2027_admin as v
+
+        bad = SimpleUploadedFile("r.pdf", b"not a pdf", content_type="application/pdf")
+        r = v.mdrt_report_send(self.admin("post", "/x/", {"pdf": bad, "lang": "gu", "whatsapp": "1"}), self.j.pk)
+        self.assertEqual(r.status_code, 400)
+        pdf = SimpleUploadedFile("r.pdf", b"%PDF-1.4 test", content_type="application/pdf")
+        with patch("apps.wa_agent_bot.services.message_sender.send_document_message", return_value={"success": True}) as wa, \
+                patch("apps.agents.services.brevo.email_service.send_generic", return_value=True) as em:
+            r = v.mdrt_report_send(self.admin("post", "/x/", {"pdf": pdf, "lang": "en", "whatsapp": "1", "email": "1"}),
+                                   self.j.pk)
+        self.assertEqual(json.loads(r.content)["result"], {"whatsapp": "sent", "email": "sent"})
+        self.assertEqual(wa.call_args[0][0], "919825011111")
+        self.assertTrue(em.call_args.kwargs["attachment_path"].endswith(".pdf"))
+        ev = self.j.events.get(action="report_sent")
+        self.assertEqual((ev.data["lang"], ev.data["whatsapp"], ev.data["mail"]), ("en", "sent", "sent"))
+        q = json.loads(v.mdrt_report_queue(self.admin("get", "/x/", {"unsent": "1"})).content)
+        self.assertEqual(q["rows"], [])  # already sent

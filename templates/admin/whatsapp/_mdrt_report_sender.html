@@ -1,0 +1,81 @@
+{% load static %}
+{# Builds the 70-page Mission 2027 report in this browser (so Indian scripts are shaped correctly), then uploads it to be sent. #}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script src="{% static 'js/mdrt_report_kit.js' %}"></script>
+<script>
+window.MdrtSender = (() => {
+  const CSRF = '{{ csrf_token }}';
+  const URLS = {
+    data: id => `{% url 'admin_wa_mdrt2027_report_data' 0 %}`.replace('/0/', `/${id}/`),
+    send: id => `{% url 'admin_wa_mdrt2027_report_send' 0 %}`.replace('/0/', `/${id}/`),
+    i18n: `{% url 'admin_wa_mdrt2027_report_i18n' %}`,
+  };
+  const FONT = {gu:'Noto Sans Gujarati',hi:'Noto Sans Devanagari',mr:'Noto Sans Devanagari',ne:'Noto Sans Devanagari',sa:'Noto Sans Devanagari',kok:'Noto Sans Devanagari',mai:'Noto Sans Devanagari',doi:'Noto Sans Devanagari',brx:'Noto Sans Devanagari',bn:'Noto Sans Bengali',as:'Noto Sans Bengali',mni:'Noto Sans Bengali',ta:'Noto Sans Tamil',te:'Noto Sans Telugu',kn:'Noto Sans Kannada',ml:'Noto Sans Malayalam',pa:'Noto Sans Gurmukhi',or:'Noto Sans Oriya',ur:'Noto Naskh Arabic',ks:'Noto Naskh Arabic',sd:'Noto Naskh Arabic',sat:'Noto Sans Ol Chiki'};
+  const loadedFonts = new Set();
+  function addFont(lang) {
+    const fam = FONT[lang]; if (!fam || loadedFonts.has(fam)) return;
+    loadedFonts.add(fam);
+    const l = document.createElement('link'); l.rel = 'stylesheet';
+    l.href = 'https://fonts.googleapis.com/css2?family=' + fam.replace(/ /g, '+') + ':wght@400;700&display=swap';
+    document.head.appendChild(l);
+  }
+  const cache = {};
+  async function jpeg(url) {  // jsPDF wants JPEG/PNG; the logo is WebP
+    if (cache[url]) return cache[url];
+    const img = new Image(); img.src = url; await img.decode();
+    const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0);
+    return (cache[url] = c.toDataURL('image/jpeg', 0.92));
+  }
+  async function json(url, opts) {
+    const r = await fetch(url, Object.assign({credentials: 'same-origin'}, opts || {}));
+    const j = await r.json().catch(() => ({ok: false, error: 'HTTP ' + r.status}));
+    if (!j.ok) throw new Error(j.error || 'HTTP ' + r.status);
+    return j;
+  }
+  const dicts = {};
+  /* build(id, lang) → {blob, input}; step(text) reports progress */
+  async function build(id, lang, step) {
+    step && step('Loading details…');
+    const {input} = await json(URLS.data(id));
+    input.lang = lang;
+    input.logo = await jpeg(`{% static 'img/logo-400.webp' %}`);
+    input.pin = await jpeg(`{% static 'img/padosi-pin.jpg' %}`);
+    input.dict = {};
+    if (lang !== 'en') {
+      addFont(lang);
+      step && step('Translating…');
+      const keys = MdrtReportKit.collect(Object.assign({}, input, {lang: 'en'}));
+      const known = dicts[lang] || {}, missing = keys.filter(k => !(k in known));
+      /* small groups: the first time a language is used each text is translated by the AI service (~5 s per 40),
+         so one big request could outlive the web server's time limit; later runs come from the saved translations */
+      for (let i = 0; i < missing.length; i += 80) {
+        step && step(`Translating… ${Math.min(i + 80, missing.length)}/${missing.length}`);
+        const j = await json(URLS.i18n, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRFToken': CSRF}, body: JSON.stringify({lang, keys: missing.slice(i, i + 80)})});
+        Object.assign(known, j.dict);
+      }
+      dicts[lang] = known;
+      input.dict = dicts[lang];
+    }
+    step && step('Building 70 pages…');
+    const blob = await MdrtReportKit.build(input);
+    return {blob, input};
+  }
+  async function send(id, lang, whatsapp, email, step) {
+    const {blob} = await build(id, lang, step);
+    step && step('Sending…');
+    const fd = new FormData();
+    fd.append('pdf', blob, 'report.pdf'); fd.append('lang', lang);
+    fd.append('whatsapp', whatsapp ? '1' : '0'); fd.append('email', email ? '1' : '0');
+    const j = await json(URLS.send(id), {method: 'POST', headers: {'X-CSRFToken': CSRF}, body: fd});
+    return j.result;
+  }
+  async function preview(id, lang, step) {
+    const {blob} = await build(id, lang, step);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `Mission2027_Report_${id}_${lang}.pdf`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  }
+  return {build, send, preview};
+})();
+</script>

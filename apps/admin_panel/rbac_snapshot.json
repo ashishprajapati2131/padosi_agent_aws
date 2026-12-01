@@ -1897,9 +1897,25 @@
   "access": "super_only",
   "name": "admin_wa_mdrt2027_detail"
  },
+ "admin/whatsapp/mdrt-2027/<int:journey_id>/report-data/": {
+  "access": "super_only",
+  "name": "admin_wa_mdrt2027_report_data"
+ },
+ "admin/whatsapp/mdrt-2027/<int:journey_id>/report-send/": {
+  "access": "super_only",
+  "name": "admin_wa_mdrt2027_report_send"
+ },
  "admin/whatsapp/mdrt-2027/export/": {
   "access": "super_only",
   "name": "admin_wa_mdrt2027_export"
+ },
+ "admin/whatsapp/mdrt-2027/report-i18n/": {
+  "access": "super_only",
+  "name": "admin_wa_mdrt2027_report_i18n"
+ },
+ "admin/whatsapp/mdrt-2027/report-queue/": {
+  "access": "super_only",
+  "name": "admin_wa_mdrt2027_report_queue"
  },
  "admin/whatsapp/mdrt-2027/settings/": {
   "access": "super_only",

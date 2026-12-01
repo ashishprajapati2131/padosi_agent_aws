@@ -83,6 +83,20 @@
     </form>
 </div>
 
+<!-- Bulk: 70-page report -->
+<div class="card border-0 shadow-sm rounded-4 mb-3"><div class="card-body p-3">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <h6 class="fw-bold mb-0 me-2"><i class="fa-solid fa-file-pdf text-danger me-1"></i> Send 70-page report to everyone who submitted</h6>
+        <select class="form-select form-select-sm" style="width:auto" id="bkLang">{% for code, name, native in report_langs %}<option value="{{ code }}"{% if code == 'gu' %} selected{% endif %}>{{ name }}{% if code != 'en' %} · {{ native }}{% endif %}</option>{% endfor %}</select>
+        <label class="small"><input type="checkbox" id="bkWa" checked> WhatsApp</label>
+        <label class="small"><input type="checkbox" id="bkEm" checked> Email</label>
+        <label class="small"><input type="checkbox" id="bkUnsent" checked> Only those not sent yet</label>
+        <button class="btn btn-sm btn-danger fw-bold" type="button" id="bkGo">Start</button>
+        <button class="btn btn-sm btn-outline-secondary d-none" type="button" id="bkStop">Stop</button>
+    </div>
+    <div class="small text-muted mt-2" id="bkMsg">One report at a time, built in this browser. Keep this tab open while it runs.</div>
+</div></div>
+
 <!-- Filters -->
 <form method="get" class="card border-0 shadow-sm rounded-4 mb-3">
     <div class="card-body p-3">
@@ -198,4 +212,30 @@
     </div>
     {% endif %}
 </div>
+{% include "admin/whatsapp/_mdrt_report_sender.html" %}
+<script>
+(() => {
+  const $ = x => document.getElementById(x), msg = t => $('bkMsg').textContent = t;
+  let stop = false;
+  $('bkStop').onclick = () => { stop = true; msg('Stopping after this one…'); };
+  $('bkGo').onclick = async () => {
+    if (!$('bkWa').checked && !$('bkEm').checked) return msg('Tick WhatsApp or Email.');
+    const r = await fetch(`{% url 'admin_wa_mdrt2027_report_queue' %}?unsent=${$('bkUnsent').checked ? 1 : 0}`, {credentials: 'same-origin'}).then(x => x.json());
+    if (!r.ok || !r.rows.length) return msg(r.ok ? 'Nobody to send to.' : (r.error || 'Error'));
+    if (!confirm(`Send the report to ${r.rows.length} people?`)) return;
+    stop = false; $('bkGo').disabled = true; $('bkStop').classList.remove('d-none');
+    let ok = 0, bad = 0;
+    for (const [i, row] of r.rows.entries()) {
+      if (stop) break;
+      try {
+        const res = await MdrtSender.send(row.id, $('bkLang').value, $('bkWa').checked, $('bkEm').checked,
+                                          t => msg(`${i + 1}/${r.rows.length} · ${row.name || row.mobile}: ${t}`));
+        (res.whatsapp === 'sent' || res.email === 'sent') ? ok++ : bad++;
+      } catch (e) { bad++; }
+    }
+    msg(`Done: ${ok} sent, ${bad} failed${stop ? ' (stopped)' : ''}. Each visitor's page shows what was sent.`);
+    $('bkGo').disabled = false; $('bkStop').classList.add('d-none');
+  };
+})();
+</script>
 {% endblock %}

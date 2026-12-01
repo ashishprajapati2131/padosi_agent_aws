@@ -13,6 +13,7 @@ from apps.admin_panel.models import AdminActivityLog
 from apps.admin_panel.parsing import parse_int
 from apps.admin_panel.services.spreadsheet_safety import streaming_csv_response
 from apps.admin_panel.views.dashboard import _get_admin_from_session
+from apps.home.services.message_languages import LANGUAGES
 from apps.wa_agent_bot.models import MdrtJourney
 from apps.wa_agent_bot.services import mdrt2027
 
@@ -152,6 +153,7 @@ def mdrt_dashboard(request):
         "page": page,
         "params": params.urlencode(),
         "steps": MdrtJourney.STEPS,
+        "report_langs": LANGUAGES,
         "statuses": MdrtJourney.STATUS_CHOICES,
         "plans": plans,
         "targets": mdrt2027.CLUBS[1:],
@@ -204,6 +206,7 @@ def mdrt_detail(request, journey_id):
             if journey.furthest_step in STEP_KEYS
             else 0,
             "steps": MdrtJourney.STEPS,
+            "report_langs": LANGUAGES,
         },
     )
 
@@ -297,3 +300,92 @@ def mdrt_settings(request):
     AdminActivityLog.log("mdrt2027_settings", "SiteSetting", 0, request=request)
     messages.success(request, "MDRT 2027 page settings saved.")
     return redirect("admin_wa_mdrt2027")
+
+
+# ── 70-page report: the admin's browser draws it (static/js/mdrt_report_kit.js), the server translates and sends ──
+def _json_admin(request):
+    from django.http import JsonResponse
+
+    if not _get_admin_from_session(request):
+        return JsonResponse({"ok": False, "error": "Login again"}, status=401)
+    return None
+
+
+def mdrt_report_data(request, journey_id):
+    """Input for the generator for one visitor who submitted their details."""
+    from django.http import JsonResponse
+
+    from apps.wa_agent_bot.services import mdrt2027_report
+
+    denied = _json_admin(request)
+    if denied:
+        return denied
+    journey = get_object_or_404(MdrtJourney, pk=journey_id)
+    if not journey.target_club or not journey.avg_fyp:
+        return JsonResponse({"ok": False, "error": "This visitor did not finish the questions."}, status=400)
+    return JsonResponse({"ok": True, "input": mdrt2027_report.report_input(journey)})
+
+
+@require_POST
+def mdrt_report_i18n(request):
+    """{lang, keys:[...]} → translations of those report texts (missing ones are translated now and saved)."""
+    import json
+
+    from django.http import JsonResponse
+
+    from apps.wa_agent_bot.services import mdrt2027_report as rep
+
+    denied = _json_admin(request)
+    if denied:
+        return denied
+    try:
+        body = json.loads(request.body[:2_000_000] or b"{}")
+    except ValueError:
+        return JsonResponse({"ok": False, "error": "Bad JSON"}, status=400)
+    lang = str(body.get("lang", ""))
+    keys = [str(k)[:500] for k in (body.get("keys") or [])[:3000]] + [rep.WA_CAPTION, rep.EMAIL_SUBJECT, rep.EMAIL_BODY]
+    got = rep.translate(lang, keys)
+    return JsonResponse({"ok": True, "dict": got, "missing": len([k for k in keys if k not in got]) if lang != "en" else 0})
+
+
+@require_POST
+def mdrt_report_send(request, journey_id):
+    """Receives the PDF the browser built, stores it privately, sends it on WhatsApp and/or email."""
+    from django.http import JsonResponse
+
+    from apps.home.services.message_languages import LANGUAGE_CODES
+    from apps.wa_agent_bot.services import mdrt2027_report as rep
+
+    denied = _json_admin(request)
+    if denied:
+        return denied
+    journey = get_object_or_404(MdrtJourney, pk=journey_id)
+    lang = request.POST.get("lang", "en")
+    if lang not in LANGUAGE_CODES:
+        return JsonResponse({"ok": False, "error": "Unknown language"}, status=400)
+    upload = request.FILES.get("pdf")
+    if not upload:
+        return JsonResponse({"ok": False, "error": "No PDF"}, status=400)
+    try:
+        path = rep.save_pdf(journey, upload, lang)
+    except ValueError as e:
+        return JsonResponse({"ok": False, "error": str(e)}, status=400)
+    result = rep.send(journey, path, lang, whatsapp=request.POST.get("whatsapp") == "1",
+                      email=request.POST.get("email") == "1")
+    AdminActivityLog.log("mdrt2027_report_sent", "MdrtJourney", journey.pk, details=f"{lang} {result}"[:200],
+                         request=request)
+    return JsonResponse({"ok": True, "result": result})
+
+
+def mdrt_report_queue(request):
+    """Ids for bulk sending: visitors who submitted; ?unsent=1 skips those already sent a report."""
+    from django.http import JsonResponse
+
+    denied = _json_admin(request)
+    if denied:
+        return denied
+    qs = MdrtJourney.objects.exclude(submitted_at=None).exclude(target_club="").order_by("submitted_at")
+    if request.GET.get("unsent") == "1":
+        qs = qs.exclude(events__action="report_sent")
+    rows = list(qs.values("id", "name", "mobile").distinct()[:2000])
+    return JsonResponse({"ok": True, "rows": rows})

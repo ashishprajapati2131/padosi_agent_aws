@@ -65,6 +65,23 @@
             <textarea class="form-control form-control-sm mb-2" name="admin_note" rows="4" maxlength="4000" placeholder="Called on…, wants a demo…">{{ j.admin_note }}</textarea>
             <button class="btn btn-sm btn-success fw-bold">Save</button>
         </div></form>
+
+        {% if j.submitted_at %}
+        <div class="card border-0 shadow-sm rounded-4 mt-3"><div class="card-body p-3">
+            <h6 class="fw-bold mb-1"><i class="fa-solid fa-file-pdf text-danger me-1"></i> Send 70-page report</h6>
+            <p class="small text-muted mb-2">Built in this browser in the language you pick, then sent as a PDF. Keep this tab open until it says Sent.</p>
+            <select class="form-select form-select-sm mb-2" id="rpLang">{% for code, name, native in report_langs %}<option value="{{ code }}"{% if code == 'gu' %} selected{% endif %}>{{ name }}{% if code != 'en' %} · {{ native }}{% endif %}</option>{% endfor %}</select>
+            <div class="d-flex gap-3 mb-2 small">
+                <label><input type="checkbox" id="rpWa" {% if j.mobile %}checked{% endif %}> WhatsApp ({{ j.mobile|default:"no number" }})</label>
+                <label><input type="checkbox" id="rpEm" {% if j.email %}checked{% endif %}> Email</label>
+            </div>
+            <div class="d-flex gap-2">
+                <button class="btn btn-sm btn-outline-secondary fw-bold" type="button" id="rpPrev">Preview PDF</button>
+                <button class="btn btn-sm btn-danger fw-bold" type="button" id="rpSend">Send report</button>
+            </div>
+            <div class="small mt-2" id="rpMsg"></div>
+        </div></div>
+        {% endif %}
     </div>
 
     <div class="col-lg-7">
@@ -81,4 +98,22 @@
         </div></div>
     </div>
 </div>
+{% if j.submitted_at %}
+{% include "admin/whatsapp/_mdrt_report_sender.html" %}
+<script>
+(() => {
+  const id = {{ j.pk }}, $ = x => document.getElementById(x), msg = t => $('rpMsg').textContent = t;
+  const busy = on => ['rpPrev', 'rpSend'].forEach(b => $(b).disabled = on);
+  $('rpPrev').onclick = async () => { busy(true); try { await MdrtSender.preview(id, $('rpLang').value, msg); msg('Downloaded.'); } catch (e) { msg('Error: ' + e.message); } busy(false); };
+  $('rpSend').onclick = async () => {
+    if (!$('rpWa').checked && !$('rpEm').checked) return msg('Tick WhatsApp or Email.');
+    busy(true);
+    try { const r = await MdrtSender.send(id, $('rpLang').value, $('rpWa').checked, $('rpEm').checked, msg);
+          msg(`WhatsApp: ${r.whatsapp || '-'} · Email: ${r.email || '-'}`); setTimeout(() => location.reload(), 2500); }
+    catch (e) { msg('Error: ' + e.message); }
+    busy(false);
+  };
+})();
+</script>
+{% endif %}
 {% endblock %}
