@@ -73,6 +73,8 @@ main{max-width:880px;margin:auto;padding:18px 16px 32px;min-height:calc(100vh - 
 .mod svg{width:26px;height:26px;stroke:var(--muted);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .mod:has(input:checked){border-color:var(--teal);background:var(--tealbg);color:var(--teal)}
 .mod:has(input:checked) svg{stroke:var(--teal)}
+.reach{display:flex;gap:12px;align-items:center;margin-top:14px;padding:14px 16px;border-radius:14px;background:var(--tealbg);color:var(--ink);font-size:15px;line-height:1.35}
+.reach svg{flex:none;width:34px;height:34px}.reach b{color:var(--teal)}.reach.top{background:#e6f2ea}.reach.top b{color:var(--green)}
 .mod:has(input:checked)::after{content:"✓";position:absolute;top:10px;right:12px;font-weight:800}
 .nav{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:24px}
 .btn{min-height:48px;border:0;border-radius:12px;padding:11px 22px;font-weight:700;font-size:15px;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
@@ -202,7 +204,7 @@ footer{max-width:880px;margin:auto;padding:0 16px 24px;font-size:12px;color:var(
   <div class="q" data-q="0"><div class="qlab">1 of 4</div><h1>Your 2026 club</h1><div class="chips" id="q1"></div></div>
   <div class="q hidden" data-q="1"><div class="qlab">2 of 4</div><h1>Your 2027 target</h1><div class="chips" id="q2"></div><div id="galaxy" class="hidden"><p class="hint">Add an international club?</p><div class="chips" id="q2b"></div></div></div>
   <div class="q hidden" data-q="2"><div class="qlab">3 of 4</div><h1>Average premium per customer</h1><p class="qsub">First-year premium (FYP)</p><label class="money"><span>₹</span><input id="avg" type="number" min="1" max="10000000" inputmode="numeric" placeholder="30,000" aria-label="Average FYP in rupees"></label><div class="live" id="live" aria-live="polite"></div><div class="chips" id="q3"></div></div>
-  <div class="q hidden" data-q="3"><div class="qlab">4 of 4</div><h1>Which tools do you want to grow your business?</h1><p class="qsub">Select all you want. We’ll suggest the right plan. You can skip this.</p><div class="mods" id="q4"></div></div>
+  <div class="q hidden" data-q="3"><div class="qlab">4 of 4</div><h1>Which tools do you want to grow your business?</h1><p class="qsub">Select all you want. We’ll suggest the right plan. You can skip this.</p><div class="mods" id="q4"></div><div class="reach hidden" id="reach" role="status" aria-live="polite"></div></div>
   <div class="nav"><button class="link" id="back">← Back</button><button class="btn pri" id="next">Next</button></div>
  </section>
 
@@ -327,8 +329,11 @@ $('q4').onchange=e=>{S.mods=[...$('q4').querySelectorAll('input:checked')].map(x
 function crumbs(){const c=[];if(S.cur)c.push([0,'2026',S.cur.n]);if(S.tgt)c.push([1,'2027',S.tgt.n+(S.intl?' + '+S.intl:'')]);if(S.avg>0&&S.q>2)c.push([2,'FYP',sh(S.avg)]);$('crumbs').innerHTML=c.map(([i,a,b])=>`<button class="crumb" data-q="${i}" title="Change">${a}: <b>${esc(b)}</b> ✎</button>`).join('')}
 $('crumbs').onclick=e=>{const b=e.target.closest('.crumb');if(b)go(+b.dataset.q)};
 function upd(){$('next').disabled=![!!S.cur,!!S.tgt,S.avg>0,true][S.q];$('back').style.visibility='visible';$('next').textContent=S.q===3?(S.mods.length?'Show my report →':'Skip & show report →'):'Next';crumbs()}
-function go(i){S.q=i;document.querySelectorAll('.q').forEach(q=>q.classList.toggle('hidden',+q.dataset.q!==i));if(i===1){q2();$('galaxy').classList.toggle('hidden',!(S.tgt&&S.tgt.n==='Galaxy Club'));q2b()}if(i===2){q3();setTimeout(()=>{try{$('avg').focus({preventScroll:true})}catch(e){}},50)}if(i===3)document.querySelectorAll('#q4 input').forEach(x=>x.checked=S.mods.includes(x.value));show('survey');upd();trk('q'+(i+1),'view')}
-$('q4').addEventListener('change',upd);
+function go(i){S.q=i;document.querySelectorAll('.q').forEach(q=>q.classList.toggle('hidden',+q.dataset.q!==i));if(i===1){q2();$('galaxy').classList.toggle('hidden',!(S.tgt&&S.tgt.n==='Galaxy Club'));q2b()}if(i===2){q3();setTimeout(()=>{try{$('avg').focus({preventScroll:true})}catch(e){}},50)}if(i===3){document.querySelectorAll('#q4 input').forEach(x=>x.checked=S.mods.includes(x.value));reach()}show('survey');upd();trk('q'+(i+1),'view')}
+function reach(){const n=S.mods.length,el=$('reach');el.classList.toggle('hidden',!n);el.classList.toggle('top',n>=3);if(!n)return;
+ const icon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:'+(n>=3?'#0d5732':'#196e5d')+'"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/></svg>';
+ el.innerHTML=icon+'<span>'+(n===1?'With 1 tool and your own effort, you can reach <b>Distinguished Club</b>.':n===2?'With 2 tools, you can reach <b>Chairman’s Club</b> or <b>Galaxy Club</b>.':'With '+n+' tools, you are on the path to a <b>guaranteed MDRT</b>.')+'</span>'}
+$('q4').addEventListener('change',()=>{upd();reach()});
 $('next').onclick=()=>S.q<3?go(S.q+1):build();
 $('back').onclick=()=>S.q?go(S.q-1):(show('intro'),trk('landing','back'));
 $('start').onclick=()=>{trk('q1','start');go(0)};
