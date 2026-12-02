@@ -206,7 +206,8 @@ def _fulfil_event_order_webhook(
 
 
 def _fulfil_insurance_order_webhook(fulfil, order_id, payment_id, payment_entity):
-    """Run an insurance fulfil_* function with the event-order response rules."""
+    """Run an insurance / AI agent fulfil_* function with the event-order response rules."""
+    from apps.agents.services.ai_agents import AiAgentPaymentRejected
     from apps.insurance.views.payments import InsurancePaymentRejected
 
     if not payment_id:
@@ -219,7 +220,7 @@ def _fulfil_insurance_order_webhook(fulfil, order_id, payment_id, payment_entity
     payment = payment_entity if payment_entity.get("id") == payment_id else None
     try:
         _obj, fulfilled = fulfil(order_id, payment_id, payment=payment)
-    except InsurancePaymentRejected as exc:
+    except (InsurancePaymentRejected, AiAgentPaymentRejected) as exc:
         # 200: a rejected payment never becomes valid, so a retry cannot help.
         logger.error(
             f"[Webhook] Insurance order {order_id} not fulfilled: payment {payment_id} rejected ({type(exc).__name__}; reason logged by the fulfil step / stored on the order)"

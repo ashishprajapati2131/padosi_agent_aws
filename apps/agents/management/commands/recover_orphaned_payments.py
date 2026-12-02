@@ -15,7 +15,7 @@ Razorpay, verifies the amount and sends the invoice + welcome email.
 Captured event-checkout payments whose EventRegistration is still unpaid (tab
 closed after capture) are fulfilled with fulfil_event_registration; insurance
 portal orders (single agent / bulk cart) with fulfil_insurance_agent_order /
-fulfil_insurance_bulk_order.
+fulfil_insurance_bulk_order; self-hired AI agent orders with fulfil_ai_agent_order.
 """
 import time
 from functools import partial
@@ -31,7 +31,7 @@ class Command(BaseCommand):
         parser.add_argument('--apply', action='store_true', help='Activate the agents found (default: dry run).')
 
     def handle(self, *args, **options):
-        from apps.agents.models import Agent, AgentSubscription, EventRegistration
+        from apps.agents.models import Agent, AgentSubscription, AiAgentOrder, EventRegistration
         from apps.insurance.models import InsuranceBulkOrder
         from apps.agents.services.account_auth import agent_has_completed_payment
         from apps.agents.services.feature_unlock import PLAN_SLUGS, normalize_plan_slug, plan_slug_from_name
@@ -72,6 +72,16 @@ class Command(BaseCommand):
                             'INSURANCE_BULK_NOT_FULFILLED',
                             f'bulk order #{bulk_order.pk} status={bulk_order.status} agents={len(bulk_order.cart)}',
                             fulfil_insurance_bulk_order, payment, apply,
+                        )
+                    continue
+                ai_order = AiAgentOrder.objects.filter(razorpay_order_id=order_id).first()
+                if ai_order:
+                    if ai_order.status != 'paid':
+                        from apps.agents.services.ai_agents import fulfil_ai_agent_order
+                        found += self._insurance_order(
+                            'AI_AGENT_ORDER_NOT_FULFILLED',
+                            f'AI agent order #{ai_order.pk} agent #{ai_order.agent_id} {ai_order.artha_agent_id} status={ai_order.status}',
+                            fulfil_ai_agent_order, payment, apply,
                         )
                     continue
                 sub = AgentSubscription.objects.filter(razorpay_order_id=order_id).first()

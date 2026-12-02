@@ -234,3 +234,87 @@ def _resolve_agent_plan(plan_type, agent=None):
     except Exception:
         logger.exception("Growth plan unlock overlay failed")
     return overlay_plan(base, extra)
+
+
+# AI agents shown on the dashboard "AI Agents" tab (hire request goes to the sales team).
+AI_AGENTS_CATALOG = [
+    {
+        "name": "Kriti",
+        "photo": "images/ai_agents/kriti.webp",
+        "role": "Google AI Assistant",
+        "icon": "fab fa-google",
+        "color": "#4285f4",
+        "desc": "Creates, plans, writes and analyzes your work with Google AI.",
+        "tags": ["Create", "Plan", "Write", "Analyze"],
+    },
+    {
+        "name": "Vaani",
+        "photo": "images/ai_agents/vaani.webp",
+        "role": "AI Telecaller",
+        "icon": "fas fa-headset",
+        "color": "#0ea5e9",
+        "desc": "Calls your leads and customers automatically, like a smart telecaller.",
+        "tags": ["Automated calls", "Intelligent calling"],
+    },
+    {
+        "name": "Saarthi",
+        "photo": "images/ai_agents/saarthi.webp",
+        "role": "WhatsApp AI",
+        "icon": "fab fa-whatsapp",
+        "color": "#25d366",
+        "desc": "Replies on WhatsApp 24x7, captures leads and follows up for you.",
+        "tags": ["Auto replies", "Lead capture", "Follow-up"],
+    },
+    {
+        "name": "Meera",
+        "photo": "images/ai_agents/meera.webp",
+        "role": "Social Media Manager",
+        "icon": "fab fa-instagram",
+        "color": "#e1306c",
+        "desc": "Makes content, posts it and grows your social media following.",
+        "tags": ["Content", "Posting", "Engagement", "Growth"],
+    },
+    {
+        "name": "Arjun",
+        "photo": "images/ai_agents/arjun.webp",
+        "role": "Sales Lead Generation",
+        "icon": "fas fa-bullseye",
+        "color": "#ef4444",
+        "desc": "Finds new unique leads near you every day.",
+        "tags": ["Daily unique leads", "Nearby"],
+    },
+    {
+        "name": "Smriti",
+        "photo": "images/ai_agents/smriti.webp",
+        "role": "CRM Agent",
+        "icon": "fas fa-address-book",
+        "color": "#7c3aed",
+        "desc": "Remembers every customer, deal and promise for you.",
+        "tags": [
+            "Team inbox with chat assignment",
+            "Deals, reminders and contact segments",
+            "SLA tracking and customer feedback",
+            "Sync with Google Sheets and other CRMs",
+        ],
+    },
+]
+
+
+def ai_agents_context(agent):
+    """AI Agents tab: catalog (+ prices while self-hire is on) and the agent's own AI agents."""
+    from apps.agents.services import ai_agents
+    from apps.agents.services.artha_client import AGENT_MAP
+
+    rows = [dict(a, key=a["name"].lower(), prices=[]) for a in AI_AGENTS_CATALOG]
+    ctx = {"ai_agents_catalog": rows, "ai_self_hire": False, "ai_team_prices": [], "my_ai_agents": []}
+    try:
+        ctx["my_ai_agents"] = ai_agents.my_agents(agent)
+        if ai_agents.self_hire_enabled():
+            cat = ai_agents.catalog()
+            for row in rows:
+                row["prices"] = ai_agents.price_options(AGENT_MAP[row["key"]], cat)
+            ctx["ai_team_prices"] = ai_agents.price_options("team", cat)
+            ctx["ai_self_hire"] = True
+    except Exception:
+        logger.exception("AI agents tab context failed for agent %s", getattr(agent, "pk", None))
+    return ctx

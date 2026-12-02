@@ -29,6 +29,8 @@ class ContactSubmission(models.Model):
     priority          = models.CharField(max_length=20, choices=PRIORITY_CHOICES, default='normal')
     assigned_admin_id = models.IntegerField(null=True, blank=True)
     last_reply_at     = models.DateTimeField(null=True, blank=True)
+    # Logged-in insurance agent who raised it (AI agent requests from the dashboard).
+    agent_id          = models.IntegerField(null=True, blank=True, db_index=True)
     created_at   = models.DateTimeField(auto_now_add=True)
     updated_at   = models.DateTimeField(auto_now=True)
 

@@ -53,6 +53,16 @@ DEFAULT_SYSTEM_FLAGS: List[Dict[str, Any]] = [
         'is_system': True,
     },
     {
+        'key': 'ai_agents_self_hire',
+        'name': 'AI Agents Self-Hire',
+        'category': 'Automation & AI',
+        'description': 'ON: insurance agents hire Artha AI agents themselves by paying online (price per plan from the Artha catalog). OFF: the dashboard "Hire" button creates a sales ticket in Contact Inbox. Admins can always assign an AI agent from Admin → AI Agents / the agent page.',
+        'redirect_url': '/admin/ai-agents/',
+        'default': False,
+        'icon': 'fa-solid fa-robot',
+        'is_system': True,
+    },
+    {
         'key': 'wa_agent_bot_enabled',
         'name': 'WhatsApp Agent Bot Automation',
         'category': 'Automation & AI',

@@ -1,0 +1,566 @@
+"""AI agents from Artha: one hiring path for purchases, growth plans and admin assigns.
+
+request_hire() writes a 'pending' ArthaAgentHire (outbox row) in the caller's transaction and
+sends it to Artha after commit, in a thread. Every send carries the row's request_id, so a
+retry (thread, background job, admin) can never create or charge a second hire. When the agent
+already runs for that customer Artha answers 409 with the running hire id, and we renew it.
+The 'artha-ai-agents-sync' background job retries pending rows with backoff and pulls status
+and expiry changes from Artha.
+"""
+
+import datetime
+import logging
+import threading
+from zoneinfo import ZoneInfo
+
+from django.conf import settings
+from django.core.cache import cache
+from django.db import close_old_connections, transaction
+
+from apps.agents.services import artha_client
+from apps.agents.services.artha_client import ArthaError
+
+logger = logging.getLogger(__name__)
+
+MAX_ATTEMPTS = 8
+BACKOFF_MINUTES = (5, 15, 60, 180, 360, 720, 1440)
+SYNC_CURSOR_KEY = "artha:hires:updated-since"
+CATALOG_CACHE_KEY = "artha:public-catalog"
+CATALOG_TTL = 5 * 60
+PRICING_SETTING_KEY = "ai_agents_pricing"
+SELF_HIRE_FLAG = "ai_agents_self_hire"
+
+# Growth plan feature -> Artha `limits` key (shown next to usage, never enforced).
+LIMIT_KEYS = {"vaani": "callMinutes", "arjun": "dailyLeads"}
+NO_PRICES = {"agents": [], "plans": []}
+
+def self_hire_enabled():
+    from apps.admin_panel.services.feature_flags import is_feature_enabled
+
+    return is_feature_enabled(SELF_HIRE_FLAG, False)
+
+
+def external_id(agent):
+    return f"padosi-agent-{agent.pk}"
+
+
+# ── outbox ──
+
+
+def request_hire(
+    agent,
+    artha_agent_id,
+    days,
+    source,
+    request_id,
+    limits=None,
+    order=None,
+    admin_id=None,
+):
+    """Create the pending hire for request_id (once) and send it to Artha after commit.
+
+    Returns (hire, created). Calling it again with the same request_id returns the first row.
+    """
+    from apps.agents.models import ArthaAgentHire
+
+    if artha_agent_id not in artha_client.ARTHA_AGENT_IDS:
+        raise ValueError(f"Unknown Artha agent id: {artha_agent_id}")
+    days = int(days)
+    if days < 1:
+        raise ValueError("days must be at least 1")
+    hire, created = ArthaAgentHire.objects.get_or_create(
+        request_id=request_id,
+        defaults=dict(
+            agent=agent,
+            artha_agent_id=artha_agent_id,
+            days=days,
+            source=source,
+            limits=limits or {},
+            order=order,
+            assigned_by_admin_id=admin_id,
+        ),
+    )
+    if created:
+        transaction.on_commit(lambda: _start(hire.pk))
+    return hire, created
+
+
+def _start(hire_id):
+    # daemon=False: a request that just finished must not kill the send half-way.
+    threading.Thread(
+        target=_send_in_thread,
+        args=(hire_id,),
+        daemon=False,
+        name=f"artha-hire-{hire_id}",
+    ).start()
+
+
+def _send_in_thread(hire_id):
+    from apps.agents.models import ArthaAgentHire
+
+    close_old_connections()
+    try:
+        hire = ArthaAgentHire.objects.filter(pk=hire_id).first()
+        if hire:
+            process_hire(hire)
+    except Exception:
+        logger.exception("[Artha] sending hire #%s failed", hire_id)
+    finally:
+        close_old_connections()
+
+
+def ensure_customer(agent):
+    """The Artha customer id of this insurance agent, created in Artha on first use."""
+    from apps.agents.models import ArthaCustomerLink
+
+    link = ArthaCustomerLink.objects.filter(agent=agent).first()
+    if link:
+        return link.artha_customer_id
+    ext = external_id(agent)
+    customer = artha_client.find_customer(ext)
+    if not customer:
+        try:
+            customer = artha_client.create_customer(
+                agent.fullname or f"Agent {agent.pk}", ext
+            )
+        except ArthaError as exc:
+            # 400 "externalId already exists": another worker created it a moment ago.
+            customer = artha_client.find_customer(ext) if exc.status == 400 else None
+            if not customer:
+                raise
+    customer_id = customer.get("businessId") or customer.get("id")
+    if not customer_id:
+        raise ArthaError("Artha returned a customer without an id")
+    link, _ = ArthaCustomerLink.objects.get_or_create(
+        agent=agent, defaults={"artha_customer_id": customer_id}
+    )
+    return link.artha_customer_id
+
+
+def _parse_dt(value):
+    """Artha ISO time (UTC) -> naive local time (USE_TZ=False)."""
+    if not value:
+        return None
+    try:
+        dt = datetime.datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if dt.tzinfo:
+        dt = dt.astimezone(ZoneInfo(settings.TIME_ZONE)).replace(tzinfo=None)
+    return dt
+
+
+def _remote_fields(view):
+    fields = {}
+    if view.get("id"):
+        fields["artha_hire_id"] = view["id"]
+    if view.get("status") in ("active", "expired", "stopped"):
+        fields["status"] = view["status"]
+    for key, attr in (("startsAt", "starts_at"), ("endsAt", "ends_at")):
+        parsed = _parse_dt(view.get(key))
+        if parsed:
+            fields[attr] = parsed
+    return fields
+
+
+def _apply_view(hire, view):
+    for attr, value in _remote_fields(view or {}).items():
+        setattr(hire, attr, value)
+    if hire.status == "pending":
+        hire.status = "active"
+    hire.error = ""
+    hire.next_attempt_at = None
+    hire.save()
+    return hire
+
+
+def _schedule_retry(hire, message):
+    hire.error = str(message)[:1000]
+    if hire.attempts >= MAX_ATTEMPTS:
+        hire.status = "failed"
+        hire.next_attempt_at = None
+    else:
+        wait = BACKOFF_MINUTES[min(hire.attempts, len(BACKOFF_MINUTES)) - 1]
+        hire.next_attempt_at = datetime.datetime.now() + datetime.timedelta(
+            minutes=wait
+        )
+    hire.save()
+    return hire
+
+
+def process_hire(hire):
+    """Send one pending hire to Artha. Safe to call again: request_id makes Artha replay it."""
+    hire.refresh_from_db()
+    if hire.status != "pending":
+        return hire
+    if hire.artha_hire_id:
+        # A renew was sent and its answer never arrived: it may have been charged already.
+        hire.status = "failed"
+        hire.error = (
+            f"Renewal of Artha hire {hire.artha_hire_id} was not confirmed. Check its end date in Artha, "
+            "then use Retry (sends again) or Renew."
+        )
+        hire.save()
+        return hire
+    hire.attempts += 1
+    hire.save(update_fields=["attempts", "updated_at"])
+    try:
+        customer_id = ensure_customer(hire.agent)
+        try:
+            result = artha_client.create_hire(
+                customer_id,
+                hire.artha_agent_id,
+                hire.days,
+                hire.request_id,
+                hire.limits or None,
+                hire.source,
+            )
+            return _apply_view(hire, (result or {}).get("hire") or {})
+        except ArthaError as exc:
+            running_id = exc.body.get("hireId") if exc.status == 409 else None
+            if not running_id:
+                raise
+        # Already running for this customer: extend that hire instead of paying for a second one.
+        hire.artha_hire_id = running_id
+        hire.save(update_fields=["artha_hire_id", "updated_at"])
+        try:
+            view = artha_client.renew_hire(running_id, days=hire.days)
+        except ArthaError as exc:
+            if exc.status is None:
+                raise  # unreachable mid-renew: left marked, next run flags it for a human
+            hire.artha_hire_id = (
+                None  # Artha refused: nothing was renewed, safe to retry
+            )
+            hire.save(update_fields=["artha_hire_id", "updated_at"])
+            raise
+        return _apply_view(hire, view)
+    except ArthaError as exc:
+        logger.warning(
+            "[Artha] hire %s attempt %s failed: %s", hire.request_id, hire.attempts, exc
+        )
+        return _schedule_retry(hire, exc)
+
+
+def retry_due_hires(limit=50):
+    from django.db.models import Q
+
+    from apps.agents.models import ArthaAgentHire
+
+    now = datetime.datetime.now()
+    due = (
+        ArthaAgentHire.objects.filter(status="pending")
+        .filter(Q(next_attempt_at__isnull=True) | Q(next_attempt_at__lte=now))
+        .order_by("created_at")[:limit]
+    )
+    sent = 0
+    for hire in due:
+        process_hire(hire)
+        sent += 1
+    return sent
+
+
+def sync_from_artha(page_size=100):
+    """Pull hires changed in Artha since the last sync and update their status/expiry here."""
+    from apps.agents.models import ArthaAgentHire
+
+    since = cache.get(SYNC_CURSOR_KEY)
+    started = (
+        datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")
+    )
+    offset = 0
+    updated = 0
+    while True:
+        items, total = artha_client.list_hires(
+            updated_since=since, limit=page_size, offset=offset
+        )
+        for view in items:
+            fields = _remote_fields(view)
+            if not fields.get("artha_hire_id"):
+                continue
+            fields["updated_at"] = datetime.datetime.now()
+            rows = ArthaAgentHire.objects.filter(artha_hire_id=fields["artha_hire_id"])
+            if view.get("requestId"):
+                # A send whose answer was lost: Artha has the hire, our row is still pending.
+                ArthaAgentHire.objects.filter(
+                    request_id=view["requestId"],
+                    status="pending",
+                    artha_hire_id__isnull=True,
+                ).update(error="", next_attempt_at=None, **fields)
+            updated += rows.exclude(status="pending").update(**fields)
+        offset += len(items)
+        # total None = an Artha without paging answered everything at once.
+        if total is None or not items or offset >= total:
+            break
+    cache.set(SYNC_CURSOR_KEY, started, timeout=None)
+    return updated
+
+
+def sync_job():
+    if not artha_client.is_configured():
+        return
+    retry_due_hires()
+    sync_from_artha()
+
+
+# ── admin actions ──
+
+
+def retry_hire(hire):
+    """Send a failed hire again from scratch (admin decided, after checking Artha)."""
+    hire.status = "pending"
+    hire.attempts = 0
+    hire.artha_hire_id = None
+    hire.next_attempt_at = None
+    hire.save()
+    return process_hire(hire)
+
+
+def renew_hire(hire):
+    return _apply_view(hire, artha_client.renew_hire(hire.artha_hire_id, days=hire.days))
+
+
+def stop_hire(hire):
+    view = artha_client.stop_hire(hire.artha_hire_id)
+    hire = _apply_view(hire, view)
+    if hire.status != "stopped":
+        hire.status = "stopped"
+        hire.save(update_fields=["status", "updated_at"])
+    return hire
+
+
+# ── growth plans ──
+
+
+def growth_plan_hires(subscription):
+    """Pending hires for the AI agents a paid growth plan includes (one per agent, once)."""
+    from apps.agents.services import growth_plans as gp
+
+    plan = gp.PLAN_BY_SLUG.get(subscription.growth_plan or "")
+    if not plan or not subscription.agent_id:
+        return []
+    features = gp.get_config()["plans"][plan["slug"]]["features"]
+    days = 365
+    if subscription.starts_at and subscription.expires_at:
+        days = max(1, (subscription.expires_at - subscription.starts_at).days)
+    hires = []
+    for feature in gp.FEATURES:
+        if feature["cat"] != "ai_team" or not features.get(feature["key"]):
+            continue
+        artha_id = artha_client.AGENT_MAP.get(feature.get("agent", ""))
+        if not artha_id:
+            continue
+        value = features[feature["key"]]
+        limits = (
+            {LIMIT_KEYS[feature["key"]]: int(value)}
+            if feature["kind"] == "number" and feature["key"] in LIMIT_KEYS
+            else {}
+        )
+        hire, _ = request_hire(
+            subscription.agent,
+            artha_id,
+            days,
+            "growth_plan",
+            f"gp-{subscription.pk}-{artha_id}",
+            limits=limits,
+        )
+        hires.append(hire)
+    return hires
+
+
+# ── pricing (flag ON) ──
+
+
+def catalog():
+    """Retail catalog: SiteSetting override, else the prices in force in Artha (cached 5 min).
+
+    Artha unreachable -> no prices (cached 60 s), so the tab offers "request" instead of buying.
+    """
+    from apps.home.models import SiteSetting
+
+    override = SiteSetting.get_value(PRICING_SETTING_KEY, None)
+    if isinstance(override, dict) and override.get("agents") and override.get("plans"):
+        return override
+    cached = cache.get(CATALOG_CACHE_KEY)
+    if cached:
+        return cached
+    try:
+        effective = (artha_client.public_catalog() or {}).get("effective")
+    except ArthaError as exc:
+        logger.warning("[Artha] public catalog unavailable: %s", exc)
+        effective = None
+    if not (isinstance(effective, dict) and effective.get("agents") and effective.get("plans")):
+        cache.set(CATALOG_CACHE_KEY, NO_PRICES, 60)  # don't wait on a down Artha every page load
+        return NO_PRICES
+    cache.set(CATALOG_CACHE_KEY, effective, CATALOG_TTL)
+    return effective
+
+
+def _period_price(monthly, days, plans):
+    reached = sorted(
+        (p for p in plans if int(p.get("days") or 0) <= days),
+        key=lambda p: -int(p["days"]),
+    )
+    discount = (reached[0].get("discountPct") or 0) / 100 if reached else 0
+    return int(round(monthly * days / 30 * (1 - discount) / 10) * 10)
+
+
+def price_options(artha_agent_id, cat=None):
+    """[{label, days, price, gst, total}] for one agent; empty when it has no price."""
+    from apps.agents.services.growth_plans import gst_total
+
+    cat = cat or catalog()
+    monthly = next(
+        (a.get("monthlyPrice") for a in cat["agents"] if a.get("id") == artha_agent_id),
+        None,
+    )
+    if not monthly:
+        return []
+    options = []
+    for plan in cat["plans"]:
+        days = int(plan.get("days") or 0)
+        if days < 1:
+            continue
+        price = _period_price(float(monthly), days, cat["plans"])
+        gst, total = gst_total(price)
+        options.append(
+            {
+                "label": str(plan.get("label") or f"{days} days")[:50],
+                "days": days,
+                "price": price,
+                "gst": gst,
+                "total": total,
+            }
+        )
+    return options
+
+
+# ── self-hire order (flag ON) ──
+
+
+class AiAgentPaymentRejected(Exception):
+    """This payment must not fulfil the order; retrying cannot change that."""
+
+
+def fulfil_ai_agent_order(order_id, payment_id, payment=None, signature=None):
+    """Mark a captured AI agent order paid and queue its hire, exactly once.
+
+    Shared by the browser verify call, the Razorpay webhook and recover_orphaned_payments.
+    Agent, plan and amount come from the AiAgentOrder row, never from the client.
+    Returns (order, fulfilled). Raises AiAgentPaymentRejected.
+    """
+    from apps.agents.models import AiAgentOrder
+    from apps.agents.services.razorpay_checkout import (
+        ensure_payment_captured,
+        razorpay_client,
+    )
+    from apps.agents.views.registration_pricing import _paise_amounts_match
+
+    order = AiAgentOrder.objects.filter(razorpay_order_id=order_id).first()
+    if not order:
+        raise AiAgentPaymentRejected("Order not found.")
+    if order.status == "paid":
+        return order, False
+    if not payment_id:
+        raise AiAgentPaymentRejected("Payment details missing.")
+
+    client = razorpay_client()
+    try:
+        if payment is None:
+            if client is None:
+                raise AiAgentPaymentRejected("Payment gateway not configured.")
+            payment = client.payment.fetch(payment_id)
+        payment = ensure_payment_captured(client, payment)
+    except AiAgentPaymentRejected:
+        raise
+    except Exception as exc:
+        logger.error(
+            "AI agent order %s: payment %s could not be verified: %s",
+            order_id,
+            payment_id,
+            exc,
+        )
+        raise AiAgentPaymentRejected("Failed to verify payment.")
+    if (
+        not payment
+        or payment.get("id") != payment_id
+        or payment.get("order_id") != order_id
+    ):
+        raise AiAgentPaymentRejected("Payment is not captured for this order.")
+    if not _paise_amounts_match(payment.get("amount"), order.amount_paise):
+        logger.error(
+            "AI agent order %s amount mismatch: paid=%s expected=%s",
+            order_id,
+            payment.get("amount"),
+            order.amount_paise,
+        )
+        AiAgentOrder.objects.filter(pk=order.pk).update(
+            status="failed", error="Payment amount mismatch."
+        )
+        raise AiAgentPaymentRejected("Payment amount mismatch.")
+
+    with transaction.atomic():
+        order = AiAgentOrder.objects.select_for_update().get(pk=order.pk)
+        if order.status == "paid":
+            return order, False  # completed concurrently
+        order.status = "paid"
+        order.razorpay_payment_id = payment_id
+        order.fulfilled_at = datetime.datetime.now()
+        order.error = (
+            "" if order.agent_id else "Agent deleted after payment: refund manually."
+        )
+        order.save()
+        if order.agent_id:
+            request_hire(
+                order.agent,
+                order.artha_agent_id,
+                order.days,
+                "purchase",
+                f"order-{order.pk}",
+                order=order,
+            )
+    return order, True
+
+
+# ── dashboard ──
+
+
+def my_agents(agent):
+    """Latest hire per Artha agent for the dashboard 'My AI agents' list."""
+    from apps.agents.models import ArthaAgentHire
+
+    latest = {}
+    for hire in (
+        ArthaAgentHire.objects.filter(agent=agent)
+        .exclude(status="failed")
+        .order_by("-created_at")[:50]
+    ):
+        latest.setdefault(hire.artha_agent_id, hire)
+    return list(latest.values())
+
+
+def live_status(agent):
+    """Usage per active hire and the WhatsApp connection, from Artha (cached 5 min)."""
+    from apps.agents.models import ArthaCustomerLink
+
+    key = f"artha:agent-status:{agent.pk}"
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+    result = {"usage": {}, "whatsapp": None}
+    if artha_client.is_configured():
+        for hire in my_agents(agent):
+            if hire.status == "active" and hire.artha_hire_id:
+                try:
+                    result["usage"][hire.artha_agent_id] = artha_client.hire_usage(hire.artha_hire_id)
+                except ArthaError as exc:
+                    logger.info("[Artha] usage of %s unavailable: %s", hire.artha_hire_id, exc)
+        link = ArthaCustomerLink.objects.filter(agent=agent).first()
+        if link:
+            try:
+                wa = artha_client.whatsapp_status(link.artha_customer_id) or {}
+                # Never send the QR to the agent's browser: the sales team shares it on a call.
+                result["whatsapp"] = {"status": wa.get("status") or "not connected"}
+            except ArthaError as exc:
+                logger.info("[Artha] WhatsApp status unavailable: %s", exc)
+    cache.set(key, result, 5 * 60)
+    return result

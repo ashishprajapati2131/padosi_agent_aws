@@ -303,8 +303,16 @@ def _mdrt_journey_prune_job():
         logger.info("[bgjobs] pruned %s abandoned MDRT 2027 journey(s)", deleted)
 
 
+def _artha_ai_agents_job():
+    """Retry AI agent hires still pending in Artha (backoff) and pull status/expiry changes."""
+    from apps.agents.services.ai_agents import sync_job
+
+    sync_job()
+
+
 # (name, interval in seconds, function)
 JOBS = (
+    ("artha-ai-agents-sync", 10 * 60, _artha_ai_agents_job),
     ("openwa-keepalive", 5 * 60, _openwa_keepalive_job),
     ("wa-broadcast", 60, _wa_broadcast_job),
     ("liafi-reminders", 10 * 60, _liafi_reminder_job),

@@ -1,5 +1,6 @@
 from django.urls import path, re_path
 from django.views.decorators.csrf import csrf_exempt
+from .views import ai_agents as ai_agents_views
 from .views import registration, auth, dashboard, gbp as gbp_views, bio_generator, favorites, participants, career_timeline as career_timeline_views, qr as qr_views, analytics as analytics_views, renewal as renewal_views, quick_registration
 
 
@@ -62,6 +63,10 @@ urlpatterns = [
     path('agent/update-profile/', dashboard.update_profile,     name='agent_update_profile'),
     path('agent/push-token/',   dashboard.agent_push_token,      name='agent_push_token'),
     path('agent/upgrade-plan/', dashboard.agent_upgrade_plan,    name='agent_upgrade_plan'),
+    path('agent/ai-agents/buy/',     ai_agents_views.ai_agent_buy,     name='ai_agent_buy'),
+    path('agent/ai-agents/verify/',  ai_agents_views.ai_agent_verify,  name='ai_agent_verify'),
+    path('agent/ai-agents/request/', ai_agents_views.ai_agent_request, name='ai_agent_request'),
+    path('agent/ai-agents/status/',  ai_agents_views.ai_agent_status,  name='ai_agent_status'),
     path('agent/log-activity/', dashboard.agent_log_trial_activity, name='agent_log_trial_activity'),
     path('agent/renew/',        renewal_views.renew_plan,         name='agent_renew_plan'),
     path('agent/app-upgrade/',  auth.app_upgrade_handoff,        name='app_upgrade_handoff'),

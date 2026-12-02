@@ -2757,3 +2757,104 @@ class RegistrationLead(models.Model):
     @property
     def form_label(self):
         return 'Filled' if self.form_filled else 'Not filled'
+
+
+# ── Artha AI agents (PadosiAgent resells Artha's AI agents as an Artha partner) ──
+
+class ArthaCustomerLink(models.Model):
+    """The one Artha customer (externalId "padosi-agent-<id>") of an insurance agent."""
+
+    agent = models.OneToOneField(Agent, on_delete=models.CASCADE, related_name='artha_customer')
+    artha_customer_id = models.CharField(max_length=36, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = 'artha_customer_links'
+
+    def __str__(self):
+        return f'agent #{self.agent_id} -> {self.artha_customer_id}'
+
+
+class AiAgentOrder(models.Model):
+    """A Razorpay order for one self-hired AI agent (same shape as InsuranceBulkOrder).
+
+    Stored before checkout so the webhook and recover_orphaned_payments can fulfil it
+    when the browser tab closes; the amount here is what the payment must match.
+    """
+    STATUS_CHOICES = (
+        ('pending', 'Pending'),
+        ('paid', 'Paid'),
+        ('failed', 'Failed'),
+    )
+
+    razorpay_order_id = models.CharField(max_length=100, unique=True)
+    agent = models.ForeignKey(Agent, on_delete=models.SET_NULL, null=True, related_name='ai_agent_orders')
+    artha_agent_id = models.CharField(max_length=20)
+    plan_label = models.CharField(max_length=50, blank=True, default='')
+    days = models.PositiveIntegerField()
+    amount_paise = models.PositiveIntegerField()
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='pending')
+    razorpay_payment_id = models.CharField(max_length=100, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    fulfilled_at = models.DateTimeField(null=True, blank=True)
+    error = models.TextField(blank=True, default='')
+
+    class Meta:
+        db_table = 'ai_agent_orders'
+
+    def __str__(self):
+        return f'{self.razorpay_order_id} ({self.status})'
+
+
+class ArthaAgentHire(models.Model):
+    """One request to hire an Artha AI agent for an insurance agent (outbox row).
+
+    Created 'pending' in the same transaction as the reason for it (payment, growth plan,
+    admin), then sent to Artha; request_id makes every retry safe. Several rows can point at
+    one Artha hire (a later purchase renews the running hire), so artha_hire_id is not unique.
+    """
+    STATUS_CHOICES = (
+        ('pending', 'Pending'),
+        ('active', 'Active'),
+        ('expired', 'Expired'),
+        ('stopped', 'Stopped'),
+        ('failed', 'Failed'),
+    )
+    SOURCE_CHOICES = (
+        ('purchase', 'Purchase'),
+        ('growth_plan', 'Growth plan'),
+        ('admin', 'Admin'),
+    )
+
+    agent = models.ForeignKey(Agent, on_delete=models.CASCADE, related_name='artha_hires')
+    artha_agent_id = models.CharField(max_length=20)
+    artha_hire_id = models.CharField(max_length=36, null=True, blank=True, db_index=True)
+    request_id = models.CharField(max_length=100, unique=True)
+    source = models.CharField(max_length=20, choices=SOURCE_CHOICES)
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='pending')
+    days = models.PositiveIntegerField()
+    starts_at = models.DateTimeField(null=True, blank=True)
+    ends_at = models.DateTimeField(null=True, blank=True)
+    limits = models.JSONField(default=dict, blank=True)
+    error = models.TextField(blank=True, default='')
+    attempts = models.PositiveSmallIntegerField(default=0)
+    next_attempt_at = models.DateTimeField(null=True, blank=True)
+    order = models.ForeignKey(AiAgentOrder, on_delete=models.SET_NULL, null=True, blank=True, related_name='hires')
+    assigned_by_admin_id = models.IntegerField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = 'artha_agent_hires'
+        ordering = ['-created_at']
+        indexes = [models.Index(fields=['status', 'next_attempt_at'], name='artha_hire_status_next_idx')]
+
+    def __str__(self):
+        return f'{self.request_id} {self.artha_agent_id} ({self.status})'
+
+    @property
+    def display_name(self):
+        from apps.agents.services.artha_client import PADOSI_NAME_BY_ARTHA_ID
+
+        name = PADOSI_NAME_BY_ARTHA_ID.get(self.artha_agent_id, self.artha_agent_id)
+        return 'Full AI team' if name == 'team' else name.title()

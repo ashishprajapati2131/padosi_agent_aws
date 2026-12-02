@@ -1,0 +1,351 @@
+{% load static %}
+{# AI Agents tab. Self-hire flag ON: pick a plan and pay (Razorpay). OFF: the form creates a sales ticket. #}
+{% if show_ai_agents_teaser %}
+<div class="aih-teaser" role="button" tabindex="0" data-aih-open-tab aria-label="Open AI Agents">
+    <div class="aih-stack" aria-hidden="true">
+        {% for a in ai_agents_catalog %}
+        <span class="aih-face aih-face-sm">{% if a.photo %}<img src="{% static a.photo %}" alt="" loading="lazy">{% else %}{{ a.name|slice:":1" }}{% endif %}</span>
+        {% endfor %}
+    </div>
+    <div class="aih-teaser-text">
+        <span class="aih-eyebrow">New · AI Agents</span>
+        <strong>Add an AI team to your business</strong>
+        <span class="aih-muted">Calling, WhatsApp, social media, daily leads and CRM. Set up by our team.</span>
+    </div>
+    <span class="aih-link">View agents <i class="fas fa-arrow-right"></i></span>
+</div>
+{% else %}
+<div id="aiagents-content" class="tab-panel" style="display: none;">
+    <div class="px-2 pb-5 aih-wrap">
+        <header class="aih-head">
+            <div>
+                <span class="aih-eyebrow">AI Agents</span>
+                <h2>Hire an AI agent for your work</h2>
+                <p class="aih-muted">{% if ai_self_hire %}Choose an agent and a plan, pay online, and our team sets everything up.{% else %}Choose an agent and send a request. Our team calls you and sets everything up.{% endif %} No technical work on your side.</p>
+            </div>
+            <ol class="aih-steps">
+                <li><span>1</span>Choose</li>
+                <li><span>2</span>Request</li>
+                <li><span>3</span>We set it up</li>
+            </ol>
+        </header>
+
+        {% if my_ai_agents %}
+        <section class="aih-mine" aria-labelledby="aihMineTitle">
+            <h3 id="aihMineTitle">My AI agents</h3>
+            <div class="aih-mine-list" id="aihMine" data-status-url="{% url 'agents:ai_agent_status' %}">
+                {% for h in my_ai_agents %}
+                <div class="aih-mine-row" data-artha="{{ h.artha_agent_id }}">
+                    <div><b>{{ h.display_name }}</b>
+                        <span class="aih-pill aih-pill-{{ h.status }}">{% if h.status == 'pending' %}Setting up{% else %}{{ h.get_status_display }}{% endif %}</span></div>
+                    <div class="aih-muted">{% if h.ends_at %}Valid until {{ h.ends_at|date:"d M Y" }}{% else %}Starts once our team finishes setup{% endif %}</div>
+                    {% if h.limits %}<div class="aih-muted">Plan: {% for k, v in h.limits.items %}{{ v }} {{ k }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+                    <div class="aih-muted aih-usage" aria-live="polite"></div>
+                </div>
+                {% endfor %}
+            </div>
+            <p class="aih-muted aih-wa" id="aihWa" hidden></p>
+        </section>
+        {% endif %}
+
+        <div class="aih-team">
+            <div class="aih-stack" aria-hidden="true">
+                {% for a in ai_agents_catalog %}
+                <span class="aih-face">{% if a.photo %}<img src="{% static a.photo %}" alt="" loading="lazy">{% else %}{{ a.name|slice:":1" }}{% endif %}</span>
+                {% endfor %}
+            </div>
+            <div class="aih-team-text">
+                <span class="aih-eyebrow">Best value</span>
+                <h3>Hire the full AI team</h3>
+                <p class="aih-muted">All {{ ai_agents_catalog|length }} agents working together: calls, WhatsApp, social media, leads and CRM, set up in one go.</p>
+            </div>
+            {% if ai_self_hire and ai_team_prices %}
+            <div class="aih-buy">
+                <label class="visually-hidden" for="aihPlan-team">Plan for the full team</label>
+                <select id="aihPlan-team" class="aih-plan">{% for o in ai_team_prices %}<option value="{{ o.days }}">{{ o.label }}: ₹{{ o.total }} incl. GST</option>{% endfor %}</select>
+                <button type="button" class="aih-btn aih-team-btn" data-aih-buy="team" data-aih-plan="aihPlan-team">Hire full team</button>
+            </div>
+            {% else %}
+            <button type="button" class="aih-btn aih-team-btn" data-aih-hire="Full AI Team (all {{ ai_agents_catalog|length }} agents)">Hire full team</button>
+            {% endif %}
+        </div>
+
+        <div class="aih-grid">
+            {% for a in ai_agents_catalog %}
+            <article class="aih-card">
+                <div class="aih-card-top">
+                    <span class="aih-face">
+                        {% if a.photo %}<img src="{% static a.photo %}" alt="{{ a.name }}" loading="lazy">{% else %}{{ a.name|slice:":1" }}{% endif %}
+                        <span class="aih-channel" style="color: {{ a.color }};"><i class="{{ a.icon }}" aria-hidden="true"></i></span>
+                    </span>
+                    <div>
+                        <h3>{{ a.name }}</h3>
+                        <div class="aih-role">{{ a.role }}</div>
+                    </div>
+                    <span class="aih-status"><i></i>Available</span>
+                </div>
+                <p class="aih-desc">{{ a.desc }}</p>
+                <ul class="aih-points">
+                    {% for t in a.tags %}<li><i class="fas fa-check" aria-hidden="true"></i>{{ t }}</li>{% endfor %}
+                </ul>
+                {% if ai_self_hire and a.prices %}
+                <label class="visually-hidden" for="aihPlan-{{ a.key }}">Plan for {{ a.name }}</label>
+                <select id="aihPlan-{{ a.key }}" class="aih-plan">{% for o in a.prices %}<option value="{{ o.days }}">{{ o.label }}: ₹{{ o.total }} incl. GST</option>{% endfor %}</select>
+                <button type="button" class="aih-btn" data-aih-buy="{{ a.key }}" data-aih-plan="aihPlan-{{ a.key }}">Hire {{ a.name }}</button>
+                {% else %}
+                <button type="button" class="aih-btn" data-aih-hire="{{ a.name }} - {{ a.role }}">
+                    Hire {{ a.name }}
+                </button>
+                {% endif %}
+            </article>
+            {% endfor %}
+        </div>
+
+        <p class="aih-foot aih-muted"><i class="fas fa-shield-alt" aria-hidden="true"></i> {% if ai_self_hire %}Secure payment by Razorpay. Questions? <button type="button" class="aih-linkbtn" data-aih-hire="Full AI Team (all {{ ai_agents_catalog|length }} agents)">Ask our sales team</button>.{% else %}No payment now. Our sales team explains the plan on the call.{% endif %}</p>
+    </div>
+</div>
+
+<div class="aih-modal" id="aihModal" role="dialog" aria-modal="true" aria-labelledby="aihModalTitle" hidden>
+    <div class="aih-modal-box">
+        <button type="button" class="aih-close" data-aih-close aria-label="Close">&times;</button>
+        <form id="aihForm" novalidate>
+            <span class="aih-eyebrow">Contact sales</span>
+            <h3 id="aihModalTitle">Request an AI agent</h3>
+            <p class="aih-muted aih-sub">We create a ticket and our team calls you to set it up.</p>
+            <label>AI agent
+                <select name="agent" id="aihAgent" required>
+                    <option>Full AI Team (all {{ ai_agents_catalog|length }} agents)</option>
+                    {% for a in ai_agents_catalog %}<option>{{ a.name }} - {{ a.role }}</option>{% endfor %}
+                </select>
+            </label>
+            <div class="aih-row">
+                <label>Your name
+                    <input type="text" name="name" required maxlength="100" autocomplete="name" value="{{ agent.fullname|default:'' }}">
+                </label>
+                <label>Mobile number
+                    <input type="tel" name="mobile" required pattern="[6-9][0-9]{9}" maxlength="10" inputmode="numeric" autocomplete="tel-national" value="{{ agent.mobile|default:''|slice:'-10:' }}">
+                </label>
+            </div>
+            <label>Best time to call
+                <select name="time">
+                    <option>Any time</option><option>Morning (9 am - 12 pm)</option><option>Afternoon (12 - 4 pm)</option><option>Evening (4 - 8 pm)</option>
+                </select>
+            </label>
+            <label>Anything we should know? <span class="aih-muted">(optional)</span>
+                <textarea name="note" rows="2" maxlength="500" placeholder="For example: I want follow-up on my old leads"></textarea>
+            </label>
+            <div class="aih-error" id="aihError" role="alert"></div>
+            <button type="submit" class="aih-btn">Create ticket</button>
+        </form>
+        <div class="aih-done" id="aihDone" hidden>
+            <div class="aih-done-icon"><i class="fas fa-check" aria-hidden="true"></i></div>
+            <h3>Request received</h3>
+            <p class="aih-muted">Our sales team will call you soon to set up <b id="aihDoneAgent"></b>.</p>
+            <button type="button" class="aih-btn" data-aih-close>Done</button>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{% if show_ai_agents_teaser %}
+<style>
+.aih-teaser{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin:0 8px 16px;padding:16px 20px;border-radius:14px;cursor:pointer;background:#fff;border:1px solid #e5e7eb;transition:border-color .15s,box-shadow .15s}
+.aih-teaser:hover{border-color:#c7d2e3;box-shadow:0 4px 14px rgba(15,23,42,.06)}
+.aih-teaser:focus-visible{outline:2px solid #18529d;outline-offset:2px}
+.aih-teaser strong{display:block;font-size:16px;color:#111827;font-weight:700;margin:1px 0}
+.aih-teaser-text{flex:1;min-width:220px}
+.aih-stack{display:flex;padding-left:8px}
+.aih-stack .aih-face{margin-left:-8px;border:2px solid #fff}
+.aih-link{font-size:14px;font-weight:600;color:#18529d;white-space:nowrap}
+.aih-link i{font-size:12px;margin-left:4px;transition:transform .15s}
+.aih-teaser:hover .aih-link i{transform:translateX(3px)}
+</style>
+{% endif %}
+<style>
+.aih-mine{border:1px solid #e5e7eb;border-radius:12px;padding:14px 16px;margin-bottom:18px;background:#fff}
+.aih-mine h3{font-size:16px;font-weight:700;margin:0 0 10px}
+.aih-mine-list{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
+.aih-mine-row{border:1px solid #eef2f7;border-radius:10px;padding:10px 12px;font-size:14px}
+.aih-pill{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:1px 8px;margin-left:6px;background:#f3f4f6;color:#374151}
+.aih-pill-active{background:#dcfce7;color:#166534}.aih-pill-pending{background:#fef3c7;color:#92400e}
+.aih-plan{display:block;width:100%;margin:0 0 8px;border:1px solid #d1d5db;border-radius:8px;padding:7px 9px;font-size:14px;background:#fff}
+.aih-buy{min-width:220px}.aih-linkbtn{background:none;border:0;padding:0;color:#18529d;text-decoration:underline;font:inherit;cursor:pointer}
+.aih-eyebrow{display:block;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#18529d}
+.aih-muted{color:#6b7280;font-size:14px}
+.aih-face{position:relative;width:52px;height:52px;border-radius:50%;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;background:#eef2f7;color:#18529d;font-weight:700;font-size:20px}
+.aih-face img{width:100%;height:100%;border-radius:50%;object-fit:cover}
+.aih-face-sm{width:34px;height:34px;font-size:13px}
+.aih-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px;margin:4px 0 20px}
+.aih-head h2{font-size:22px;font-weight:700;color:#111827;margin:4px 0 6px}
+.aih-head p{margin:0;max-width:560px}
+.aih-steps{display:flex;gap:18px;list-style:none;margin:0;padding:0;font-size:13px;color:#374151}
+.aih-steps li{display:flex;align-items:center;gap:6px}
+.aih-steps span{width:22px;height:22px;border-radius:50%;border:1px solid #d1d5db;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#18529d}
+.aih-team{display:flex;align-items:center;gap:20px;flex-wrap:wrap;background:#fff;border:1px solid #c7d2e3;border-left:4px solid #18529d;border-radius:14px;padding:18px 20px;margin-bottom:16px}
+.aih-team .aih-stack{display:flex;padding-left:10px}
+.aih-team .aih-stack .aih-face{width:44px;height:44px;margin-left:-10px;border:2px solid #fff}
+.aih-team-text{flex:1;min-width:220px}
+.aih-team-text h3{font-size:18px;font-weight:700;color:#111827;margin:2px 0 4px}
+.aih-team-text p{margin:0}
+.aih-team-btn{width:auto;margin-top:0;padding:11px 22px}
+@media (max-width:576px){.aih-team-btn{width:100%}}
+.aih-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:16px}
+.aih-card{background:#fff;border:1px solid #e5e7eb;border-radius:14px;padding:20px;display:flex;flex-direction:column;transition:border-color .15s,box-shadow .15s}
+.aih-card:hover{border-color:#c7d2e3;box-shadow:0 6px 18px rgba(15,23,42,.06)}
+.aih-card-top{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.aih-card h3{font-size:17px;font-weight:700;color:#111827;margin:0}
+.aih-role{font-size:13px;color:#6b7280}
+.aih-channel{position:absolute;right:-3px;bottom:-3px;width:22px;height:22px;border-radius:50%;background:#fff;font-size:12px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 1px #e5e7eb}
+.aih-status{margin-left:auto;align-self:flex-start;font-size:11px;color:#047857;display:flex;align-items:center;gap:5px;white-space:nowrap}
+.aih-status i{width:6px;height:6px;border-radius:50%;background:#10b981}
+.aih-desc{font-size:14px;line-height:1.5;color:#374151;margin:0 0 12px}
+.aih-points{list-style:none;padding:0;margin:0 0 18px;display:grid;gap:6px}
+.aih-points li{font-size:13px;color:#374151;display:flex;align-items:center;gap:8px}
+.aih-points i{font-size:10px;color:#18529d}
+.aih-btn{margin-top:auto;width:100%;border:0;border-radius:10px;padding:11px 14px;font-size:14px;font-weight:600;color:#fff;background:#18529d;cursor:pointer;transition:background .15s}
+.aih-btn:hover{background:#134482}
+.aih-btn:focus-visible{outline:2px solid #18529d;outline-offset:2px}
+.aih-foot{margin:18px 0 0;font-size:13px}
+.aih-foot i{color:#18529d;margin-right:4px}
+.aih-modal{position:fixed;inset:0;z-index:2000;background:rgba(17,24,39,.5);display:flex;align-items:center;justify-content:center;padding:16px}
+.aih-modal[hidden]{display:none}
+.aih-modal-box{position:relative;background:#fff;border-radius:16px;width:100%;max-width:460px;max-height:92vh;overflow:auto;padding:26px;box-shadow:0 20px 50px rgba(17,24,39,.2)}
+.aih-modal-box h3{font-size:20px;font-weight:700;margin:4px 0 4px;color:#111827}
+.aih-sub{margin:0 0 18px}
+.aih-modal-box label{display:block;font-size:13px;font-weight:600;color:#374151;margin-bottom:12px}
+.aih-modal-box label .aih-muted{font-weight:400;font-size:12px}
+.aih-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:480px){.aih-row{grid-template-columns:1fr}}
+.aih-modal-box input,.aih-modal-box select,.aih-modal-box textarea{display:block;width:100%;margin-top:5px;border:1px solid #d1d5db;border-radius:8px;padding:9px 11px;font:inherit;font-size:15px;font-weight:400;color:#111827;background:#fff}
+.aih-modal-box input:focus,.aih-modal-box select:focus,.aih-modal-box textarea:focus{outline:none;border-color:#18529d;box-shadow:0 0 0 3px rgba(24,82,157,.12)}
+.aih-close{position:absolute;top:12px;right:16px;border:0;background:none;font-size:26px;line-height:1;color:#9ca3af;cursor:pointer}
+.aih-close:hover{color:#374151}
+.aih-error{color:#b91c1c;font-size:13px;min-height:18px;margin-bottom:6px}
+.aih-done{text-align:center;padding:8px 0}
+.aih-done-icon{width:56px;height:56px;border-radius:50%;background:#ecfdf5;color:#059669;font-size:22px;display:flex;align-items:center;justify-content:center;margin:4px auto 14px}
+.aih-done p{margin:0 0 18px}
+</style>
+
+<script>
+(function () {
+    if (window.__aihInit) return;  // partial is included twice (teaser + tab)
+    window.__aihInit = true;
+
+    function openTab() {
+        var link = document.querySelector('.dashboard-main-tabs .nav-link[data-tab="aiagents"]');
+        if (link) { link.click(); window.scrollTo({ top: link.getBoundingClientRect().top + window.scrollY - 80, behavior: 'smooth' }); }
+    }
+    function els() {
+        return { modal: document.getElementById('aihModal'), form: document.getElementById('aihForm'),
+                 done: document.getElementById('aihDone'), err: document.getElementById('aihError') };
+    }
+    var lastFocus = null;
+    function openModal(agentLabel) {
+        var e = els(); if (!e.modal) return;
+        lastFocus = document.activeElement;
+        e.form.hidden = false; e.done.hidden = true; e.err.textContent = '';
+        if (agentLabel) document.getElementById('aihAgent').value = agentLabel;
+        e.modal.hidden = false;
+        e.form.querySelector('[name="name"]').focus();
+    }
+    function closeModal() {
+        var e = els(); if (!e.modal || e.modal.hidden) return;
+        e.modal.hidden = true;
+        if (lastFocus) lastFocus.focus();
+    }
+
+    document.addEventListener('click', function (ev) {
+        var hire = ev.target.closest('[data-aih-hire]');
+        if (hire) { openModal(hire.getAttribute('data-aih-hire')); return; }
+        if (ev.target.closest('[data-aih-open-tab]')) { openTab(); return; }
+        var e = els();
+        if (ev.target.closest('[data-aih-close]') || ev.target === e.modal) closeModal();
+    });
+    document.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Escape') { closeModal(); return; }
+        if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.closest && ev.target.closest('[data-aih-open-tab]')) { ev.preventDefault(); openTab(); }
+    });
+    document.addEventListener('submit', function (ev) {
+        if (ev.target.id !== 'aihForm') return;
+        ev.preventDefault();
+        var e = els(), f = e.form;
+        if (!f.name.value.trim()) { e.err.textContent = 'Please enter your name.'; return; }
+        if (!/^[6-9]\d{9}$/.test(f.mobile.value.trim())) { e.err.textContent = 'Please enter a valid 10-digit mobile number.'; return; }
+        var submit = f.querySelector('[type="submit"]');
+        submit.disabled = true; e.err.textContent = '';
+        post('{% url "agents:ai_agent_request" %}', {
+            agent: f.agent.value, name: f.name.value.trim(), mobile: f.mobile.value.trim(),
+            time: f.time.value, note: f.note.value.trim()
+        }).then(function (res) {
+            submit.disabled = false;
+            if (!res.success) { e.err.textContent = res.message || 'Could not send. Please try again.'; return; }
+            document.getElementById('aihDoneAgent').textContent = f.agent.value;
+            f.hidden = true; e.done.hidden = false;
+            e.done.querySelector('button').focus();
+        }).catch(function () { submit.disabled = false; e.err.textContent = 'Network error. Please try again.'; });
+    });
+
+    function post(url, body) {
+        return fetch(url, { method: 'POST', credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' },
+            body: JSON.stringify(body) }).then(function (r) { return r.json(); });
+    }
+    function withRazorpay(fn) {
+        if (typeof Razorpay !== 'undefined') { fn(); return; }
+        var s = document.createElement('script');
+        s.src = 'https://checkout.razorpay.com/v1/checkout.js'; s.onload = fn;
+        document.head.appendChild(s);
+    }
+    document.addEventListener('click', function (ev) {
+        var btn = ev.target.closest('[data-aih-buy]');
+        if (!btn) return;
+        var plan = document.getElementById(btn.getAttribute('data-aih-plan'));
+        var label = btn.textContent;
+        btn.disabled = true; btn.textContent = 'Please wait…';
+        function reset() { btn.disabled = false; btn.textContent = label; }
+        post('{% url "agents:ai_agent_buy" %}', { agent: btn.getAttribute('data-aih-buy'), days: plan ? plan.value : '' })
+        .then(function (d) {
+            if (!d.success || !d.razorpay_order_id) { alert(d.message || 'Could not start payment.'); reset(); return; }
+            withRazorpay(function () {
+                new Razorpay({
+                    key: d.razorpay_key_id, amount: d.amount_paise, currency: 'INR', order_id: d.razorpay_order_id,
+                    name: 'PadosiAgent', description: 'AI agent',
+                    prefill: { name: d.customer_name, email: d.customer_email, contact: d.customer_phone },
+                    theme: { color: '#18529d' },
+                    modal: { ondismiss: reset },
+                    handler: function (r) {
+                        post('{% url "agents:ai_agent_verify" %}', { razorpay_order_id: r.razorpay_order_id, razorpay_payment_id: r.razorpay_payment_id })
+                        .then(function (v) {
+                            alert(v.success ? 'Payment received. Your AI agent is being set up; our team will call you.'
+                                            : (v.message || 'Payment received; we are confirming it.'));
+                            window.location.reload();
+                        }).catch(function () { alert('Payment received; we are confirming it.'); window.location.reload(); });
+                    }
+                }).open();
+            });
+        }).catch(function () { alert('Network error. Please try again.'); reset(); });
+    });
+
+    var mine = document.getElementById('aihMine');
+    if (mine) {
+        fetch(mine.getAttribute('data-status-url'), { credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (d) {
+            if (!d.success) return;
+            Object.keys(d.usage || {}).forEach(function (id) {
+                var row = mine.querySelector('[data-artha="' + id.replace(/[^a-z]/g, '') + '"] .aih-usage');
+                var u = d.usage[id] || {}, parts = [];
+                Object.keys(u).forEach(function (k) {
+                    if (u[k] !== null && typeof u[k] !== 'object') parts.push(k + ': ' + u[k]);
+                });
+                if (row && parts.length) row.textContent = 'Used: ' + parts.join(', ');
+            });
+            if (d.whatsapp) {
+                var wa = document.getElementById('aihWa');
+                wa.textContent = 'WhatsApp: ' + d.whatsapp.status;
+                wa.hidden = false;
+            }
+        }).catch(function () {});
+    }
+})();
+</script>

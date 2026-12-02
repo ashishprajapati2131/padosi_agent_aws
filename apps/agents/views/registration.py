@@ -1360,6 +1360,13 @@ def chooseplan(request):
     return render(request, "agents/plans.html", context)
 
 
+def _queue_growth_plan_hires(subscription):
+    if subscription.growth_plan:
+        from apps.agents.services.ai_agents import growth_plan_hires
+
+        growth_plan_hires(subscription)
+
+
 def _activate_paid_subscription(
     agent, subscription, payment, log_label="[activation]", queue_fulfilment=True
 ):
@@ -1505,6 +1512,11 @@ def _activate_paid_subscription(
         _isolated(
             log_label + " Referral code generation",
             lambda: _ensure_referral_code(agent),
+        )
+        # Growth plans include AI agents: queue one Artha hire per agent (sent after commit).
+        _isolated(
+            log_label + " Growth plan AI agent hires",
+            lambda: _queue_growth_plan_hires(subscription),
         )
 
         # Link user (isolated so DB sync hiccups do not roll back payment)
@@ -2598,7 +2610,9 @@ def payment_callback(request):
 
         rl_key = f"rl_payment_callback_{_get_client_ip(request)}"
         if not cache.add(rl_key, 1, timeout=60) and cache.incr(rl_key) > 20:
-            logger.warning("Payment callback rate limit hit for %s", _get_client_ip(request))
+            logger.warning(
+                "Payment callback rate limit hit for %s", _get_client_ip(request)
+            )
             return redirect(login_url)
 
     if (
@@ -2753,7 +2767,7 @@ def payment_failure(request):
 
 # Receipts of checkouts that verify their own payments (insurance portal,
 # events funnel) and never have an agent subscription for the webhook.
-_FOREIGN_CHECKOUT_RECEIPTS = ("agent_ins_", "cart_ins_", "evt_")
+_FOREIGN_CHECKOUT_RECEIPTS = ("agent_ins_", "cart_ins_", "evt_", "aiag_")
 
 
 def _foreign_checkout_order(order_id):
@@ -2936,6 +2950,16 @@ def razorpay_webhook(request):
 
             return _fulfil_insurance_order_webhook(
                 fulfil_insurance_bulk_order, order_id, payment_id, payment_entity
+            )
+
+        # Self-hired AI agent orders: agent, plan and amount are stored on AiAgentOrder.
+        from apps.agents.models import AiAgentOrder
+
+        if AiAgentOrder.objects.filter(razorpay_order_id=order_id).exists():
+            from apps.agents.services.ai_agents import fulfil_ai_agent_order
+
+            return _fulfil_insurance_order_webhook(
+                fulfil_ai_agent_order, order_id, payment_id, payment_entity
             )
 
         subscription = AgentSubscription.objects.filter(

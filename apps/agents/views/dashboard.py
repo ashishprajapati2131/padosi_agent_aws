@@ -914,6 +914,10 @@ def agent_dashboard(request):
     context["wholesale_products"] = wholesale_products
     context["wholesale_categories"] = wholesale_categories
     context["agent_inquiries"] = agent_inquiries
+    from .dashboard_common import ai_agents_context
+
+    context.update(ai_agents_context(agent))
+
     from apps.agents.services.growth_plans import (
         add_highlights,
         agent_growth_plan,

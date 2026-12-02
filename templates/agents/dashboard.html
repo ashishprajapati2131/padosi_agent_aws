@@ -1097,6 +1097,11 @@
                     <a class="nav-link active" href="#overview" data-tab="overview">Overview</a>
                 </li>
                 <li class="nav-item">
+                    <a class="nav-link" href="#aiagents" data-tab="aiagents" style="color: #4f46e5; font-weight: 700;">
+                        <i class="fas fa-robot mr-2"></i>AI Agents <span class="badge text-white ms-1" style="font-size: 9px; padding: 2px 6px; background: #10b981;">New</span>
+                    </a>
+                </li>
+                <li class="nav-item">
                     <a class="nav-link" href="#profile" data-tab="profile"><i class="far fa-user mr-2"></i>My Profile</a>
                 </li>
                 <li class="nav-item">
@@ -1392,6 +1397,8 @@
             </div>
             {% endif %}
 
+            {% include 'agents/partials/ai_agents_hire.html' with show_ai_agents_teaser=True %}
+
             {% if wholesale_enabled and wholesale_products %}
             <!-- Agent Wholesale Supplies Showcase -->
             <div class="row px-0 mt-3">
@@ -1401,6 +1408,8 @@
             </div>
             {% endif %}
         </div>
+
+        {% include 'agents/partials/ai_agents_hire.html' %}
 
         {% if simple_referral %}
         <div id="referral-content" class="tab-panel" style="display: none;">
@@ -2605,6 +2614,7 @@
                 profile: document.getElementById('profile-content'),
                 leads: document.getElementById('leads-content'),
                 // Review Card is an external link now (not an in-dashboard tab panel)
+                aiagents: document.getElementById('aiagents-content') || null,
                 referral: document.getElementById('referral-content') || null,
                 digitalcard: document.getElementById('digitalcard-content') || null,
                 comingsoon: document.getElementById('comingsoon-content') || null,
