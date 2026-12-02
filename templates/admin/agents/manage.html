@@ -201,6 +201,27 @@
           </div>
         </form>
 
+        {% if 'admin_ai_agents_assign' in nav_open %}
+        <hr style="margin:16px 0;border-top:1px solid #edf3f8;">
+        <form method="POST" action="{% url 'admin_ai_agents_assign' %}" onsubmit="return confirm('Assign this AI agent? Padosi's Artha wallet is charged.');">
+          {% csrf_token %}
+          <input type="hidden" name="agent_id" value="{{ agent.id }}">
+          <p style="font-size:13px;font-weight:600;margin:0 0 10px;">🤖 Assign AI agent <a href="{% url 'admin_ai_agents' %}?q={{ agent.id }}" style="font-weight:400;font-size:12px;">see hires</a></p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <label class="visually-hidden" for="assignAiAgent">AI agent</label>
+            <select id="assignAiAgent" name="artha_agent_id" class="form-select form-select-sm" style="width:auto;" required>
+              <option value="google">Kriti (Google)</option><option value="calling">Vaani (calling)</option>
+              <option value="whatsapp">Saarthi (WhatsApp)</option><option value="social">Meera (social)</option>
+              <option value="sales">Arjun (sales leads)</option><option value="crm">Smriti (CRM)</option>
+              <option value="team">Full AI team</option>
+            </select>
+            <label class="visually-hidden" for="assignAiDays">Days</label>
+            <input id="assignAiDays" type="number" name="days" min="1" max="3650" value="30" class="form-control form-control-sm" style="width:90px;" required> days
+            <button type="submit" class="btn btn-sm btn-primary">Assign</button>
+          </div>
+        </form>
+        {% endif %}
+
         <hr style="margin:16px 0;border-top:1px solid #edf3f8;">
 
         <form method="POST" action="{% url 'admin_agents_update_achievement_limit' %}" style="margin-top:6px;">

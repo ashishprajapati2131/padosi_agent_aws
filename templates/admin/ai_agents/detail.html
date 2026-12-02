@@ -1,0 +1,104 @@
+{% extends 'admin/base.html' %}
+
+{% block title %}AI Agent hire #{{ hire.pk }} — PadosiAgent Admin{% endblock %}
+{% block breadcrumb %}<a href="{% url 'admin_ai_agents' %}">AI Agents</a> &rsaquo; #{{ hire.pk }}{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+<div class="col-lg-5">
+    <div class="card mb-3"><div class="card-body">
+        <h6 class="fw-bold mb-3"><code>{{ hire.artha_agent_id }}</code> for <a href="{% url 'admin_agents_manage' id=agent.pk %}">{{ agent.fullname }}</a></h6>
+        <table class="table table-sm mb-3" style="font-size:13px;">
+            <tr><th>Status</th><td>{{ hire.get_status_display }}{% if hire.error %}<div class="text-danger" style="font-size:12px;">{{ hire.error }}</div>{% endif %}</td></tr>
+            <tr><th>Source</th><td>{{ hire.get_source_display }}{% if hire.order %} · order {{ hire.order.razorpay_order_id }}{% endif %}</td></tr>
+            <tr><th>Days</th><td>{{ hire.days }}</td></tr>
+            <tr><th>Valid</th><td>{{ hire.starts_at|date:"d M Y"|default:"—" }} → {{ hire.ends_at|date:"d M Y"|default:"—" }}</td></tr>
+            <tr><th>Attempts</th><td>{{ hire.attempts }}{% if hire.next_attempt_at %} · next try {{ hire.next_attempt_at|date:"d M H:i" }}{% endif %}</td></tr>
+            <tr><th>Request id</th><td><code>{{ hire.request_id }}</code></td></tr>
+            <tr><th>Artha hire</th><td><code>{{ hire.artha_hire_id|default:"—" }}</code></td></tr>
+            <tr><th>Artha customer</th><td><code>{{ link.artha_customer_id|default:"—" }}</code></td></tr>
+        </table>
+        <div class="d-flex gap-2 flex-wrap">
+            {% if hire.status == 'failed' or hire.status == 'pending' %}
+            <form method="post" action="{% url 'admin_ai_agents_action' hire_id=hire.pk %}">{% csrf_token %}<input type="hidden" name="action" value="retry">
+                <button class="btn btn-primary btn-sm" type="submit">Retry now</button></form>
+            {% endif %}
+            {% if hire.artha_hire_id %}
+            <form method="post" action="{% url 'admin_ai_agents_action' hire_id=hire.pk %}" onsubmit="return confirm('Renew for another period? Padosi\'s Artha wallet is charged.');">{% csrf_token %}<input type="hidden" name="action" value="renew">
+                <button class="btn btn-outline-primary btn-sm" type="submit">Renew</button></form>
+            {% endif %}
+            {% if hire.artha_hire_id and hire.status == 'active' %}
+            <form method="post" action="{% url 'admin_ai_agents_action' hire_id=hire.pk %}" onsubmit="return confirm('Stop this agent now? This cannot be undone and is not refunded.');">{% csrf_token %}<input type="hidden" name="action" value="stop">
+                <button class="btn btn-outline-danger btn-sm" type="submit">Stop</button></form>
+            {% endif %}
+        </div>
+    </div></div>
+
+    <div class="card mb-3"><div class="card-body">
+        <h6 class="fw-bold">Usage vs plan limits</h6>
+        <p style="font-size:12px;color:#64748b;">Limits are shown, never enforced.</p>
+        <table class="table table-sm" style="font-size:13px;">
+            <tr><th>Plan limits</th><td>{% for k, v in hire.limits.items %}{{ k }}: {{ v }}<br>{% empty %}none{% endfor %}</td></tr>
+            {% if usage %}{% for k, v in usage.items %}<tr><th>{{ k }}</th><td>{{ v }}</td></tr>{% endfor %}
+            {% elif usage_error %}<tr><td colspan="2" class="text-danger">Usage not available: {{ usage_error }}</td></tr>
+            {% else %}<tr><td colspan="2" class="text-muted">Available once the hire is active in Artha.</td></tr>{% endif %}
+        </table>
+    </div></div>
+
+    <div class="card mb-3"><div class="card-body">
+        <h6 class="fw-bold"><i class="fa-brands fa-whatsapp text-success"></i> Agent's WhatsApp</h6>
+        {% if not link %}<p class="text-muted" style="font-size:13px;">Available once the hire reaches Artha.</p>
+        {% else %}
+            {% if whatsapp_error %}<p class="text-danger" style="font-size:13px;">{{ whatsapp_error }}</p>{% endif %}
+            {% if whatsapp %}
+                <p style="font-size:13px;">Status: <b>{{ whatsapp.status }}</b>{% if whatsapp.session_id %} · session <code>{{ whatsapp.session_id }}</code>{% endif %}</p>
+                {% if whatsapp.qr %}
+                    <img src="{{ whatsapp.qr }}" alt="WhatsApp QR code for the agent to scan" style="width:220px;height:220px;border:1px solid #e2e8f0;border-radius:8px;">
+                    <p style="font-size:12px;color:#64748b;">Ask the agent to open WhatsApp → Linked devices → Link a device, and scan. Reload to refresh.</p>
+                {% endif %}
+            {% endif %}
+            <form method="post" action="{% url 'admin_ai_agents_whatsapp' hire_id=hire.pk %}">{% csrf_token %}
+                <button class="btn btn-success btn-sm" type="submit">Connect / show new QR</button></form>
+        {% endif %}
+    </div></div>
+</div>
+
+<div class="col-lg-7">
+    {% if is_sales %}
+    <div class="card"><div class="card-body">
+        <h6 class="fw-bold">Set up Arjun (sales lead agent)</h6>
+        {% if not link %}<p class="text-muted" style="font-size:13px;">Available once the hire reaches Artha.</p>
+        {% else %}
+        {% if sales_error %}<p class="text-danger" style="font-size:13px;">Could not load saved settings ({{ sales_error }}); showing profile defaults.</p>{% endif %}
+        <form method="post" action="{% url 'admin_ai_agents_sales_config' hire_id=hire.pk %}" class="row g-2" style="font-size:13px;">
+            {% csrf_token %}
+            <div class="col-12"><label><input type="checkbox" name="enabled" {% if sales.enabled %}checked{% endif %}> Arjun is switched on</label></div>
+            <div class="col-12 fw-bold mt-2">Persona (who Arjun speaks as)</div>
+            <div class="col-md-6"><label class="form-label" for="p-name">Name</label><input id="p-name" class="form-control form-control-sm" name="persona_name" value="{{ sales.persona.name }}" maxlength="200"></div>
+            <div class="col-md-6"><label class="form-label" for="p-company">Company</label><input id="p-company" class="form-control form-control-sm" name="persona_company" value="{{ sales.persona.company }}" maxlength="200"></div>
+            <div class="col-md-4"><label class="form-label" for="p-role">Role</label><input id="p-role" class="form-control form-control-sm" name="persona_role" value="{{ sales.persona.role }}" maxlength="200"></div>
+            <div class="col-md-4"><label class="form-label" for="p-tone">Tone</label><input id="p-tone" class="form-control form-control-sm" name="persona_tone" value="{{ sales.persona.tone }}" maxlength="200"></div>
+            <div class="col-md-4"><label class="form-label" for="p-web">Website</label><input id="p-web" class="form-control form-control-sm" name="persona_website" value="{{ sales.persona.website }}" maxlength="200"></div>
+            <div class="col-12 fw-bold mt-2">Product</div>
+            <div class="col-md-6"><label class="form-label" for="pr-name">Name</label><input id="pr-name" class="form-control form-control-sm" name="product_name" value="{{ sales.product.name }}" maxlength="200"></div>
+            <div class="col-md-6"><label class="form-label" for="pr-goal">Goal</label><input id="pr-goal" class="form-control form-control-sm" name="product_goal" value="{{ sales.product.goal }}" maxlength="200"></div>
+            <div class="col-12"><label class="form-label" for="pr-desc">Description</label><textarea id="pr-desc" class="form-control form-control-sm" name="product_description" rows="2" maxlength="2000">{{ sales.product.description }}</textarea></div>
+            <div class="col-12"><label class="form-label" for="pr-book">Booking link</label><input id="pr-book" class="form-control form-control-sm" name="product_bookingUrl" value="{{ sales.product.bookingUrl }}" maxlength="300"></div>
+            <div class="col-12 fw-bold mt-2">Who to find (one per line)</div>
+            <div class="col-md-6"><label class="form-label" for="i-geo">Areas / pincodes</label><textarea id="i-geo" class="form-control form-control-sm" name="icp_geography" rows="3">{{ sales.icp.geography_text }}</textarea></div>
+            <div class="col-md-6"><label class="form-label" for="i-ind">Business types</label><textarea id="i-ind" class="form-control form-control-sm" name="icp_industries" rows="3">{{ sales.icp.industries_text }}</textarea></div>
+            <div class="col-12 fw-bold mt-2">Schedule &amp; WhatsApp</div>
+            <div class="col-md-3"><label class="form-label" for="s-qs">Quiet from</label><input id="s-qs" class="form-control form-control-sm" name="schedule_quietStart" value="{{ sales.schedule.quietStart }}" placeholder="21:00"></div>
+            <div class="col-md-3"><label class="form-label" for="s-qe">Quiet until</label><input id="s-qe" class="form-control form-control-sm" name="schedule_quietEnd" value="{{ sales.schedule.quietEnd }}" placeholder="09:00"></div>
+            <div class="col-md-3"><label class="form-label" for="s-tz">Timezone</label><input id="s-tz" class="form-control form-control-sm" name="schedule_timezone" value="{{ sales.schedule.timezone }}"></div>
+            <div class="col-md-3"><label class="form-label" for="w-sid">WhatsApp session</label><input id="w-sid" class="form-control form-control-sm" name="whatsapp_sessionId" value="{{ sales.whatsapp.sessionId }}"></div>
+            <div class="col-12 mt-2"><button class="btn btn-primary btn-sm" type="submit">Save in Artha</button></div>
+        </form>
+        {% endif %}
+    </div></div>
+    {% else %}
+    <div class="card"><div class="card-body text-muted" style="font-size:13px;">This AI agent is set up in Artha by our team; only Arjun (sales) has settings here.</div></div>
+    {% endif %}
+</div>
+</div>
+{% endblock %}

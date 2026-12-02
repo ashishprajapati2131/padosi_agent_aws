@@ -165,7 +165,7 @@
             {% endif %}
 
             <!-- Leads & Inquiries -->
-            {% if nav_open|any_open:"admin_leads_index,admin_quick_registration_leads,admin_contacts_index" %}
+            {% if nav_open|any_open:"admin_leads_index,admin_quick_registration_leads,admin_contacts_index,admin_ai_agents" %}
             <div class="menu-label">Leads &amp; Inquiries</div>
             {% endif %}
 
@@ -190,6 +190,11 @@
                 {% if pending_contacts_count > 0 %}
                 <span class="badge bg-primary ms-auto">{{ pending_contacts_count }}</span>
                 {% endif %}
+            </a>
+            {% endif %}
+            {% if 'admin_ai_agents' in nav_open %}
+            <a href="{% url 'admin_ai_agents' %}" class="menu-item {% if '/admin/ai-agents/' in request.path %}active{% endif %}">
+                <i class="fa-solid fa-robot"></i> AI Agents
             </a>
             {% endif %}
 

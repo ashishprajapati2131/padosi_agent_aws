@@ -59,6 +59,7 @@ MODULES = (
     AdminModule("subscriptions", "Renewal Tracker", "admin_subscriptions_index"),
     AdminModule("leads", "Agent Leads", "admin_leads_index"),
     AdminModule("contacts", "Contact Inbox", "admin_contacts_index"),
+    AdminModule("ai_agents", "AI Agents (Artha)", "admin_ai_agents"),
     AdminModule("reviews", "Review Moderation", "admin_reviews_index"),
     AdminModule("notifications", "Push Notifications", "agent_notify"),
     AdminModule("content", "Content Control", "admin_content_about"),
@@ -182,6 +183,13 @@ ROUTE_PERMISSIONS = {
     "admin_contacts_assign": "contacts",
     "admin_contacts_set_priority": "contacts",
     "admin_contacts_reply": "contacts",
+    # ── AI Agents (Artha) ─────────────────────────────────────────
+    "admin_ai_agents": "ai_agents",
+    "admin_ai_agents_assign": "ai_agents",
+    "admin_ai_agents_detail": "ai_agents",
+    "admin_ai_agents_action": "ai_agents",
+    "admin_ai_agents_sales_config": "ai_agents",
+    "admin_ai_agents_whatsapp": "ai_agents",
     # ── Reviews ───────────────────────────────────────────────────
     "admin_reviews_index": "reviews",
     "admin_reviews_toggle_approval": "reviews",
