@@ -524,6 +524,16 @@ class ArthaClientTests(TestCase):
         self.assertEqual(first.kwargs["json"], {"days": 365})
         self.assertIsNone(second.kwargs["json"])
 
+    @patch.dict("os.environ", {"ARTHA_BASE_URL": "http://artha.test", "ARTHA_PARTNER_KEY": "pk_test"})
+    def test_free_trial_is_sent_as_admin_source(self):
+        # Artha validates source as purchase|growth_plan|admin; 'trial' made every free trial a 400.
+        res = MagicMock(status_code=201)
+        res.json.return_value = {"hire": HIRE_VIEW}
+        with patch("apps.agents.services.artha_client.requests.request", return_value=res) as request:
+            artha_client.create_hire("c1", "team", 15, "grant-x", source="trial")
+            artha_client.create_hire("c1", "team", 15, "gp-1-team", source="growth_plan")
+        self.assertEqual([c.kwargs["json"]["source"] for c in request.call_args_list], ["admin", "growth_plan"])
+
     @patch.dict("os.environ", {"ARTHA_PARTNER_KEY": ""})
     def test_no_key_no_call(self):
         with patch("apps.agents.services.artha_client.requests.request") as request:

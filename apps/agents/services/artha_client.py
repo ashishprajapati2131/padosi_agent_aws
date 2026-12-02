@@ -30,6 +30,7 @@ AGENT_MAP = {
     "team": "team",
 }
 ARTHA_AGENT_IDS = frozenset(AGENT_MAP.values())
+ARTHA_SOURCES = frozenset({"purchase", "growth_plan", "admin"})
 PADOSI_NAME_BY_ARTHA_ID = {v: k for k, v in AGENT_MAP.items()}
 
 
@@ -160,7 +161,9 @@ def create_hire(customer_id, agent_id, days, request_id, limits=None, source=Non
     if limits:
         body["limits"] = limits
     if source:
-        body["source"] = source
+        # Artha knows purchase / growth_plan / admin only (anything else is a 400); a free trial
+        # is an admin grant there, and stays 'trial' in Padosi.
+        body["source"] = source if source in ARTHA_SOURCES else "admin"
     return _request("POST", "partner/hires", json=body)
 
 
