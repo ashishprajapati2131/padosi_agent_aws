@@ -398,9 +398,14 @@
                     Agents send <strong class="font-monospace">LIAFI</strong> to this WhatsApp number to register. Turn the flow and event mode on or off in <a href="#botFlows">Bot flows</a>.
                 </div>
             </div>
-            <a href="{% url 'admin_wa_liafi_flow' %}" class="btn btn-sm btn-success fw-bold">
-                <i class="fa-solid fa-diagram-project me-1"></i> View &amp; edit the flow messages
-            </a>
+            <div class="d-flex gap-2 flex-wrap">
+                <a href="{% url 'admin_wa_liafi_flow' %}" class="btn btn-sm btn-success fw-bold">
+                    <i class="fa-solid fa-diagram-project me-1"></i> View &amp; edit the flow messages
+                </a>
+                <a href="{% url 'admin_wa_lic_branches' %}" class="btn btn-sm btn-outline-success fw-bold">
+                    <i class="fa-solid fa-building me-1"></i> LIC branches
+                </a>
+            </div>
         </div>
 
         <div class="row g-3 mb-4 text-center">

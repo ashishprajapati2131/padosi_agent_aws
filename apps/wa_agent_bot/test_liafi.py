@@ -257,7 +257,9 @@ class LiafiActivationMessageTests(unittest.TestCase):
 class LiafiTranslationTests(unittest.TestCase):
     def test_every_language_has_every_key_and_no_stray_placeholders(self):
         keys = set(liafi_flow.TEXT["en"])
-        allowed = {"{name}", "{link}", "{url}", "{sales}", "{support}", "{n}", "{plan}", "{total}"}
+        allowed = {"{name}", "{link}", "{url}", "{sales}", "{support}", "{n}", "{plan}", "{total}",
+                   # LIC branch block (branchInfo)
+                   "{code}", "{division}", "{zone}", "{incharge}", "{phone}"}
         import re
 
         for lang, _ in liafi_flow.LANGUAGES:

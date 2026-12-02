@@ -1929,6 +1929,10 @@
   "access": "super_only",
   "name": "admin_wa_liafi_welcome_image"
  },
+ "admin/whatsapp/lic-branches/": {
+  "access": "super_only",
+  "name": "admin_wa_lic_branches"
+ },
  "admin/whatsapp/list-sessions/": {
   "access": "super_only",
   "name": "admin_wa_list_remote_sessions"

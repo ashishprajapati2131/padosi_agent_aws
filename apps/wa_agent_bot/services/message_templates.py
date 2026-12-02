@@ -134,7 +134,7 @@ _LIAFI_MESSAGES = (
     ("askEmail", "Ask email", []),
     ("emailRetry", "Email looks invalid", []),
     ("emailTaken", "Email already registered", []),
-    ("askBranch", "Ask LIAFI branch code", []),
+    ("askBranch", "Ask LIC branch code", []),
     ("profile", "04 Profile reserved", ["name", "link"]),
     ("activate", "Payment link", ["url"]),
     ("app", "App download link", ["url"]),
@@ -144,6 +144,8 @@ _LIAFI_MESSAGES = (
     ("activatedShare", "05 Activated: share-profile step", ["n", "link"]),
     ("activatedOutro", "05 Activated: closing", []),
     ("reminderIntro", "Reminder to people who stopped part-way (first line)", []),
+    ("branchInfo", "LIC branch details in the profile-reserved message (code found in the LIC branch list)",
+     ["code", "name", "division", "zone", "incharge", "phone"]),
     ("mdrt", "Mission MDRT 2027 (welcome button 3): text and link", ["link"]),
 )
 

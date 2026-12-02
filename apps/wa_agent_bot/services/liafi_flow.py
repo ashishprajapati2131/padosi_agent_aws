@@ -134,12 +134,12 @@ FORM_DEFINITION = {
             {"id": "f1", "type": "short_text", "name": "full_name", "label": "Full name", "required": True},
             {"id": "f2", "type": "short_text", "name": "email", "label": "Email", "required": True,
              "inputType": "email"},
-            {"id": "f3", "type": "short_text", "name": "branch_code", "label": "LIAFI branch code", "required": True},
+            {"id": "f3", "type": "short_text", "name": "branch_code", "label": "LIC branch code", "required": True},
         ],
     }],
 }
 
-FORM_NAME = "PadosiAgent LIAFI registration"
+FORM_NAME = "PadosiAgent LIAFI registration (LIC branch)"  # new name: Meta keeps a published form as it is
 
 
 def create_registration_form():
@@ -522,7 +522,15 @@ def handle(session, text, text_lower):
         code = "".join(ch for ch in text if ch.isprintable()).strip()[:40]
         if not code:
             return _t(lang, "askBranch")
-        data.setdefault("liafi", {})["branch_code"] = code
+        from . import lic_branches
+
+        branch = lic_branches.find(code)
+        liafi = data.setdefault("liafi", {})
+        liafi["branch_code"] = branch.code if branch else code
+        if branch:  # unknown codes are accepted: the profile message just shows no branch details
+            liafi["lic_branch"] = lic_branches.details(branch)
+        else:
+            liafi.pop("lic_branch", None)
         ok, mobile = validate_mobile(session.phone_number)
         data["mobile"] = mobile if ok else ""
         if _too_many_accounts(session, data["mobile"]):
@@ -582,6 +590,13 @@ def liafi_agent_ids():
     )
 
 
+def branch_info(lang, branch):
+    """The LIC branch block of the profile-reserved message; lines without a value are left out."""
+    text = _fill(_t(lang, "branchInfo"), **{k: branch.get(k, "") for k in ("code", "name", "division", "zone",
+                                                                            "incharge", "phone")})
+    return "\n".join(line for line in text.splitlines() if not line.rstrip().endswith(":"))
+
+
 def _reserve_profile(session, lang):
     """Create the agent + Razorpay link (pending payment) and send the profile-reserved message."""
     from .payment_service import create_plan_payment_link
@@ -602,15 +617,19 @@ def _reserve_profile(session, lang):
     draft = (
         agent.registration_draft if isinstance(agent.registration_draft, dict) else {}
     )
+    liafi = session.registration_data["liafi"]
     draft["liafi"] = {
-        "branch_code": session.registration_data["liafi"].get("branch_code", ""),
+        "branch_code": liafi.get("branch_code", ""),
         "language": lang,
+        **({"lic_branch": liafi["lic_branch"]} if liafi.get("lic_branch") else {}),
     }
     agent.registration_draft = draft
     agent.save(update_fields=["registration_draft"])
 
     _set_step(session, "profile")
     intro = _fill(_t(lang, "profile"), name=agent.fullname, link=_profile_url(agent))
+    if liafi.get("lic_branch"):
+        intro += "\n\n" + branch_info(lang, liafi["lic_branch"])
     # The payment link rides along, saving the agent a tap and the bot a message.
     return _profile_menu(lang, intro + "\n\n" + _activate_text(lang, session.registration_data or {}))
 

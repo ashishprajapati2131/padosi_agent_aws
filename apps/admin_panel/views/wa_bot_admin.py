@@ -285,6 +285,54 @@ def wa_bot_save_liafi_costs(request):
     return JsonResponse({"success": True})
 
 
+def wa_bot_lic_branches(request):
+    """LIC branch list: search it, upload a CSV / Excel file (update + add), download a sample."""
+    from django.core.paginator import Paginator
+    from django.http import HttpResponse
+
+    from apps.wa_agent_bot.models import LicBranch
+    from apps.wa_agent_bot.services import lic_branches
+
+    if not _get_admin_from_session(request):
+        return redirect("admin_login")
+    if request.GET.get("sample"):
+        response = HttpResponse(lic_branches.sample_csv(), content_type="text/csv; charset=utf-8")
+        response["Content-Disposition"] = 'attachment; filename="lic_branches_sample.csv"'
+        return response
+    if request.method == "POST":
+        upload = request.FILES.get("branch_file")
+        if not upload:
+            messages.error(request, "Choose a .csv or .xlsx file.")
+        elif upload.size > 10 * 1024 * 1024:
+            messages.error(request, "The file must be under 10 MB.")
+        else:
+            try:
+                result = lic_branches.import_file(upload)
+            except ValueError as e:
+                messages.error(request, str(e))
+            except Exception:
+                logger.exception("LIC branch upload failed")
+                messages.error(request, "Could not read that file. Save it as .xlsx or .csv and try again.")
+            else:
+                note = (f"{result['added']} added, {result['updated']} updated, {result['unchanged']} unchanged, "
+                        f"{len(result['skipped'])} skipped.")
+                _log_admin_action(request, "upload_lic_branches", "System", 0, note)
+                messages.success(request, "LIC branches uploaded: " + note)
+                for reason in result["skipped"][:10]:
+                    messages.warning(request, "Skipped " + reason)
+        return redirect("admin_wa_lic_branches")
+
+    query = (request.GET.get("q") or "").strip()[:60]
+    branches = LicBranch.objects.all()
+    if query:
+        code = lic_branches.normalize_code(query)
+        branches = branches.filter(Q(code=code) | Q(name__icontains=query) | Q(division__icontains=query)
+                                   | Q(zone__icontains=query))
+    page = Paginator(branches, 50).get_page(request.GET.get("page"))
+    return render(request, "admin/whatsapp/lic_branches.html",
+                  {"page": page, "query": query, "total": LicBranch.objects.count()})
+
+
 WELCOME_IMAGE_MAX = 5 * 1024 * 1024  # WhatsApp's limit for an image
 
 
@@ -1002,12 +1050,16 @@ def wa_bot_liafi_flow(request):
         {"title": "Email", "icon": "fa-envelope",
          "messages": [msg("askEmail"), msg("emailRetry", "When the email looks wrong."),
                       msg("emailTaken", "When the email already has an account.")]},
-        {"title": "LIAFI branch code", "icon": "fa-building", "messages": [msg("askBranch")]},
+        {"title": "LIC branch code", "icon": "fa-building",
+         "note": "The code is looked up in Admin → WhatsApp → LIC branches; a code not in the list is still accepted.",
+         "messages": [msg("askBranch")], "settings": ("LIC branch list", "#liafiPanel")},
         {"title": "Profile reserved", "icon": "fa-id-card",
          "note": "Agent account + Razorpay link are created (highest plan) and sent in one message with the menu:"
                  " 1 Activate (link again) · 2 App · 3 Contact · 4 Change plan",
          "messages": [msg("profile", kind=menu), msg("activate", "Inside the profile-reserved message, and again for option 1.", menu),
-                      msg("app", "Option 2.", menu)],
+                      msg("app", "Option 2.", menu),
+                      msg("branchInfo", "Added to the profile-reserved message when the agent's code is in the "
+                                        "LIC branch list.", same_as="Profile reserved")],
          "settings": ("App link", "#liafiPanel")},
         {"title": "After payment", "icon": "fa-circle-check",
          "note": "Sent together with the login details once Razorpay confirms the payment.",

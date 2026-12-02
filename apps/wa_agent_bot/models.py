@@ -387,3 +387,24 @@ class MdrtReportTranslation(models.Model):
 
     def __str__(self):
         return f"MDRT report text ({self.lang})"
+
+
+class LicBranch(models.Model):
+    """LIC branch office, uploaded in Admin → WhatsApp → LIC branches. The LIAFI flow looks up the
+    branch code an agent enters and shows these details in the profile-reserved message."""
+
+    code = models.CharField(max_length=20, unique=True, help_text="Without spaces, upper case (e.g. 18A)")
+    name = models.CharField(max_length=150)
+    division = models.CharField(max_length=100, blank=True, default="")
+    zone = models.CharField(max_length=100, blank=True, default="")
+    incharge = models.CharField(max_length=150, blank=True, default="")
+    phone = models.CharField(max_length=100, blank=True, default="")
+    email = models.CharField(max_length=150, blank=True, default="")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "lic_branches"
+        ordering = ["code"]
+
+    def __str__(self):
+        return f"{self.name} ({self.code})"

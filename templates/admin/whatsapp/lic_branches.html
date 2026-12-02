@@ -1,0 +1,78 @@
+{% extends 'admin/base.html' %}
+
+{% block title %}LIC Branches — PadosiAgent Admin{% endblock %}
+{% block breadcrumb %}Communications &rsaquo; WhatsApp &amp; OpenWA &rsaquo; LIC branches{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+    <div>
+        <h5 class="fw-bold mb-1"><i class="fa-solid fa-building text-success me-2"></i> LIC branches ({{ total }})</h5>
+        <p class="text-muted mb-0" style="font-size: 13.5px;">
+            When a LIAFI agent enters their LIC branch code, the bot shows that branch's details in the "profile reserved" message.
+            A code that is not in this list is still accepted, just without details.
+        </p>
+    </div>
+    <div class="d-flex gap-2 flex-wrap">
+        <a href="{% url 'admin_wa_dashboard' %}#tab-liafi" class="btn btn-sm btn-outline-dark fw-bold"><i class="fa-solid fa-gauge me-1"></i> WhatsApp Hub</a>
+        <a href="{% url 'admin_wa_liafi_flow' %}" class="btn btn-sm btn-outline-success fw-bold"><i class="fa-solid fa-diagram-project me-1"></i> LIAFI flow</a>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm rounded-4 mb-4">
+    <div class="card-body p-4">
+        <h6 class="fw-bold mb-2">Upload a branch list</h6>
+        <p class="small text-muted mb-3">
+            Excel (.xlsx) or CSV, first row = column names: <strong>Branch Code</strong>, <strong>Branch Name</strong> (both required),
+            Division, Zone, Branch Incharge, Phone, Email. A code already here gets its details updated, new codes are added,
+            nothing is removed. <a href="?sample=1">Download a sample file</a>.
+        </p>
+        <form method="post" enctype="multipart/form-data" class="d-flex gap-2 flex-wrap align-items-center">
+            {% csrf_token %}
+            <label class="visually-hidden" for="branchFile">Branch list file</label>
+            <input type="file" name="branch_file" id="branchFile" accept=".csv,.xlsx" class="form-control" style="max-width: 360px;" required>
+            <button type="submit" class="btn btn-success fw-bold"><i class="fa-solid fa-upload me-1"></i> Upload</button>
+        </form>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm rounded-4">
+    <div class="card-body p-4">
+        <form method="get" class="d-flex gap-2 mb-3 flex-wrap" role="search">
+            <label class="visually-hidden" for="branchSearch">Search branches</label>
+            <input type="search" name="q" id="branchSearch" value="{{ query }}" class="form-control" style="max-width: 360px;"
+                   placeholder="Branch code, name, division or zone">
+            <button type="submit" class="btn btn-outline-primary">Search</button>
+            {% if query %}<a href="?" class="btn btn-outline-secondary">Clear</a>{% endif %}
+        </form>
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0" style="font-size: 13px;">
+                <thead>
+                    <tr>
+                        <th scope="col">Code</th><th scope="col">Branch</th><th scope="col">Division</th><th scope="col">Zone</th>
+                        <th scope="col">In-charge</th><th scope="col">Phone</th><th scope="col">Email</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for b in page %}
+                    <tr>
+                        <td class="font-monospace fw-bold">{{ b.code }}</td><td>{{ b.name }}</td><td>{{ b.division }}</td>
+                        <td>{{ b.zone }}</td><td>{{ b.incharge }}</td><td>{{ b.phone }}</td><td>{{ b.email }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="7" class="text-muted text-center py-4">{% if query %}No branch matches "{{ query }}".{% else %}No branches yet. Upload a file above.{% endif %}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if page.paginator.num_pages > 1 %}
+        <nav class="d-flex justify-content-between align-items-center mt-3 small" aria-label="Pages">
+            <span class="text-muted">Page {{ page.number }} of {{ page.paginator.num_pages }} ({{ page.paginator.count }} branches)</span>
+            <span class="d-flex gap-2">
+                {% if page.has_previous %}<a class="btn btn-sm btn-outline-secondary" href="?q={{ query|urlencode }}&page={{ page.previous_page_number }}">‹ Previous</a>{% endif %}
+                {% if page.has_next %}<a class="btn btn-sm btn-outline-secondary" href="?q={{ query|urlencode }}&page={{ page.next_page_number }}">Next ›</a>{% endif %}
+            </span>
+        </nav>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
