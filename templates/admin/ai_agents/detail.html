@@ -37,6 +37,14 @@
     <div class="card mb-3"><div class="card-body">
         <h6 class="fw-bold">Usage vs plan limits</h6>
         <p style="font-size:12px;color:#64748b;">Limits are shown, never enforced.</p>
+        {% if hire.artha_agent_id == 'sales' or hire.artha_agent_id == 'calling' or hire.artha_agent_id == 'team' %}
+        <form method="post" action="{% url 'admin_ai_agents_action' hire_id=hire.pk %}" class="d-flex gap-2 flex-wrap align-items-end mb-2" style="font-size:13px;">{% csrf_token %}
+            <input type="hidden" name="action" value="set_limits">
+            {% if hire.artha_agent_id != 'calling' %}<label>Leads/day <input type="number" name="limit_dailyLeads" min="0" max="1000000" value="{{ hire.limits.dailyLeads }}" class="form-control form-control-sm" style="width:100px;"></label>{% endif %}
+            {% if hire.artha_agent_id != 'sales' %}<label>Call minutes <input type="number" name="limit_callMinutes" min="0" max="1000000" value="{{ hire.limits.callMinutes }}" class="form-control form-control-sm" style="width:110px;"></label>{% endif %}
+            <button class="btn btn-outline-primary btn-sm" type="submit">Save limits</button>
+        </form>
+        {% endif %}
         <table class="table table-sm" style="font-size:13px;">
             <tr><th>Plan limits</th><td colspan="2">{% for k, v in hire.limits.items %}{{ k }}: {{ v }}<br>{% empty %}none{% endfor %}</td></tr>
             {% if usage_rows %}<tr><th></th><th>Used</th><th>Limit</th></tr>

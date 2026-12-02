@@ -477,7 +477,7 @@ class LiveStatusTests(_Base):
     def test_usage_lines_and_whatsapp_summary_never_expose_qr(self):
         ArthaCustomerLink.objects.create(agent=self.agent, artha_customer_id="cust-1")
         ArthaAgentHire.objects.create(agent=self.agent, artha_agent_id="sales", days=30, source="admin",
-                                      request_id="admin-ls", status="active", artha_hire_id="h-1")
+                                      request_id="admin-ls", status="active", limits={"dailyLeads": 50}, artha_hire_id="h-1")
         usage = {"limits": {"dailyLeads": 50}, "used": {"dailyLeads": 12, "cycleLeads": 300}}
         sessions = [{"id": "s1", "status": "qr_ready", "qrCode": "data:image/png;base64,QQ"},
                     {"id": "s2", "status": "ready", "phone": "919800000000"}]

@@ -387,3 +387,61 @@ class GiveToSelectedAgentsTests(_AdminBase):
         self.assertContains(resp, "Arjun (sales)")
         resp = self.client.get("/admin/ai-agents/?tab=grant&missing=sales&q=Old")
         self.assertNotContains(resp, "Old Agent 0")
+
+
+class AiAgentLimitsTests(_AdminBase):
+    """Admin-set limits: kept per hire, sent to Artha, shown next to usage, never enforced."""
+
+    def test_limits_only_fit_their_agents(self):
+        from apps.agents.services.ai_agents import limits_for
+
+        values = {"dailyLeads": "50", "callMinutes": "3000"}
+        self.assertEqual(limits_for("sales", values), {"dailyLeads": 50})
+        self.assertEqual(limits_for("calling", values), {"callMinutes": 3000})
+        self.assertEqual(limits_for("team", values), {"dailyLeads": 50, "callMinutes": 3000})
+        self.assertEqual(limits_for("google", values), {})
+        self.assertEqual(limits_for("sales", {"dailyLeads": "-5"}), {})
+        self.assertEqual(limits_for("sales", {"dailyLeads": "abc"}), {})
+
+    @patch("apps.agents.services.ai_agents._start")
+    def test_assign_with_limits_and_send_them_to_artha(self, _start):
+        self._login(self.sales)
+        self.client.post("/admin/ai-agents/assign/", {"agent_id": self.agent.pk, "artha_agent_id": "sales", "days": "30",
+                                                      "limit_dailyLeads": "40", "limit_callMinutes": "900"})
+        hire = ArthaAgentHire.objects.get()
+        self.assertEqual(hire.limits, {"dailyLeads": 40})
+        ArthaCustomerLink.objects.create(agent=self.agent, artha_customer_id="cust-1")
+        from apps.agents.services import ai_agents
+
+        with patch(f"{CLIENT}.create_hire", return_value={"hire": {"id": "h-1", "status": "active"}}) as create:
+            ai_agents.process_hire(hire)
+        self.assertEqual(create.call_args.args[4], {"dailyLeads": 40})
+
+    @patch("apps.agents.services.ai_agents.threading.Thread")
+    def test_give_trial_with_limits(self, _thread):
+        self._login(self.sales)
+        base = {"artha_agent_ids": ["sales", "whatsapp"], "days": "15", "kind": "trial", "agent_ids": [self.agent.pk],
+                "limit_dailyLeads": "20", "tab": "grant"}
+        resp = self.client.post("/admin/ai-agents/grant/", base)
+        self.assertEqual(resp.context["limits"], {"dailyLeads": 20})
+        self.assertContains(resp, 'name="limit_dailyLeads" value="20"')
+        with self.captureOnCommitCallbacks(execute=True):
+            self.client.post("/admin/ai-agents/grant/", dict(base, confirm="1", batch_id=resp.context["batch_id"]))
+        limits = dict(ArthaAgentHire.objects.values_list("artha_agent_id", "limits"))
+        self.assertEqual(limits, {"sales": {"dailyLeads": 20}, "whatsapp": {}})
+
+    def test_edit_limits_on_hire_page_wins_over_artha_copy(self):
+        hire = ArthaAgentHire.objects.create(agent=self.agent, artha_agent_id="team", days=30, source="admin",
+                                             request_id="admin-lim", status="active", artha_hire_id="h-1",
+                                             limits={"dailyLeads": 10})
+        self._login(self.sales)
+        self.client.post(f"/admin/ai-agents/{hire.pk}/action/", {"action": "set_limits", "limit_dailyLeads": "75",
+                                                                 "limit_callMinutes": "500"})
+        hire.refresh_from_db()
+        self.assertEqual(hire.limits, {"dailyLeads": 75, "callMinutes": 500})
+        self.assertTrue(AdminActivityLog.objects.filter(action="AI agent limits changed").exists())
+        stale = {"limits": {"dailyLeads": 10}, "used": {"dailyLeads": 30, "callMinutes": 120}}
+        with patch(f"{CLIENT}.hire_usage", return_value=stale), patch.dict("os.environ", {"ARTHA_PARTNER_KEY": ""}):
+            resp = self.client.get(f"/admin/ai-agents/{hire.pk}/")
+        self.assertEqual([(r["label"], r["used"], r["limit"]) for r in resp.context["usage_rows"]],
+                         [("Leads today", 30, 75), ("Call minutes", 120, 500)])

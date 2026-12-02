@@ -33,6 +33,10 @@
                         </select>
                         <label class="visually-hidden" for="rd-{{ t.pk }}">Days</label>
                         <input id="rd-{{ t.pk }}" type="number" name="days" min="1" max="3650" value="30" class="form-control form-control-sm" style="width:80px;" required>
+                        <label class="visually-hidden" for="rl-{{ t.pk }}-leads">Daily leads limit</label>
+            <input id="rl-{{ t.pk }}-leads" type="number" name="limit_dailyLeads" min="0" max="1000000" placeholder="Leads/day" title="Daily leads limit (Arjun, Full team)" class="form-control form-control-sm" style="width:100px;">
+            <label class="visually-hidden" for="rl-{{ t.pk }}-mins">Call minutes limit</label>
+            <input id="rl-{{ t.pk }}-mins" type="number" name="limit_callMinutes" min="0" max="1000000" placeholder="Call min" title="Call minutes limit (Vaani, Full team)" class="form-control form-control-sm" style="width:100px;">
                         <button class="btn btn-primary btn-sm" type="submit">Assign</button>
                     </form>
                     {% else %}<span class="aia-small">Agent account not found</span>{% endif %}</td>

@@ -73,6 +73,10 @@ def _connection():
     return connection
 
 
+def _posted_limits(post):
+    return {key: post.get(f"limit_{key}") for key in ai_agents.LIMIT_AGENTS}
+
+
 def _back(request, default="overview"):
     tab = request.POST.get("tab") or default
     return redirect(
@@ -483,7 +487,7 @@ def ai_agents_detail(request, hire_id):
     if hire.artha_hire_id:
         try:
             ctx["usage_rows"] = ai_agents.usage_rows(
-                artha_client.hire_usage(hire.artha_hire_id)
+                artha_client.hire_usage(hire.artha_hire_id), hire.limits or {}
             )
         except ArthaError as exc:
             ctx["usage_error"] = str(exc)
@@ -534,6 +538,14 @@ def ai_agents_action(request, hire_id):
             hire = ai_agents.renew_hire(hire)
         elif action == "stop" and hire.artha_hire_id and hire.status == "active":
             hire = ai_agents.stop_hire(hire)
+        elif action == "set_limits":
+            before = hire.limits or {}
+            hire.limits = ai_agents.limits_for(hire.artha_agent_id, _posted_limits(request.POST))
+            hire.save(update_fields=["limits", "updated_at"])
+            _log(request, "AI agent limits changed", "ArthaAgentHire", hire.pk, f"{before} -> {hire.limits}")
+            cache.delete(f"artha:agent-status:{hire.agent_id}")
+            messages.success(request, "Limits saved. They are shown next to usage; nothing is blocked.")
+            return redirect("admin_ai_agents_detail", hire_id=hire.pk)
         else:
             messages.error(request, "That action is not available for this hire.")
             return redirect("admin_ai_agents_detail", hire_id=hire.pk)
@@ -660,7 +672,8 @@ def ai_agents_assign(request):
         messages.error(request, "Choose an AI agent and a number of days (1 to 3650).")
         return back
     hire, _ = ai_agents.request_hire(
-        agent, artha_id, days, "admin", f"admin-{uuid.uuid4().hex}", admin_id=admin_id
+        agent, artha_id, days, "admin", f"admin-{uuid.uuid4().hex}",
+        limits=ai_agents.limits_for(artha_id, _posted_limits(request.POST)), admin_id=admin_id,
     )
     if ticket and ticket.status == "pending":
         ticket.status = "in_progress"
@@ -670,7 +683,7 @@ def ai_agents_assign(request):
         "Admin assigned AI agent",
         "ArthaAgentHire",
         hire.pk,
-        f"agent #{agent.pk}: {artha_id} for {days} days ({hire.request_id})"
+        f"agent #{agent.pk}: {artha_id} for {days} days, limits {hire.limits or 'none'} ({hire.request_id})"
         + (f" from ticket {ticket.reference_id}" if ticket else ""),
     )
     messages.success(
@@ -867,9 +880,11 @@ def ai_agents_grant(request):
     batch_id = request.POST.get("batch_id", "")
     if request.POST.get("confirm") == "1" and len(batch_id) == 32 and all(c in "0123456789abcdef" for c in batch_id):
         admin_id = _get_admin_from_session(request)
-        created, skipped = ai_agents.grant_hires(agents, artha_ids, days, source, batch_id, admin_id=admin_id)
+        created, skipped = ai_agents.grant_hires(agents, artha_ids, days, source, batch_id, admin_id=admin_id,
+                                                 limits=_posted_limits(request.POST))
         _log(request, f"AI agents given ({'free trial' if source == 'trial' else 'admin'})", details=(
-            f"batch {batch_id}: {', '.join(artha_ids)} for {days} days to {len(agents)} agent(s); "
+            f"batch {batch_id}: {', '.join(artha_ids)} for {days} days to {len(agents)} agent(s), "
+            f"limits {ai_agents.limits_for('team', _posted_limits(request.POST)) or 'none'}; "
             f"{len(created)} new, {len(skipped)} skipped; agents {','.join(str(a.pk) for a in agents)[:600]}"))
         messages.success(request, f"{len(created)} AI agent hire(s) created and being sent to Artha; {len(skipped)} skipped (already had it).")
         return redirect(f"{reverse('admin_ai_agents')}?tab=hires&source={source}")
@@ -892,4 +907,6 @@ def ai_agents_grant(request):
         "rows": rows, "new_pairs": new_pairs, "not_found": not_found, "estimate": estimate,
         "artha_ids": artha_ids, "labels": [AGENT_LABELS[x] for x in artha_ids], "days": days, "source": source,
         "batch_id": uuid.uuid4().hex, "agent_ids": [a.pk for a in agents],
+        # 'team' takes every limit, so this is everything the admin typed (cleaned).
+        "limits": ai_agents.limits_for("team", _posted_limits(request.POST)),
     })

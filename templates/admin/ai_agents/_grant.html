@@ -34,6 +34,13 @@
             <label class="form-label fw-bold" for="g-days" style="font-size:14px;">2. For how many days</label>
             <input id="g-days" type="number" name="days" min="1" max="3650" value="15" class="form-control form-control-sm" required>
         </div>
+        <fieldset class="col-12">
+            <legend class="form-label fw-bold" style="font-size:14px;">Limits (optional, shown next to usage, never blocked)</legend>
+            <div class="d-flex gap-3 flex-wrap" style="font-size:13px;">
+                <label>Daily leads (Arjun, Full team) <input type="number" name="limit_dailyLeads" min="0" max="1000000" class="form-control form-control-sm" style="width:120px;"></label>
+                <label>Call minutes (Vaani, Full team) <input type="number" name="limit_callMinutes" min="0" max="1000000" class="form-control form-control-sm" style="width:120px;"></label>
+            </div>
+        </fieldset>
         <fieldset class="col-lg-3">
             <legend class="form-label fw-bold" style="font-size:14px;">3. As</legend>
             <label style="font-size:13px;"><input type="radio" name="kind" value="trial" checked> Free trial (experience)</label><br>

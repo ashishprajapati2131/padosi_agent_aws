@@ -32,6 +32,22 @@ SELF_HIRE_FLAG = "ai_agents_self_hire"
 
 # Growth plan feature -> Artha `limits` key (shown next to usage, never enforced).
 LIMIT_KEYS = {"vaani": "callMinutes", "arjun": "dailyLeads"}
+# Which limits apply to which Artha agent (shown next to usage, never enforced).
+LIMIT_AGENTS = {"dailyLeads": ("sales", "team"), "callMinutes": ("calling", "team")}
+MAX_LIMIT = 1000000
+
+
+def limits_for(artha_agent_id, values):
+    """Only the limits that apply to this agent, as whole numbers > 0: {"dailyLeads": 50}."""
+    result = {}
+    for key, agents in LIMIT_AGENTS.items():
+        try:
+            number = int((values or {}).get(key) or 0)
+        except (TypeError, ValueError):
+            number = 0
+        if artha_agent_id in agents and 0 < number <= MAX_LIMIT:
+            result[key] = number
+    return result
 NO_PRICES = {"agents": [], "plans": []}
 
 def self_hire_enabled():
@@ -104,7 +120,7 @@ def send_in_background(hire_ids):
 GRANT_MAX_AGENTS = 500
 
 
-def grant_hires(agents, artha_agent_ids, days, source, batch_id, admin_id=None):
+def grant_hires(agents, artha_agent_ids, days, source, batch_id, admin_id=None, limits=None):
     """Give AI agents to many insurance agents (admin grant or free trial). Idempotent per batch.
 
     Skips an agent that already has that AI agent active or waiting, so nobody is charged twice.
@@ -126,7 +142,7 @@ def grant_hires(agents, artha_agent_ids, days, source, batch_id, admin_id=None):
                     continue
                 hire, new = request_hire(
                     agent, artha_id, days, source, f"grant-{batch_id}-{agent.pk}-{artha_id}",
-                    admin_id=admin_id, send=False,
+                    limits=limits_for(artha_id, limits), admin_id=admin_id, send=False,
                 )
                 if new:
                     created.append(hire)
@@ -612,11 +628,12 @@ USAGE_LABELS = {"dailyLeads": "Leads today", "cycleLeads": "Leads this cycle", "
 LIMIT_FOR_USAGE = {"dailyLeads": "dailyLeads", "callMinutes": "callMinutes"}  # cycleLeads has no limit
 
 
-def usage_rows(usage):
+def usage_rows(usage, limits=None):
     """Artha usage {limits, used, period} -> [{label, used, limit}] for display."""
     usage = usage if isinstance(usage, dict) else {}
     used = usage.get("used") if isinstance(usage.get("used"), dict) else {}
-    limits = usage.get("limits") if isinstance(usage.get("limits"), dict) else {}
+    if limits is None:  # Padosi's own copy wins: admins edit it here, Artha only displays it too
+        limits = usage.get("limits") if isinstance(usage.get("limits"), dict) else {}
     return [
         {"label": USAGE_LABELS.get(key, key), "used": value, "limit": limits.get(LIMIT_FOR_USAGE.get(key, ""))}
         for key, value in used.items()
@@ -665,7 +682,7 @@ def live_status(agent):
         for hire in my_agents(agent):
             if hire.status == "active" and hire.artha_hire_id:
                 try:
-                    rows = usage_rows(artha_client.hire_usage(hire.artha_hire_id))
+                    rows = usage_rows(artha_client.hire_usage(hire.artha_hire_id), hire.limits or {})
                 except ArthaError as exc:
                     logger.info("[Artha] usage of %s unavailable: %s", hire.artha_hire_id, exc)
                     continue

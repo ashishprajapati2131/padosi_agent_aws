@@ -224,6 +224,10 @@
             </select>
             <label class="visually-hidden" for="assignAiDays">Days</label>
             <input id="assignAiDays" type="number" name="days" min="1" max="3650" value="30" class="form-control form-control-sm" style="width:90px;" required> days
+            <label class="visually-hidden" for="assignAi-leads">Daily leads limit</label>
+            <input id="assignAi-leads" type="number" name="limit_dailyLeads" min="0" max="1000000" placeholder="Leads/day" title="Daily leads limit (Arjun, Full team)" class="form-control form-control-sm" style="width:100px;">
+            <label class="visually-hidden" for="assignAi-mins">Call minutes limit</label>
+            <input id="assignAi-mins" type="number" name="limit_callMinutes" min="0" max="1000000" placeholder="Call min" title="Call minutes limit (Vaani, Full team)" class="form-control form-control-sm" style="width:100px;">
             <button type="submit" class="btn btn-sm btn-primary">Assign</button>
           </div>
         </form>

@@ -7,6 +7,7 @@
 <div class="card mb-3"><div class="card-body">
     <h5 class="fw-bold">Give {{ labels|join:", " }} for {{ days }} days {% if source == 'trial' %}as a free trial{% else %}(admin grant){% endif %}</h5>
     <ul style="font-size:14px;">
+        <li>Limits: {% for k, v in limits.items %}{{ k }} {{ v }}{% if not forloop.last %}, {% endif %}{% empty %}none{% endfor %} (applied to the AI agents they fit; shown, never blocked).</li>
         <li><b>{{ rows|length }}</b> insurance agent(s) selected, <b>{{ new_pairs }}</b> new AI agent hire(s) will be created.</li>
         {% if estimate %}
             {% if not estimate.billing %}<li>Artha billing is in <b>test mode</b>: these hires are free right now.</li>
@@ -22,6 +23,7 @@
         {% for id in artha_ids %}<input type="hidden" name="artha_agent_ids" value="{{ id }}">{% endfor %}
         {% for id in agent_ids %}<input type="hidden" name="agent_ids" value="{{ id }}">{% endfor %}
         <input type="hidden" name="days" value="{{ days }}">
+        {% for k, v in limits.items %}<input type="hidden" name="limit_{{ k }}" value="{{ v }}">{% endfor %}
         <input type="hidden" name="kind" value="{{ source }}">
         <input type="hidden" name="batch_id" value="{{ batch_id }}">
         <input type="hidden" name="confirm" value="1">
