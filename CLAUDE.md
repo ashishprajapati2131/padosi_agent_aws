@@ -634,6 +634,10 @@ CLOUDINARY_CLOUD_NAME=  CLOUDINARY_API_KEY=  CLOUDINARY_API_SECRET=
 GROQ_API_KEY=  GROQ_API_KEY_1=  GROQ_API_KEY_2=  ... GROQ_API_KEY_6=
 GEMINI_API_KEY=
 OPENROUTER_API_KEY=
+
+# Artha AI agents (apps/agents/services/artha_client.py); env only, never SiteSetting
+ARTHA_BASE_URL=http://localhost:2785
+ARTHA_PARTNER_KEY=
 ```
 
 ---
