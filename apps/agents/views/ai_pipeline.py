@@ -1,0 +1,216 @@
+"""AI Command Center: the agent's hired AI agents working one lead pipeline (Artha lead autopilot).
+
+The page is a shell that loads its data from ai_pipeline_data. The Artha customer always comes
+from the logged-in agent's own link, never from the request.
+"""
+
+import logging
+import re
+
+from django.contrib.auth.decorators import login_required
+from django.core.cache import cache
+from django.http import JsonResponse
+from django.shortcuts import redirect, render
+from django.templatetags.static import static
+from django.views.decorators.http import require_GET, require_POST
+
+from apps.agents.models import Agent, ArthaCustomerLink
+from apps.agents.services import artha_client
+from apps.agents.services.artha_client import ArthaError
+
+from .ai_agents import _agent_or_error, _body
+
+logger = logging.getLogger(__name__)
+
+CACHE_SECONDS = 60
+# Each change calls Artha: a stuck button or a script must not hammer it.
+ACTIONS_PER_MINUTE = 20
+UUID_RE = re.compile(r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
+UNREACHABLE = "Your AI team is not reachable right now. Please try again in a minute."
+# (key, lowest, highest): the same ranges Artha accepts.
+NUMBER_SETTINGS = (
+    ("leadsPerDay", 1, 500),
+    ("callAfterHours", 0, 720),
+    ("emailAfterDays", 0, 60),
+    ("maxFollowUps", 0, 10),
+)
+FOLLOW_UP_DAYS = (("hot", 1, 30), ("warm", 1, 60))
+
+# The six stations of the page, in the order a lead moves through them.
+TEAM = [
+    {
+        "id": "sales",
+        "name": "Arjun",
+        "job": "Finds new leads",
+        "photo": "images/ai_agents/arjun.webp",
+    },
+    {
+        "id": "whatsapp",
+        "name": "Saarthi",
+        "job": "Writes on WhatsApp",
+        "photo": "images/ai_agents/saarthi.webp",
+    },
+    {
+        "id": "calling",
+        "name": "Vaani",
+        "job": "Calls the silent ones",
+        "photo": "images/ai_agents/vaani.webp",
+    },
+    {"id": "email", "name": "Email", "job": "Follows up by email", "photo": ""},
+    {
+        "id": "crm",
+        "name": "Smriti",
+        "job": "Rates and tracks every lead",
+        "photo": "images/ai_agents/smriti.webp",
+    },
+    {
+        "id": "social",
+        "name": "Meera",
+        "job": "Keeps your pages active",
+        "photo": "images/ai_agents/meera.webp",
+    },
+]
+
+
+def _cache_key(agent):
+    return f"artha:pipeline:{agent.pk}"
+
+
+def _customer_id(agent):
+    return (
+        ArthaCustomerLink.objects.filter(agent=agent)
+        .values_list("artha_customer_id", flat=True)
+        .first()
+    )
+
+
+def _number(value, low, high):
+    """A whole number inside [low, high], or None when the value is not a number."""
+    if isinstance(value, bool):
+        return None
+    try:
+        return min(max(int(value), low), high)
+    except (TypeError, ValueError):
+        return None
+
+
+def clean_settings(data):
+    """Only the settings an agent may change, in the types Artha expects; the rest is dropped."""
+    body = {}
+    if isinstance(data.get("enabled"), bool):
+        body["enabled"] = data["enabled"]
+    for key in ("queries", "locations"):
+        if isinstance(data.get(key), list):
+            values = [str(v).strip()[:100] for v in data[key] if isinstance(v, str)]
+            body[key] = list(dict.fromkeys(v for v in values if v))[:20]
+    for key, low, high in NUMBER_SETTINGS:
+        number = _number(data.get(key), low, high)
+        if number is not None:
+            body[key] = number
+    days = data.get("followUpDays")
+    if isinstance(days, dict):
+        cleaned = {
+            k: _number(days.get(k), low, high) for k, low, high in FOLLOW_UP_DAYS
+        }
+        cleaned = {k: v for k, v in cleaned.items() if v is not None}
+        if cleaned:
+            body["followUpDays"] = cleaned
+    return body
+
+
+def _too_many(agent):
+    key = f"artha:pipeline-actions:{agent.pk}"
+    used = cache.get(key, 0)
+    if used >= ACTIONS_PER_MINUTE:
+        return JsonResponse(
+            {"success": False, "message": "Too many changes at once. Please wait a minute."}, status=429
+        )
+    cache.set(key, used + 1, 60)
+    return None
+
+
+def _artha_failure(exc, action):
+    """Artha's own 4xx messages are written for people; anything else gets the generic line."""
+    logger.warning("[Artha] pipeline %s failed: %s (HTTP %s)", action, exc, exc.status)
+    if exc.status in (400, 403):
+        return JsonResponse({"success": False, "message": str(exc)}, status=400)
+    return JsonResponse({"success": False, "message": UNREACHABLE}, status=502)
+
+
+@login_required(login_url="agents:agent_login")
+@require_GET
+def ai_command_center(request):
+    if not Agent.objects.filter(user=request.user).exists():
+        return redirect("agents:agent_dashboard")
+    team = [{**t, "photo": static(t["photo"]) if t["photo"] else ""} for t in TEAM]
+    return render(request, "agents/ai_command_center.html", {"team": team})
+
+
+@require_GET
+def ai_pipeline_data(request):
+    agent, error = _agent_or_error(request)
+    if error:
+        return error
+    customer_id = _customer_id(agent)
+    if not customer_id or not artha_client.is_configured():
+        return JsonResponse({"success": True, "linked": False})
+    pipeline = cache.get(_cache_key(agent))
+    if pipeline is None:
+        try:
+            pipeline = artha_client.get_pipeline(customer_id)
+        except ArthaError as exc:
+            return _artha_failure(exc, "read")
+        cache.set(_cache_key(agent), pipeline, CACHE_SECONDS)
+    return JsonResponse({"success": True, "linked": True, "pipeline": pipeline})
+
+
+@require_POST
+def ai_pipeline_settings(request):
+    agent, error = _agent_or_error(request)
+    if error:
+        return error
+    limited = _too_many(agent)
+    if limited:
+        return limited
+    customer_id = _customer_id(agent)
+    if not customer_id:
+        return JsonResponse(
+            {"success": False, "message": "Hire your AI team first."}, status=400
+        )
+    body = clean_settings(_body(request))
+    if not body:
+        return JsonResponse(
+            {"success": False, "message": "Nothing to save."}, status=400
+        )
+    try:
+        settings = artha_client.update_pipeline(customer_id, body)
+    except ArthaError as exc:
+        return _artha_failure(exc, "settings")
+    cache.delete(_cache_key(agent))
+    return JsonResponse({"success": True, "settings": settings})
+
+
+@require_POST
+def ai_pipeline_stop(request):
+    agent, error = _agent_or_error(request)
+    if error:
+        return error
+    limited = _too_many(agent)
+    if limited:
+        return limited
+    customer_id = _customer_id(agent)
+    lead_id = str(_body(request).get("lead") or "").lower()
+    if not customer_id or not UUID_RE.match(lead_id):
+        return JsonResponse(
+            {"success": False, "message": "Lead not found."}, status=404
+        )
+    try:
+        artha_client.stop_pipeline_lead(customer_id, lead_id)
+    except ArthaError as exc:
+        if exc.status == 404:
+            return JsonResponse(
+                {"success": False, "message": "Lead not found."}, status=404
+            )
+        return _artha_failure(exc, "stop")
+    cache.delete(_cache_key(agent))
+    return JsonResponse({"success": True})

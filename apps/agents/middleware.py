@@ -27,6 +27,7 @@ _PAID_AGENT_PATH_PREFIXES = (
     # Paid dashboard features (generate-bio also spends LLM credits per call).
     '/agent/generate-bio/',
     '/agent/api/',
+    '/agent/ai-command-center/',
     '/agent/gbp/',
     '/agent/qr/',
     '/agent/career-timeline/',
