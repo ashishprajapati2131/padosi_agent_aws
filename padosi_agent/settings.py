@@ -34,7 +34,9 @@ _RAZORPAY_ENV_SNAPSHOT = capture_razorpay_environ()
 # Parent .env first, then src/.env so the app directory wins on duplicates.
 for _env_path in (BASE_DIR.parent / ".env", BASE_DIR / ".env"):
     if _env_path.exists():
-        load_dotenv(_env_path, override=True)
+        # utf-8-sig: a .env saved by Windows Notepad starts with a BOM, which would otherwise
+        # silently rename the file's first variable (it would be read as BOM + SECRET_KEY).
+        load_dotenv(_env_path, override=True, encoding="utf-8-sig")
 
 resync_razorpay_environ_after_dotenv(BASE_DIR, _RAZORPAY_ENV_SNAPSHOT)
 

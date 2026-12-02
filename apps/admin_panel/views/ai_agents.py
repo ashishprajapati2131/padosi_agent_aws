@@ -294,6 +294,7 @@ def _settings_ctx(request):
         "wallet_alert": ai_agents.wallet_alert(),
         "key_set": artha_client.is_configured(),
         "base_url": artha_client.get_config()["base_url"],
+        "env_check": artha_client.env_diagnostics(),
     }
 
 

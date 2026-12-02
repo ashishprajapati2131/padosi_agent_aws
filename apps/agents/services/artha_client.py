@@ -9,10 +9,13 @@ Config from the environment only (the key is a wallet credential, never put it i
   ARTHA_PARTNER_KEY  the partner API key
 """
 
+import io
 import logging
 import os
+from pathlib import Path
 
 import requests
+from dotenv.parser import parse_stream
 from requests.exceptions import RequestException
 
 logger = logging.getLogger(__name__)
@@ -43,17 +46,95 @@ class ArthaError(Exception):
         self.body = body if isinstance(body, dict) else {}
 
 
+ENV_NAMES = ("ARTHA_BASE_URL", "ARTHA_PARTNER_KEY")
+
+
+def env_files():
+    """The .env files settings.py loads at start-up, in the same order (the project's own file wins)."""
+    from django.conf import settings
+
+    base = Path(settings.BASE_DIR)
+    return [base.parent / ".env", base / ".env"]
+
+
+def _read_env_file(path):
+    """[(name, value, line)] and the lines that could not be read. Handles a Notepad BOM and UTF-16."""
+    raw = path.read_bytes()
+    for encoding in ("utf-8-sig", "utf-16"):
+        try:
+            text = raw.decode(encoding)
+            break
+        except UnicodeDecodeError:
+            continue
+    else:
+        return [], ["the file is not UTF-8 or UTF-16 text"]
+    found, bad = [], []
+    for b in parse_stream(io.StringIO(text)):
+        if b.error:
+            bad.append(f"line {b.original.line}")
+        elif b.key:
+            found.append((b.key.strip(), (b.value or "").strip(), b.original.line))
+    return found, bad
+
+
+def _from_env_files(name):
+    """The last non-empty value of `name` in the .env files, read now (not at start-up)."""
+    value = ""
+    for path in env_files():
+        if not path.is_file():
+            continue
+        try:
+            found, _ = _read_env_file(path)
+        except OSError:
+            continue
+        for key, val, _line in found:
+            if key == name and val:
+                value = val
+    return value
+
+
+def _setting(name):
+    # The server reads .env only when it starts. A key added afterwards, a worker that survived the
+    # restart, or an empty duplicate line (e.g. copied from .env.example) would otherwise keep the
+    # partner key "not set" although the file has it.
+    return (os.environ.get(name) or "").strip() or _from_env_files(name)
+
+
 def get_config():
-    base = (
-        (os.environ.get("ARTHA_BASE_URL") or "http://localhost:2785")
-        .strip()
-        .rstrip("/")
-    )
+    base = (_setting("ARTHA_BASE_URL") or "http://localhost:2785").rstrip("/")
     if not base.endswith("/api"):
         base = f"{base}/api"
+    return {"base_url": base, "partner_key": _setting("ARTHA_PARTNER_KEY")}
+
+
+def _mask(value):
+    return f"…{value[-4:]} ({len(value)} characters)" if len(value) > 8 else f"{len(value)} characters"
+
+
+def env_diagnostics():
+    """What this server sees for the Artha settings, for the admin page. Never includes a key itself."""
+    files = []
+    for path in env_files():
+        info = {"path": str(path), "exists": path.is_file(), "entries": [], "unreadable": []}
+        if info["exists"]:
+            try:
+                found, bad = _read_env_file(path)
+            except OSError as exc:
+                found, bad = [], [f"cannot open: {exc.strerror}"]
+            info["unreadable"] = bad
+            for key, val, line in found:
+                if key in ENV_NAMES:
+                    shown = val if key == "ARTHA_BASE_URL" else _mask(val)
+                    info["entries"].append({"name": key, "line": line, "value": shown if val else "EMPTY"})
+        files.append(info)
+    running = {name: bool((os.environ.get(name) or "").strip()) for name in ENV_NAMES}
+    in_files = {name: bool(_from_env_files(name)) for name in ENV_NAMES}
     return {
-        "base_url": base,
-        "partner_key": (os.environ.get("ARTHA_PARTNER_KEY") or "").strip(),
+        "files": files,
+        "running": running,
+        "in_files": in_files,
+        # In a .env file but not in the running server: it was added after the last full restart.
+        "restart_needed": any(in_files[n] and not running[n] for n in ENV_NAMES),
     }
 
 
@@ -146,6 +227,24 @@ def whatsapp_status(customer_id):
 
 def whatsapp_connect(customer_id):
     return _request("POST", f"partner/customers/{customer_id}/whatsapp")
+
+
+# ── lead autopilot (the hired agents working one pipeline) ──
+
+
+def get_pipeline(customer_id):
+    """One picture of the customer's pipeline: each agent, the funnel, rated leads, today, alerts."""
+    return _request("GET", f"partner/customers/{customer_id}/pipeline") or {}
+
+
+def update_pipeline(customer_id, body):
+    """Switch the autopilot on or off and set what it looks for; returns the saved settings."""
+    return _request("PUT", f"partner/customers/{customer_id}/pipeline", json=body)
+
+
+def stop_pipeline_lead(customer_id, lead_id):
+    """Stop one lead on every channel (messages, its queued call, its deal)."""
+    return _request("POST", f"partner/customers/{customer_id}/pipeline/leads/{lead_id}/stop")
 
 
 # ── hires ──

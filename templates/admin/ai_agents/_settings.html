@@ -25,6 +25,28 @@
                 <button class="btn btn-outline-danger btn-sm" type="submit">Retry all failed</button></form>
         </div>
         <p class="aia-small mt-2 mb-0">Sync also runs on its own every 10 minutes: it sends waiting hires and pulls status and expiry changes from Artha.</p>
+        <details class="mt-3" {% if not key_set or env_check.restart_needed %}open{% endif %}>
+            <summary class="fw-bold" style="font-size:13px;">Where this server finds the Artha settings</summary>
+            <table class="table table-sm mt-2" style="font-size:12px;">
+                <tr><th>Setting</th><th>Running server</th><th>.env files now</th></tr>
+                {% for name, ok in env_check.running.items %}
+                <tr><td><code>{{ name }}</code></td>
+                    <td>{% if ok %}<span class="badge bg-success">loaded</span>{% else %}<span class="badge bg-secondary">not loaded</span>{% endif %}</td>
+                    <td>{% for n, f in env_check.in_files.items %}{% if n == name %}{% if f %}<span class="badge bg-success">found</span>{% else %}<span class="badge bg-danger">not found</span>{% endif %}{% endif %}{% endfor %}</td></tr>
+                {% endfor %}
+            </table>
+            {% if env_check.restart_needed %}<p class="aia-small text-warning mb-2">Found in .env but not in the running server: it was added after the last restart. It is used anyway; restart the app (cPanel → Setup Python App → Restart) to load it normally.</p>{% endif %}
+            {% for f in env_check.files %}
+            <div class="aia-small mb-2"><code>{{ f.path }}</code>
+                {% if not f.exists %} — <i>no such file</i>
+                {% else %}
+                    {% for e in f.entries %}<br>line {{ e.line }}: <code>{{ e.name }}</code> = {% if e.value == "EMPTY" %}<span class="text-danger">EMPTY</span>{% else %}{{ e.value }}{% endif %}{% empty %}<br><span class="text-danger">no ARTHA_ lines in this file</span>{% endfor %}
+                    {% for b in f.unreadable %}<br><span class="text-danger">could not read {{ b }} (fix the KEY=value format there)</span>{% endfor %}
+                {% endif %}
+            </div>
+            {% endfor %}
+            <p class="aia-small mb-0">If a name appears twice, the last non-empty line wins. The key itself is never shown, only its last 4 characters.</p>
+        </details>
     </div></div>
 
     <div class="card"><div class="card-body">
