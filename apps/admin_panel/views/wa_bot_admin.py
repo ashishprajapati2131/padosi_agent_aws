@@ -242,6 +242,29 @@ def wa_bot_save_liafi(request):
         if value and not re.fullmatch(r"\+?[\d\s-]{8,20}", value):
             return JsonResponse({"success": False, "error": "Enter phone numbers like +91 98765 43210"})
         numbers[field] = value
+    start_words = None
+    if "start_keywords" in data:
+        from apps.wa_agent_bot.models import BotFlow
+        from apps.wa_agent_bot.services.state_machine import (
+            BACK_KEYWORDS, CANCEL_KEYWORDS, REGISTER_KEYWORDS, RESTART_KEYWORDS,
+        )
+
+        start_words = [re.sub(r"\s+", " ", w).strip().lower() for w in str(data.get("start_keywords", "")).split(",")]
+        start_words = list(dict.fromkeys(w for w in start_words if w))
+        if not start_words:
+            return JsonResponse({"success": False, "error": "Keep at least one start keyword (e.g. liafi)."})
+        if any(len(w) > 30 or not re.fullmatch(r"[a-z0-9 ]+", w) for w in start_words):
+            return JsonResponse({"success": False, "error": "Start keywords: letters, numbers and spaces only, up to 30 each."})
+        # The bot's own commands would stop working for new chats.
+        bot_words = set(REGISTER_KEYWORDS) | set(CANCEL_KEYWORDS) | set(BACK_KEYWORDS) | set(RESTART_KEYWORDS)
+        clash = sorted(set(start_words) & bot_words)
+        if clash:
+            return JsonResponse({"success": False, "error": f"{', '.join(clash)}: already a bot command."})
+        flow_words = {w: f.name for f in BotFlow.objects.filter(is_active=True) for w in f.keyword_list()}
+        clash = sorted(w for w in start_words if w in flow_words)
+        if clash:
+            return JsonResponse({"success": False,
+                                 "error": f"{clash[0]}: already starts the Bot Flow \"{flow_words[clash[0]]}\"."})
     form_flow_id = str(data.get("form_flow_id", "")).strip()
     if form_flow_id and not form_flow_id.isdigit():
         return JsonResponse({"success": False, "error": "The form (Flow) ID is a number from WhatsApp Manager"})
@@ -249,6 +272,8 @@ def wa_bot_save_liafi(request):
     SiteSetting.set_value(liafi_flow.SETTING_APP_LINK, app_link, group="whatsapp")
     if "form_flow_id" in data:
         SiteSetting.set_value(liafi_flow.SETTING_FORM_FLOW_ID, form_flow_id, group="whatsapp")
+    if start_words is not None:
+        SiteSetting.set_value(liafi_flow.SETTING_START_KEYWORDS, ", ".join(start_words), group="whatsapp")
     if "contact_image" in data:
         SiteSetting.set_value(liafi_flow.SETTING_CONTACT_IMAGE, contact_image, group="whatsapp")
     SiteSetting.set_value(liafi_flow.SETTING_SALES, numbers["sales_number"], group="whatsapp")

@@ -1,0 +1,61 @@
+{% extends 'admin/base.html' %}
+
+{% block title %}Bot Flows — PadosiAgent Admin{% endblock %}
+{% block breadcrumb %}Communications &rsaquo; WhatsApp &amp; OpenWA &rsaquo; Bot Flows{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+    <div>
+        <h5 class="fw-bold mb-1"><i class="fa-solid fa-sitemap text-success me-2"></i> Bot Flows</h5>
+        <p class="text-muted mb-0" style="font-size: 13.5px;">
+            Build your own WhatsApp flows: messages, buttons, questions and conditions, started by your own keywords.
+            The existing bot (registration, LIAFI) is not changed by these flows and its words (LIAFI, register, cancel…) can't be used as keywords.
+        </p>
+    </div>
+    <a href="{% url 'admin_wa_dashboard' %}#tab-flows" class="btn btn-sm btn-outline-dark fw-bold"><i class="fa-solid fa-gauge me-1"></i> WhatsApp Hub</a>
+</div>
+
+<div class="card border-0 shadow-sm rounded-4 mb-4">
+    <div class="card-body p-4">
+        <h6 class="fw-bold mb-3">New flow</h6>
+        <form method="post" class="row g-2 align-items-end">
+            {% csrf_token %}
+            <div class="col-md-4">
+                <label class="form-label small fw-bold" for="newName">Name</label>
+                <input type="text" name="name" id="newName" class="form-control" maxlength="120" placeholder="e.g. MDRT survey" required>
+            </div>
+            <div class="col-md-5">
+                <label class="form-label small fw-bold" for="newKeywords">Keywords (comma separated)</label>
+                <input type="text" name="keywords" id="newKeywords" class="form-control" maxlength="300" placeholder="e.g. mdrt, survey">
+            </div>
+            <div class="col-md-3">
+                <button type="submit" class="btn btn-success fw-bold w-100"><i class="fa-solid fa-plus me-1"></i> Create flow</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="card border-0 shadow-sm rounded-4">
+    <div class="card-body p-4">
+        <div class="table-responsive">
+            <table class="table align-middle mb-0" style="font-size: 13.5px;">
+                <thead><tr><th scope="col">Flow</th><th scope="col">Keywords</th><th scope="col">Steps</th><th scope="col">Answers</th><th scope="col">Status</th><th scope="col"></th></tr></thead>
+                <tbody>
+                    {% for f in flows %}
+                    <tr>
+                        <td class="fw-bold">{{ f.name }}</td>
+                        <td class="font-monospace small">{{ f.keywords|default:"—" }}</td>
+                        <td>{{ f.step_count }}</td>
+                        <td><a href="{% url 'admin_wa_flow_responses' f.pk %}">{{ f.response_count }}</a></td>
+                        <td>{% if f.is_active %}<span class="badge bg-success">ON</span>{% else %}<span class="badge bg-secondary">OFF</span>{% endif %}</td>
+                        <td class="text-end"><a href="{% url 'admin_wa_flow_edit' f.pk %}" class="btn btn-sm btn-outline-primary fw-bold">Edit</a></td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="6" class="text-muted text-center py-4">No flows yet. Create one above.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

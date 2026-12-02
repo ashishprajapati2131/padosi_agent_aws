@@ -118,7 +118,7 @@ def simulator_send(request):
         reply = "Sorry, an error occurred. Please try typing *restart*."
 
     # Log outgoing
-    WaBotMessageLog.objects.create(
+    out_log = WaBotMessageLog.objects.create(
         session=session,
         phone_number=phone,
         direction=WaBotMessageLog.DIRECTION_OUT,
@@ -131,6 +131,7 @@ def simulator_send(request):
     return JsonResponse({
         'status': 'processed',
         'reply': reply,
+        'reply_id': out_log.id,  # the page shows the reply now; polling must not add it again
         'state': session.state,
         'phone': phone,
     })

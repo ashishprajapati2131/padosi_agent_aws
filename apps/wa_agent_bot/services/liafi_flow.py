@@ -25,6 +25,7 @@ from . import flow_switches
 logger = logging.getLogger(__name__)
 
 TRIGGER_KEYWORD = "liafi"
+SETTING_START_KEYWORDS = "liafi_start_keywords"  # Hub → LIAFI panel; empty = TRIGGER_KEYWORD
 
 # SiteSetting keys, edited in the Hub's LIAFI panel.
 SETTING_SALES = "liafi_sales_number"
@@ -120,6 +121,7 @@ def get_settings():
         "sales_effective": sales,
         "support_effective": support,
         "form_flow_id": _setting(SETTING_FORM_FLOW_ID),
+        "start_keywords": ", ".join(start_keywords()),
         "contact_image": _setting(SETTING_CONTACT_IMAGE),
         "welcome_image": _setting(SETTING_WELCOME_IMAGE),
     }
@@ -357,19 +359,26 @@ def _profile_url(agent):
 # ── Flow ────────────────────────────────────────────────────────────────
 
 
+def start_keywords():
+    """The words that start the LIAFI flow (Hub → LIAFI panel), lower case; LIAFI by default."""
+    words = [re.sub(r"\s+", " ", w).strip().lower() for w in _setting(SETTING_START_KEYWORDS).split(",")]
+    return [w for w in words if w] or [TRIGGER_KEYWORD]
+
+
 def wants_liafi(text_lower):
     if not flow_switches.is_on(flow_switches.LIAFI):
         return False
     # Whole word, so "LIAFI.", "LIAFI!" and "hi liafi" count but "liafix" doesn't.
-    return re.search(r"\bliafi\b", text_lower) is not None
+    return any(re.search(r"\b" + re.escape(word) + r"\b", text_lower) for word in start_keywords())
 
 
 def is_liafi_command(text_lower):
-    """The message is just the keyword ("LIAFI", "liafi!"). Used mid-conversation, where an answer
+    """The message is just a start keyword ("LIAFI", "liafi!"). Used mid-conversation, where an answer
     may contain the word, e.g. a branch code "LIAFI-VJA-02" or an email "name.liafi@gmail.com"."""
     if not flow_switches.is_on(flow_switches.LIAFI):
         return False
-    return re.fullmatch(r"\W*liafi\W*", text_lower) is not None
+    message = re.sub(r"\s+", " ", re.sub(r"^\W+|\W+$", "", text_lower or ""))
+    return message in start_keywords()
 
 
 def start(session):

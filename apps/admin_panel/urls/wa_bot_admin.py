@@ -6,6 +6,7 @@ from ..views.mdrt2027_admin import (
     mdrt_report_send, mdrt_settings,
 )
 
+from ..views.wa_bot_flows import flow_edit, flow_responses, flows_list
 from ..views.wa_bot_admin import (
     wa_bot_sessions_list,
     wa_bot_logs_list,
@@ -66,6 +67,10 @@ urlpatterns = [
     path("admin/whatsapp/liafi-create-form/", wa_bot_liafi_create_form, name="admin_wa_liafi_create_form"),
     path("admin/whatsapp/liafi-welcome-image/", wa_bot_liafi_welcome_image, name="admin_wa_liafi_welcome_image"),
     path("admin/whatsapp/lic-branches/", wa_bot_lic_branches, name="admin_wa_lic_branches"),
+    # Bot Flows (admin-built keyword flows): Super Admin only.
+    path("admin/whatsapp/flows/", flows_list, name="admin_wa_flows"),
+    path("admin/whatsapp/flows/<int:flow_id>/", flow_edit, name="admin_wa_flow_edit"),
+    path("admin/whatsapp/flows/<int:flow_id>/answers/", flow_responses, name="admin_wa_flow_responses"),
     path("admin/whatsapp/liafi-costs/", wa_bot_save_liafi_costs, name="admin_wa_save_liafi_costs"),
     path("admin/whatsapp/toggle-flow/", wa_bot_toggle_flow, name="admin_wa_toggle_flow"),
     path("admin/whatsapp/pipeline-test/", wa_bot_pipeline_test, name="admin_wa_pipeline_test"),

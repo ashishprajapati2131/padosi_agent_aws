@@ -478,6 +478,11 @@
                     <div class="form-text">When an agent taps <em>Contact Us</em>, this picture is sent first, then Sales and Support as contact cards they can save in one tap. Leave empty to send only the cards.{% if liafi.contact_image %} <a href="{{ liafi.contact_image }}" target="_blank" rel="noopener">View picture</a>{% endif %}</div>
                 </div>
                 <div class="col-md-6">
+                    <label class="form-label small fw-bold" for="liafiStartKeywords">Start keywords</label>
+                    <input type="text" class="form-control font-monospace" id="liafiStartKeywords" maxlength="200" value="{{ liafi.start_keywords }}" placeholder="liafi">
+                    <div class="form-text">Comma separated. Sending one of these (alone) starts the LIAFI flow. Update texts that say "send LIAFI" yourself.</div>
+                </div>
+                <div class="col-md-6">
                     <label class="form-label small fw-bold" for="liafiFormFlowId">Registration form (WhatsApp Flow ID)</label>
                     <div class="input-group">
                         <input type="text" inputmode="numeric" class="form-control" id="liafiFormFlowId" placeholder="Empty = name, email, branch code asked one by one" value="{{ liafi.form_flow_id }}">
@@ -651,6 +656,10 @@
     <div class="card-body p-4">
         <h5 class="fw-bold mb-1"><i class="fa-solid fa-toggle-on text-success me-2"></i>Bot flows</h5>
         <div class="text-muted small mb-3">Turning a flow off stops new chats from starting it. Anyone already in the middle of it can still finish.</div>
+        <div class="alert alert-light border small d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <span><strong>Your own flows:</strong> build new keyword flows (messages, buttons, questions, conditions) without code.</span>
+            <a href="{% url 'admin_wa_flows' %}" class="btn btn-sm btn-success fw-bold"><i class="fa-solid fa-sitemap me-1"></i> Bot Flows builder</a>
+        </div>
         <div class="list-group list-group-flush">
             {% for flow in flows %}
             <div class="list-group-item d-flex justify-content-between align-items-center gap-3 px-0">
@@ -976,6 +985,7 @@
                 reminder_enabled: document.getElementById('liafiReminderOn').checked,
                 reminder_hours: document.getElementById('liafiReminderHours').value,
                 form_flow_id: document.getElementById('liafiFormFlowId').value,
+                start_keywords: document.getElementById('liafiStartKeywords').value,
                 contact_image: document.getElementById('liafiContactImage').value,
             })
         })

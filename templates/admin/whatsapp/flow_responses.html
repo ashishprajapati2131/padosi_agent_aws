@@ -1,0 +1,38 @@
+{% extends 'admin/base.html' %}
+
+{% block title %}Answers: {{ flow.name }} — PadosiAgent Admin{% endblock %}
+{% block breadcrumb %}Communications &rsaquo; WhatsApp &amp; OpenWA &rsaquo; Bot Flows &rsaquo; Answers{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+    <div>
+        <h5 class="fw-bold mb-1"><i class="fa-solid fa-table-list text-success me-2"></i> Answers: {{ flow.name }} ({{ responses|length }})</h5>
+        <p class="text-muted mb-0" style="font-size: 13.5px;">One row per WhatsApp number; it updates as the person answers. "Done" = they reached the end.</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{% url 'admin_wa_flow_edit' flow.pk %}" class="btn btn-sm btn-outline-primary fw-bold">Edit flow</a>
+        <a href="?csv=1" class="btn btn-sm btn-success fw-bold"><i class="fa-solid fa-file-csv me-1"></i> Download CSV</a>
+    </div>
+</div>
+<div class="card border-0 shadow-sm rounded-4">
+    <div class="card-body p-4">
+        <div class="table-responsive">
+            <table class="table table-sm align-middle mb-0" style="font-size: 13px;">
+                <thead><tr><th scope="col">Phone</th>{% for c in columns %}<th scope="col">{{ c }}</th>{% endfor %}<th scope="col">Done</th><th scope="col">Updated</th></tr></thead>
+                <tbody>
+                    {% for r in responses %}
+                    <tr>
+                        <td class="font-monospace">{{ r.phone_number }}</td>
+                        {% for v in r.values %}<td>{{ v }}</td>{% endfor %}
+                        <td>{% if r.completed %}✅{% else %}<span class="text-muted">…</span>{% endif %}</td>
+                        <td class="text-muted small">{{ r.updated_at|date:"d M Y H:i" }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="{{ columns|length|add:3 }}" class="text-muted text-center py-4">No answers yet.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}

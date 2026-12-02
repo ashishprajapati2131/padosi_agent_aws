@@ -317,6 +317,13 @@ def process_message(session, user_text):
     # ── LIAFI keyword restarts the event flow from any step, so an old unfinished registration
     # (e.g. stuck at a payment link) can't swallow it. Registered agents keep their account flow.
     # Only the bare keyword: answers such as a branch code "LIAFI-VJA-02" must not restart it.
+    # Admin-built flows (Bot Flows): only their own keywords; the bot's commands below always win.
+    from . import custom_flows
+
+    flow_reply = custom_flows.handle(session, text, text_lower)
+    if flow_reply is not None:
+        return flow_reply
+
     if not session.is_registered and liafi_flow.is_liafi_command(text_lower):
         return liafi_flow.start(session)
 

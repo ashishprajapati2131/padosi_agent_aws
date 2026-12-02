@@ -1933,6 +1933,18 @@
   "access": "super_only",
   "name": "admin_wa_broadcast_templates"
  },
+ "admin/whatsapp/flows/": {
+  "access": "super_only",
+  "name": "admin_wa_flows"
+ },
+ "admin/whatsapp/flows/<int:flow_id>/": {
+  "access": "super_only",
+  "name": "admin_wa_flow_edit"
+ },
+ "admin/whatsapp/flows/<int:flow_id>/answers/": {
+  "access": "super_only",
+  "name": "admin_wa_flow_responses"
+ },
  "admin/whatsapp/get-qr/": {
   "access": "super_only",
   "name": "admin_wa_get_qr_ajax"

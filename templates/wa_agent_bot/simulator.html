@@ -472,6 +472,8 @@
 
         // Auto-poll for asynchronous messages (e.g. payment completion credentials, admin approval)
         let isPolling = false;
+        const shownReplyIds = new Set();  // bot replies already on screen (send answer or poll)
+
         function pollNewMessages() {
             if (isPolling) return;
             isPolling = true;
@@ -482,7 +484,10 @@
                     data.messages.forEach(m => {
                         if (m.id > lastMessageId) {
                             lastMessageId = m.id;
-                            addMessage(m.content, m.direction, m.time);
+                            if (!shownReplyIds.has(m.id)) {
+                                shownReplyIds.add(m.id);
+                                addMessage(m.content, m.direction, m.time);
+                            }
                         }
                     });
                 }
@@ -522,7 +527,12 @@
             .then(res => res.json())
             .then(data => {
                 if (data.reply) {
-                    addMessage(data.reply, 'in');
+                    // Each reply once, whether this answer or a poll got it first.
+                    if (data.reply_id && data.reply_id > lastMessageId) lastMessageId = data.reply_id;
+                    if (!data.reply_id || !shownReplyIds.has(data.reply_id)) {
+                        if (data.reply_id) shownReplyIds.add(data.reply_id);
+                        addMessage(data.reply, 'in');
+                    }
                 } else if (data.status === 'disabled') {
                     addMessage("⚠️ WhatsApp Bot service is currently DISABLED in Admin Panel. Please turn the switch ON at the top to chat.", 'in');
                 }

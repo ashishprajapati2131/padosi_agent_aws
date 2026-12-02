@@ -549,3 +549,52 @@ class MissionMdrtTests(unittest.TestCase):
             reply = liafi_flow.reminder_text(self.session)
             ids = [b["reply"]["id"] for b in reply.interactive["action"]["buttons"]]
             self.assertIn("menu:3", ids, step)
+
+
+class StartKeywordTests(unittest.TestCase):
+    """Hub → LIAFI panel → Start keywords. Mocked, never saved: parallel tests share the setting cache."""
+
+    def test_default_is_liafi(self):
+        with patch("apps.home.models.site_setting.SiteSetting.get_value", side_effect=lambda k, d=None: d):
+            self.assertEqual(liafi_flow.start_keywords(), ["liafi"])
+
+    def test_configured_words_start_the_flow_alone(self):
+        values = {liafi_flow.SETTING_START_KEYWORDS: "Padosi 2026, LIAFI"}
+        with patch("apps.home.models.site_setting.SiteSetting.get_value",
+                   side_effect=lambda k, d=None: values.get(k, d)):
+            self.assertEqual(liafi_flow.start_keywords(), ["padosi 2026", "liafi"])
+            for text in ("padosi 2026", " padosi   2026! ", "liafi!", "LIAFI".lower()):
+                self.assertTrue(liafi_flow.is_liafi_command(text), text)
+            for text in ("liafi-vja-02", "name.liafi@gmail.com", "padosi", "2026"):
+                self.assertFalse(liafi_flow.is_liafi_command(text), text)
+            self.assertTrue(liafi_flow.wants_liafi("hi padosi 2026"))
+            self.assertFalse(liafi_flow.wants_liafi("hello there"))
+
+    def test_hub_refuses_bot_commands_and_bot_flow_words(self):
+        from django.contrib.messages.storage.fallback import FallbackStorage
+
+        from apps.admin_panel.views import wa_bot_admin
+
+        def save(words, flows=()):
+            req = RequestFactory().post("/admin/whatsapp/save-liafi/", data=json.dumps({"start_keywords": words}),
+                                        content_type="application/json")
+            req.session = {}
+            req._messages = FallbackStorage(req)
+            flow = MagicMock(is_active=True, keyword_list=lambda: list(flows))
+            flow.name = "Survey"
+            with patch.object(wa_bot_admin, "_get_admin_from_session", return_value=1), \
+                    patch.object(wa_bot_admin, "_log_admin_action"), \
+                    patch.object(wa_bot_admin.SiteSetting, "set_value") as set_value, \
+                    patch("apps.wa_agent_bot.models.BotFlow.objects.filter", return_value=[flow]):
+                body = json.loads(wa_bot_admin.wa_bot_save_liafi(req).content)
+            return body, set_value
+
+        body, _ = save("register, liafi")
+        self.assertIn("already a bot command", body["error"])
+        body, _ = save("mdrt", flows=["mdrt"])
+        self.assertIn('Bot Flow "Survey"', body["error"])
+        body, _ = save("  ")
+        self.assertIn("at least one", body["error"])
+        body, set_value = save("Padosi 2026,  LIAFI ")
+        self.assertTrue(body["success"], body)
+        set_value.assert_any_call(liafi_flow.SETTING_START_KEYWORDS, "padosi 2026, liafi", group="whatsapp")

@@ -408,3 +408,68 @@ class LicBranch(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.code})"
+
+
+class BotFlow(models.Model):
+    """An admin-built WhatsApp flow (Admin → WhatsApp → Bot Flows), started by its own keywords.
+    Separate from the coded flows (registration, LIAFI), which it never changes."""
+
+    name = models.CharField(max_length=120)
+    keywords = models.CharField(max_length=300, help_text="Comma separated; the whole message must match one")
+    is_active = models.BooleanField(default=False)
+    start_step = models.CharField(max_length=40, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "wa_bot_flows"
+        ordering = ["name"]
+
+    def __str__(self):
+        return self.name
+
+    def keyword_list(self):
+        return [k.strip().lower() for k in self.keywords.split(",") if k.strip()]
+
+
+class BotFlowStep(models.Model):
+    MESSAGE, QUESTION, CONDITION = "message", "question", "condition"
+    KINDS = [(MESSAGE, "Message (text, picture, buttons)"), (QUESTION, "Question (save the answer)"),
+             (CONDITION, "Condition (if … go to …)")]
+
+    flow = models.ForeignKey(BotFlow, on_delete=models.CASCADE, related_name="steps")
+    key = models.CharField(max_length=40, help_text="Short name other steps point to, e.g. welcome")
+    kind = models.CharField(max_length=20, choices=KINDS, default=MESSAGE)
+    position = models.PositiveIntegerField(default=0)
+    text = models.TextField(blank=True, default="")
+    translations = models.JSONField(default=dict, blank=True, help_text="{language code: text}")
+    image_url = models.CharField(max_length=500, blank=True, default="")
+    options = models.JSONField(default=list, blank=True, help_text="[{label, next, link}]")
+    save_as = models.CharField(max_length=40, blank=True, default="")
+    validation = models.CharField(max_length=20, blank=True, default="text")
+    next_step = models.CharField(max_length=40, blank=True, default="")
+    condition = models.JSONField(default=dict, blank=True, help_text="{var, op, value, then, else}")
+
+    class Meta:
+        db_table = "wa_bot_flow_steps"
+        ordering = ["position", "id"]
+        unique_together = [("flow", "key")]
+
+    def __str__(self):
+        return f"{self.flow_id}:{self.key}"
+
+
+class BotFlowResponse(models.Model):
+    """What one person answered in a flow (one row per phone and flow, updated as they go)."""
+
+    flow = models.ForeignKey(BotFlow, on_delete=models.CASCADE, related_name="responses")
+    phone_number = models.CharField(max_length=20, db_index=True)
+    answers = models.JSONField(default=dict, blank=True)
+    completed = models.BooleanField(default=False)
+    started_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "wa_bot_flow_responses"
+        ordering = ["-updated_at"]
+        unique_together = [("flow", "phone_number")]
