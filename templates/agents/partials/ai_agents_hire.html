@@ -37,7 +37,7 @@
                 {% for h in my_ai_agents %}
                 <div class="aih-mine-row" data-artha="{{ h.artha_agent_id }}">
                     <div><b>{{ h.display_name }}</b>
-                        <span class="aih-pill aih-pill-{{ h.status }}">{% if h.status == 'pending' %}Setting up{% else %}{{ h.get_status_display }}{% endif %}</span></div>
+                        <span class="aih-pill aih-pill-{{ h.status }}">{% if h.status == 'pending' %}Setting up{% else %}{{ h.get_status_display }}{% endif %}</span>{% if h.source == 'trial' %}<span class="aih-pill aih-pill-trial">Free trial</span>{% endif %}</div>
                     <div class="aih-muted">{% if h.ends_at %}Valid until {{ h.ends_at|date:"d M Y" }}{% else %}Starts once our team finishes setup{% endif %}</div>
                     {% if h.limits %}<div class="aih-muted">Plan: {% for k, v in h.limits.items %}{{ v }} {{ k }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
                     <div class="aih-muted aih-usage" aria-live="polite"></div>
@@ -167,7 +167,7 @@
 .aih-mine-list{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
 .aih-mine-row{border:1px solid #eef2f7;border-radius:10px;padding:10px 12px;font-size:14px}
 .aih-pill{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:1px 8px;margin-left:6px;background:#f3f4f6;color:#374151}
-.aih-pill-active{background:#dcfce7;color:#166534}.aih-pill-pending{background:#fef3c7;color:#92400e}
+.aih-pill-active{background:#dcfce7;color:#166534}.aih-pill-trial{background:#ede9fe;color:#5b21b6}.aih-pill-pending{background:#fef3c7;color:#92400e}
 .aih-plan{display:block;width:100%;margin:0 0 8px;border:1px solid #d1d5db;border-radius:8px;padding:7px 9px;font-size:14px;background:#fff}
 .aih-buy{min-width:220px}.aih-linkbtn{background:none;border:0;padding:0;color:#18529d;text-decoration:underline;font:inherit;cursor:pointer}
 .aih-eyebrow{display:block;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#18529d}
@@ -334,11 +334,8 @@
             if (!d.success) return;
             Object.keys(d.usage || {}).forEach(function (id) {
                 var row = mine.querySelector('[data-artha="' + id.replace(/[^a-z]/g, '') + '"] .aih-usage');
-                var u = d.usage[id] || {}, parts = [];
-                Object.keys(u).forEach(function (k) {
-                    if (u[k] !== null && typeof u[k] !== 'object') parts.push(k + ': ' + u[k]);
-                });
-                if (row && parts.length) row.textContent = 'Used: ' + parts.join(', ');
+                var lines = Array.isArray(d.usage[id]) ? d.usage[id] : [];
+                if (row && lines.length) row.textContent = lines.join(' · ');
             });
             if (d.whatsapp) {
                 var wa = document.getElementById('aihWa');

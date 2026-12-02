@@ -1,0 +1,45 @@
+<div class="card mb-3"><div class="card-body d-flex flex-wrap gap-3 align-items-center">
+    <form method="get" class="d-flex gap-2 align-items-end">
+        <input type="hidden" name="tab" value="requests">
+        <div><label class="form-label" for="r-status">Show</label>
+            <select id="r-status" name="status" class="form-select form-select-sm">
+                <option value="open" {% if filters.status == 'open' %}selected{% endif %}>Open (pending + in progress)</option>
+                <option value="all" {% if filters.status == 'all' %}selected{% endif %}>All</option>
+                {% for value, label in ticket_status_choices %}<option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select></div>
+        <button type="submit" class="btn btn-primary btn-sm">Show</button>
+    </form>
+    <p class="aia-small mb-0">Requests insurance agents sent from their dashboard ("Hire" while self-hire is OFF, or "Ask our sales team"). Call them, then assign here: the ticket moves to <i>In progress</i>. Replies and closing stay in <a href="/admin/contacts/">Contact Inbox</a>.</p>
+</div></div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0" style="font-size:13px;">
+            <thead><tr><th>Ticket</th><th>Insurance agent</th><th>Asked for</th><th>Status</th><th>Assign</th></tr></thead>
+            <tbody>
+            {% for t in page_obj %}
+            <tr>
+                <td><a href="{% url 'admin_contacts_show' submission_id=t.pk %}"><code>{{ t.reference_id }}</code></a><div class="aia-small">{{ t.created_at|date:"d M Y H:i" }}</div></td>
+                <td>{% if t.padosi_agent %}<a href="{% url 'admin_agents_manage' id=t.agent_id %}">{{ t.padosi_agent.fullname }}</a>{% else %}{{ t.name }}{% endif %}
+                    <div class="aia-small">{{ t.mobile }}</div></td>
+                <td>{{ t.subject }}<div class="aia-small" style="white-space:pre-line;max-width:280px;">{{ t.message|truncatechars:160 }}</div></td>
+                <td><span class="badge {% if t.status == 'pending' %}bg-warning text-dark{% elif t.status == 'in_progress' %}bg-info text-dark{% else %}bg-secondary{% endif %}">{{ t.get_status_display }}</span></td>
+                <td>{% if t.padosi_agent %}
+                    <form method="post" action="{% url 'admin_ai_agents_assign' %}" class="d-flex gap-1 flex-wrap" onsubmit="return confirm('Assign this AI agent? Padosi\'s Artha wallet is charged.');">{% csrf_token %}
+                        <input type="hidden" name="agent_id" value="{{ t.agent_id }}"><input type="hidden" name="ticket_id" value="{{ t.pk }}"><input type="hidden" name="tab" value="requests">
+                        <label class="visually-hidden" for="ra-{{ t.pk }}">AI agent</label>
+                        <select id="ra-{{ t.pk }}" name="artha_agent_id" class="form-select form-select-sm" style="width:auto;" required>
+                            {% for value, label in agent_choices %}<option value="{{ value }}" {% if t.guess == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                        </select>
+                        <label class="visually-hidden" for="rd-{{ t.pk }}">Days</label>
+                        <input id="rd-{{ t.pk }}" type="number" name="days" min="1" max="3650" value="30" class="form-control form-control-sm" style="width:80px;" required>
+                        <button class="btn btn-primary btn-sm" type="submit">Assign</button>
+                    </form>
+                    {% else %}<span class="aia-small">Agent account not found</span>{% endif %}</td>
+            </tr>
+            {% empty %}<tr><td colspan="5" class="text-center text-muted py-4">No AI agent requests here.</td></tr>{% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% include 'admin/ai_agents/_pager.html' %}
+</div>

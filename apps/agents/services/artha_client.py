@@ -184,3 +184,20 @@ def list_hires(updated_since=None, limit=100, offset=0):
 
 def hire_usage(hire_id):
     return _request("GET", f"partner/hires/{hire_id}/usage")
+
+
+# ── logs and money ──
+
+def activity(limit=50, offset=0, severity=None, q=None):
+    """The partner's API activity log (its own keys and every hire key): {items, total}."""
+    params = {"limit": limit, "offset": offset}
+    if severity:
+        params["severity"] = severity
+    if q:
+        params["q"] = q
+    return _request("GET", "partner/activity", params=params) or {}
+
+
+def ledger(limit=50, offset=0):
+    """The partner's wallet history (top-ups, hire charges, refunds): {items, total}."""
+    return _request("GET", "partner/ledger", params={"limit": limit, "offset": offset}) or {}

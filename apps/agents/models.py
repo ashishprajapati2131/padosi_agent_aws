@@ -2824,6 +2824,7 @@ class ArthaAgentHire(models.Model):
         ('purchase', 'Purchase'),
         ('growth_plan', 'Growth plan'),
         ('admin', 'Admin'),
+        ('trial', 'Free trial'),
     )
 
     agent = models.ForeignKey(Agent, on_delete=models.CASCADE, related_name='artha_hires', db_constraint=False)

@@ -1,0 +1,60 @@
+<div class="aia-kpis">
+    <div class="aia-kpi"><b>{{ by_status.active }}</b><span>Active AI agents</span></div>
+    <div class="aia-kpi"><b>{{ agents_served }}</b><span>Insurance agents served</span></div>
+    <div class="aia-kpi {% if expiring_count %}warn{% endif %}"><b>{{ expiring_count }}</b><span>Expiring in 7 days</span></div>
+    <div class="aia-kpi {% if by_status.pending %}warn{% endif %}"><b>{{ by_status.pending }}</b><span>Waiting to send</span></div>
+    <div class="aia-kpi {% if by_status.failed %}bad{% endif %}"><b>{{ by_status.failed }}</b><span>Failed (need a look)</span></div>
+    <div class="aia-kpi"><b>{{ by_status.expired }} / {{ by_status.stopped }}</b><span>Expired / stopped</span></div>
+    <div class="aia-kpi"><b>{{ new_this_month }}</b><span>New hires, last 30 days</span></div>
+    <div class="aia-kpi"><b>₹{{ revenue_30|floatformat:0 }}</b><span>Online sales, 30 days (₹{{ revenue_all|floatformat:0 }} all time, {{ orders_paid }} orders)</span></div>
+    <div class="aia-kpi {% if open_requests %}warn{% endif %}"><b>{{ open_requests }}</b><span><a href="?tab=requests">Open requests</a></span></div>
+    <div class="aia-kpi {% if orders_waiting %}warn{% endif %}"><b>{{ orders_waiting }}</b><span><a href="?tab=orders&status=pending">Unpaid orders over 1 h old</a></span></div>
+    {% if connection.wallet_low %}<div class="aia-kpi bad"><b>₹{{ connection.me.walletBalance }}</b><span>Artha wallet below ₹{{ wallet_alert }}: top up so hires don't fail</span></div>{% endif %}
+</div>
+
+<div class="row g-3">
+    <div class="col-lg-4">
+        <div class="card"><div class="card-body">
+            <h6 class="fw-bold">Active by AI agent</h6>
+            <table class="table table-sm mb-3" style="font-size:13px;">
+                {% for key, label, n in by_agent %}<tr><td>{{ label }}</td><td class="text-end"><a href="?tab=hires&status=active&agent={{ key }}">{{ n }}</a></td></tr>{% endfor %}
+            </table>
+            <h6 class="fw-bold">Active by source</h6>
+            <table class="table table-sm mb-0" style="font-size:13px;">
+                {% for label, n in by_source %}<tr><td>{{ label }}</td><td class="text-end">{{ n }}</td></tr>{% endfor %}
+            </table>
+        </div></div>
+    </div>
+    <div class="col-lg-8">
+        <div class="card mb-3"><div class="card-body">
+            <h6 class="fw-bold">Expiring in the next 7 days <a class="aia-small" href="?tab=hires&expiring=1">all</a></h6>
+            <table class="table table-sm mb-0" style="font-size:13px;">
+                <thead><tr><th>Insurance agent</th><th>AI agent</th><th>Ends</th><th></th></tr></thead>
+                {% for h in expiring %}
+                <tr><td><a href="{% url 'admin_agents_manage' id=h.agent_id %}">{{ h.agent.fullname }}</a> <span class="aia-small">{{ h.agent.mobile }}</span></td>
+                    <td>{{ h.display_name }}</td><td>{{ h.ends_at|date:"d M Y" }}</td>
+                    <td class="text-end">
+                        <form method="post" action="{% url 'admin_ai_agents_action' hire_id=h.pk %}" class="d-inline" onsubmit="return confirm('Renew {{ h.display_name|escapejs }} for {{ h.days }} more days? Padosi\'s Artha wallet is charged.');">{% csrf_token %}
+                            <input type="hidden" name="action" value="renew"><input type="hidden" name="tab" value="overview">
+                            <button class="btn btn-outline-primary btn-sm" type="submit">Renew {{ h.days }} d</button></form>
+                        <a class="btn btn-outline-secondary btn-sm" href="{% url 'admin_ai_agents_detail' hire_id=h.pk %}">Open</a></td></tr>
+                {% empty %}<tr><td colspan="4" class="text-muted">Nothing expires this week.</td></tr>{% endfor %}
+            </table>
+        </div></div>
+        <div class="card"><div class="card-body">
+            <h6 class="fw-bold">Needs attention (failed / waiting)</h6>
+            <table class="table table-sm mb-0" style="font-size:13px;">
+                <thead><tr><th>Insurance agent</th><th>AI agent</th><th>Status</th><th>Why</th><th></th></tr></thead>
+                {% for h in problems %}
+                <tr><td><a href="{% url 'admin_agents_manage' id=h.agent_id %}">{{ h.agent.fullname }}</a></td><td>{{ h.display_name }}</td>
+                    <td>{% if h.status == 'failed' %}<span class="badge bg-danger">Failed</span>{% else %}<span class="badge bg-warning text-dark">Pending</span>{% endif %}<div class="aia-small">{{ h.attempts }} tries</div></td>
+                    <td class="aia-small" style="max-width:260px;">{{ h.error|default:"—"|truncatechars:120 }}</td>
+                    <td class="text-end">
+                        <form method="post" action="{% url 'admin_ai_agents_action' hire_id=h.pk %}" class="d-inline">{% csrf_token %}
+                            <input type="hidden" name="action" value="retry"><input type="hidden" name="tab" value="overview">
+                            <button class="btn btn-primary btn-sm" type="submit">Retry</button></form></td></tr>
+                {% empty %}<tr><td colspan="5" class="text-muted">All hires went through.</td></tr>{% endfor %}
+            </table>
+        </div></div>
+    </div>
+</div>

@@ -472,6 +472,23 @@ class OutboxRetryTests(_Base):
         self.assertIn("artha-ai-agents-sync", [j[0] for j in background_jobs.JOBS])
 
 
+class LiveStatusTests(_Base):
+    @patch.dict("os.environ", {"ARTHA_PARTNER_KEY": "pk"})
+    def test_usage_lines_and_whatsapp_summary_never_expose_qr(self):
+        ArthaCustomerLink.objects.create(agent=self.agent, artha_customer_id="cust-1")
+        ArthaAgentHire.objects.create(agent=self.agent, artha_agent_id="sales", days=30, source="admin",
+                                      request_id="admin-ls", status="active", artha_hire_id="h-1")
+        usage = {"limits": {"dailyLeads": 50}, "used": {"dailyLeads": 12, "cycleLeads": 300}}
+        sessions = [{"id": "s1", "status": "qr_ready", "qrCode": "data:image/png;base64,QQ"},
+                    {"id": "s2", "status": "ready", "phone": "919800000000"}]
+        with patch(f"{CLIENT}.hire_usage", return_value=usage), patch(f"{CLIENT}.whatsapp_status", return_value=sessions):
+            resp = self.client.get("/agent/ai-agents/status/")
+        data = resp.json()
+        self.assertEqual(data["usage"]["sales"], ["Leads today: 12 / 50", "Leads this cycle: 300"])
+        self.assertEqual(data["whatsapp"], {"status": "connected (919800000000)"})
+        self.assertNotIn("base64", resp.content.decode())
+
+
 class ArthaClientTests(TestCase):
     @patch.dict(
         "os.environ",

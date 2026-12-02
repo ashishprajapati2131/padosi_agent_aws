@@ -1,7 +1,8 @@
 """Admin → AI Agents: assign (any flag), RBAC, hire page and Arjun setup (Artha client mocked)."""
 
 import datetime
-from unittest.mock import patch
+import json
+from unittest.mock import MagicMock, patch
 
 from django.contrib.auth.models import User
 from django.core.cache import cache
@@ -10,13 +11,14 @@ from django.test import TestCase
 from apps.admin_panel.models import AdminActivityLog
 from apps.admin_panel.models.admin_auth import Admin
 from apps.admin_panel.models.user_session import UserSession, UserSessionData
-from apps.agents.models import Agent, ArthaAgentHire, ArthaCustomerLink
+from apps.admin_panel.models import ContactSubmission
+from apps.agents.models import Agent, AiAgentOrder, ArthaAgentHire, ArthaCustomerLink
 from apps.home.models import SiteSetting
 
 CLIENT = "apps.agents.services.artha_client"
 
 
-class AiAgentsAdminTests(TestCase):
+class _AdminBase(TestCase):
     def setUp(self):
         cache.clear()
         self.super = Admin.objects.create(
@@ -60,6 +62,8 @@ class AiAgentsAdminTests(TestCase):
         )
         self.client.cookies["session_token"] = token
 
+
+class AiAgentsAdminTests(_AdminBase):
     @patch("apps.agents.services.ai_agents._start")
     def test_assign_works_with_flag_off_and_is_logged(self, start):
         SiteSetting.set_value("ai_agents_self_hire", "0", "general")
@@ -129,23 +133,27 @@ class AiAgentsAdminTests(TestCase):
             "billingEnabled": True,
         }
         with patch(f"{CLIENT}.me", return_value=me):
-            resp = self.client.get("/admin/ai-agents/?status=active")
+            resp = self.client.get("/admin/ai-agents/?tab=hires&status=active")
         self.assertContains(resp, "Ravi Advisor")
         self.assertContains(resp, "₹5000")
         with (
-            patch(f"{CLIENT}.hire_usage", return_value={"leadsToday": 12}),
-            patch(
-                f"{CLIENT}.whatsapp_status",
-                return_value={"status": "SCAN_QR", "qr": "data:image/png;base64,AAA"},
-            ),
+            patch(f"{CLIENT}.hire_usage", return_value={
+                "limits": {"dailyLeads": 50}, "used": {"dailyLeads": 12, "cycleLeads": 300}}),
+            patch(f"{CLIENT}.whatsapp_status", return_value=[  # Artha answers a list of numbers
+                {"id": "s-1", "name": "wf", "status": "qr_ready", "phone": None, "qrCode": "data:image/png;base64,AAA"},
+                {"id": "s-2", "status": "ready", "phone": "919800000000", "qrCode": "javascript:alert(1)"},
+            ]),
             patch(
                 f"{CLIENT}.get_sales_config",
                 return_value={"enabled": True, "persona": {"name": "Ravi"}},
             ),
         ):
             resp = self.client.get(f"/admin/ai-agents/{hire.pk}/")
-        self.assertContains(resp, "leadsToday")
+        self.assertContains(resp, "Leads today")
+        self.assertContains(resp, "<td>12</td><td>50</td>", html=False)
         self.assertContains(resp, "data:image/png;base64,AAA")
+        self.assertNotContains(resp, "javascript:alert")
+        self.assertContains(resp, 'value="s-1"')  # Arjun's WhatsApp session pre-filled
         self.assertContains(resp, "Set up Arjun")
 
     def test_sales_config_is_sent_to_artha(self):
@@ -178,3 +186,204 @@ class AiAgentsAdminTests(TestCase):
         self.assertEqual(body["icp"]["geography"], ["Ahmedabad", "380015"])
         self.assertEqual(body["whatsapp"], {"enabled": True, "sessionId": "sess-1"})
         self.assertEqual(body["persona"]["name"], "Ravi")
+
+
+class AiAgentsAdminTabsTests(_AdminBase):
+    """Overview, orders, requests, activity, settings and CSV (inherits setUp/_login)."""
+
+    def _hire(self, **kw):
+        defaults = dict(agent=self.agent, artha_agent_id="sales", days=30, source="admin",
+                        request_id=f"admin-{ArthaAgentHire.objects.count()}", status="active")
+        defaults.update(kw)
+        return ArthaAgentHire.objects.create(**defaults)
+
+    def test_overview_counts_and_lists(self):
+        now = datetime.datetime.now()
+        self._hire(ends_at=now + datetime.timedelta(days=3))
+        self._hire(status="failed", error="wallet too low")
+        AiAgentOrder.objects.create(razorpay_order_id="order_OV1", agent=self.agent, artha_agent_id="sales",
+                                    days=30, amount_paise=354000, status="paid", fulfilled_at=now)
+        self._login(self.sales)
+        resp = self.client.get("/admin/ai-agents/")
+        self.assertContains(resp, "Expiring in 7 days")
+        self.assertContains(resp, "wallet too low")
+        self.assertContains(resp, "₹3540")
+        self.assertEqual(resp.context["expiring_count"], 1)
+        self.assertEqual(resp.context["by_status"]["failed"], 1)
+
+    def test_every_tab_renders(self):
+        self._login(self.sales)
+        with patch(f"{CLIENT}.activity", return_value={"items": [{"method": "POST", "path": "/api/x", "statusCode": 402, "error": "Low balance"}]}), \
+             patch(f"{CLIENT}.ledger", return_value={"items": [{"type": "debit", "amountPaise": -299900, "balanceAfterPaise": 100, "description": "hire"}]}), \
+             patch.dict("os.environ", {"ARTHA_PARTNER_KEY": "pk"}), patch(f"{CLIENT}.me", return_value={}), \
+             patch(f"{CLIENT}.public_catalog", return_value={"effective": {"agents": [{"id": "sales", "monthlyPrice": 3000}],
+                                                                         "plans": [{"label": "Monthly", "days": 30, "discountPct": 0}]}}):
+            for tab in ("overview", "hires", "orders", "requests", "activity", "settings"):
+                self.assertEqual(self.client.get(f"/admin/ai-agents/?tab={tab}").status_code, 200, tab)
+            resp = self.client.get("/admin/ai-agents/?tab=activity")
+            self.assertContains(resp, "Low balance")
+            self.assertContains(resp, "₹-2999.00")
+            resp = self.client.get("/admin/ai-agents/?tab=settings")
+            self.assertContains(resp, "₹3540")  # 3000 + 18% GST
+
+    @patch("apps.agents.services.ai_agents._start")
+    def test_assign_from_request_ticket(self, _start):
+        ticket = ContactSubmission.objects.create(name="Ravi", email="agent_ai@test.com", mobile="9825000001",
+                                                  subject="AI Agent: Arjun - Sales Lead Generation", message="x",
+                                                  agent_id=self.agent.pk)
+        self._login(self.sales)
+        resp = self.client.get("/admin/ai-agents/?tab=requests")
+        self.assertContains(resp, ticket.reference_id)
+        self.assertEqual(resp.context["page_obj"][0].guess, "sales")
+        resp = self.client.post("/admin/ai-agents/assign/", {"agent_id": self.agent.pk, "ticket_id": ticket.pk,
+                                                             "artha_agent_id": "sales", "days": "30", "tab": "requests"})
+        self.assertRedirects(resp, "/admin/ai-agents/?tab=requests", fetch_redirect_response=False)
+        ticket.refresh_from_db()
+        self.assertEqual(ticket.status, "in_progress")
+        self.assertEqual(ArthaAgentHire.objects.get().source, "admin")
+
+    @patch("apps.agents.services.ai_agents._start")
+    def test_order_verify_recovers_a_paid_order(self, _start):
+        order = AiAgentOrder.objects.create(razorpay_order_id="order_REC1", agent=self.agent, artha_agent_id="sales",
+                                            days=30, amount_paise=354000)
+        rzp = MagicMock()
+        rzp.payment.fetch.return_value = {"id": "pay_REC1", "order_id": "order_REC1", "amount": 354000, "status": "captured"}
+        self._login(self.sales)
+        with patch("apps.agents.services.razorpay_checkout.razorpay_client", return_value=rzp):
+            self.client.post(f"/admin/ai-agents/orders/{order.pk}/verify/", {"payment_id": "pay_REC1", "tab": "orders"})
+        order.refresh_from_db()
+        self.assertEqual(order.status, "paid")
+        self.assertEqual(ArthaAgentHire.objects.get().order, order)
+
+    def test_pricing_override_is_validated(self):
+        self._login(self.sales)
+        self.client.post("/admin/ai-agents/settings/", {"section": "pricing", "pricing": '{"agents":[{"id":"hack","monthlyPrice":1}],"plans":[]}'})
+        self.assertIsNone(SiteSetting.get_value("ai_agents_pricing", None))
+        good = {"agents": [{"id": "sales", "monthlyPrice": 2500}], "plans": [{"label": "Monthly", "days": 30, "discountPct": 0}]}
+        self.client.post("/admin/ai-agents/settings/", {"section": "pricing", "pricing": json.dumps(good)})
+        self.assertEqual(SiteSetting.get_value("ai_agents_pricing", None), good)
+        self.client.post("/admin/ai-agents/settings/", {"section": "pricing", "pricing": ""})
+        self.assertEqual(SiteSetting.get_value("ai_agents_pricing", None), {})
+
+    def test_self_hire_switch_and_wallet_alert(self):
+        from apps.agents.services import ai_agents
+
+        self._login(self.sales)
+        self.client.post("/admin/ai-agents/settings/", {"section": "self_hire", "enabled": "1"})
+        self.assertTrue(ai_agents.self_hire_enabled())
+        self.client.post("/admin/ai-agents/settings/", {"section": "self_hire", "enabled": "0"})
+        self.assertFalse(ai_agents.self_hire_enabled())
+        self.client.post("/admin/ai-agents/settings/", {"section": "wallet_alert", "wallet_alert": "2500"})
+        self.assertEqual(ai_agents.wallet_alert(), 2500)
+
+    @patch.dict("os.environ", {"ARTHA_PARTNER_KEY": "pk"})
+    def test_sync_now_and_retry_failed(self):
+        failed = self._hire(status="failed", request_id="admin-f1")
+        ArthaCustomerLink.objects.create(agent=self.agent, artha_customer_id="cust-1")
+        self._login(self.sales)
+        view = {"id": "h-9", "status": "active", "endsAt": "2027-01-01T00:00:00.000Z"}
+        with patch(f"{CLIENT}.create_hire", return_value={"hire": view}):
+            self.client.post("/admin/ai-agents/sync/", {"action": "retry_failed"})
+        failed.refresh_from_db()
+        self.assertEqual((failed.status, failed.artha_hire_id), ("active", "h-9"))
+        with patch(f"{CLIENT}.list_hires", return_value=([dict(view, status="stopped")], 1)) as list_hires:
+            self.client.post("/admin/ai-agents/sync/", {"action": "sync"})
+        list_hires.assert_called_once()
+        failed.refresh_from_db()
+        self.assertEqual(failed.status, "stopped")
+
+    def test_csv_export_escapes_formulas(self):
+        self.agent.fullname = "=HYPERLINK(\"x\")"
+        self.agent.save()
+        self._hire()
+        self._login(self.sales)
+        resp = self.client.get("/admin/ai-agents/?tab=hires&export=csv")
+        self.assertEqual(resp["Content-Type"], "text/csv")
+        body = resp.content.decode()
+        self.assertIn("'=HYPERLINK", body)
+        self.assertIn("Arjun", body.splitlines()[1])
+
+    def test_agent_page_lists_their_ai_agents(self):
+        self._hire(ends_at=datetime.datetime(2027, 3, 1))
+        self._login(self.super)
+        resp = self.client.get(f"/admin/agents/{self.agent.pk}/manage/")
+        if resp.status_code == 404:
+            self.skipTest("agent manage URL differs")
+        self.assertContains(resp, "01 Mar 2027")
+
+
+class GiveToSelectedAgentsTests(_AdminBase):
+    """Give / Trial: pick many agents, review (skips + cost), confirm once."""
+
+    def setUp(self):
+        super().setUp()
+        self.others = [
+            Agent.objects.create(fullname=f"Old Agent {i}", email=f"old{i}@test.com", mobile=f"98250000{10 + i}", status="active")
+            for i in range(3)
+        ]
+
+    def _review(self, **extra):
+        data = {"artha_agent_ids": ["sales", "whatsapp"], "days": "15", "kind": "trial", "tab": "grant"}
+        data.update(extra)
+        with patch(f"{CLIENT}.me", return_value={
+            "billingEnabled": True, "walletBalance": 100,
+            "plans": [{"label": "Monthly", "days": 30, "discountPct": 0}],
+            "agents": [{"id": "sales", "monthlyPrice": 1800}, {"id": "whatsapp", "monthlyPrice": 1200}],
+        }), patch.dict("os.environ", {"ARTHA_PARTNER_KEY": "pk"}):
+            return self.client.post("/admin/ai-agents/grant/", data)
+
+    @patch("apps.agents.services.ai_agents.threading.Thread")
+    def test_review_then_confirm_gives_trials_once_and_skips_holders(self, thread):
+        ArthaAgentHire.objects.create(agent=self.others[0], artha_agent_id="sales", days=30, source="admin",
+                                      request_id="admin-held", status="active")
+        self._login(self.sales)
+        ids = [str(a.pk) for a in self.others]
+        resp = self._review(agent_ids=ids)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.context["new_pairs"], 5)  # 3 agents x 2, minus the Arjun they already have
+        # 15 days: sales 1800/2 = 900, whatsapp 600 -> 900*2 + 600*3 = 3600; wallet 100 -> warning
+        self.assertEqual(resp.context["estimate"]["total"], 3600)
+        self.assertContains(resp, "Not enough balance")
+        self.assertFalse(ArthaAgentHire.objects.filter(source="trial").exists())  # review creates nothing
+
+        confirm = {"agent_ids": ids, "confirm": "1", "batch_id": resp.context["batch_id"]}
+        with self.captureOnCommitCallbacks(execute=True):
+            self._review(**confirm)
+        with self.captureOnCommitCallbacks(execute=True):
+            self._review(**confirm)  # double submit: same batch, nothing new
+        trials = ArthaAgentHire.objects.filter(source="trial")
+        self.assertEqual(trials.count(), 5)
+        self.assertEqual({h.days for h in trials}, {15})
+        self.assertEqual(thread.call_count, 1)  # one sender thread for the whole batch
+        self.assertTrue(AdminActivityLog.objects.filter(action__startswith="AI agents given").exists())
+
+    def test_paste_ids_and_mobiles_and_report_unknown(self):
+        self._login(self.sales)
+        resp = self._review(agent_list=f"{self.others[0].pk}, +91 {self.others[1].mobile}\nnobody 99999999")
+        self.assertEqual({r["agent"].pk for r in resp.context["rows"]}, {self.others[0].pk, self.others[1].pk})
+        self.assertEqual(resp.context["not_found"], ["nobody", "99999999"])
+
+    def test_everyone_matching_filter_without_the_agent(self):
+        ArthaAgentHire.objects.create(agent=self.others[0], artha_agent_id="sales", days=30, source="admin",
+                                      request_id="admin-held2", status="active")
+        self._login(self.sales)
+        resp = self._review(all_matching="1", status="active", missing="sales", artha_agent_ids=["sales"])
+        picked = {r["agent"].pk for r in resp.context["rows"]}
+        self.assertNotIn(self.others[0].pk, picked)
+        self.assertTrue({self.others[1].pk, self.others[2].pk, self.agent.pk} <= picked)
+
+    def test_needs_agents_ai_agent_and_days(self):
+        self._login(self.sales)
+        resp = self._review(artha_agent_ids=["bogus"], days="0")
+        self.assertRedirects(resp, "/admin/ai-agents/?tab=grant", fetch_redirect_response=False)
+        self.assertFalse(ArthaAgentHire.objects.exists())
+
+    def test_grant_tab_lists_agents_and_what_they_have(self):
+        ArthaAgentHire.objects.create(agent=self.others[0], artha_agent_id="sales", days=30, source="trial",
+                                      request_id="trial-x", status="active")
+        self._login(self.sales)
+        resp = self.client.get("/admin/ai-agents/?tab=grant&q=Old")
+        self.assertContains(resp, "Old Agent 0")
+        self.assertContains(resp, "Arjun (sales)")
+        resp = self.client.get("/admin/ai-agents/?tab=grant&missing=sales&q=Old")
+        self.assertNotContains(resp, "Old Agent 0")

@@ -206,7 +206,14 @@
         <form method="POST" action="{% url 'admin_ai_agents_assign' %}" onsubmit="return confirm('Assign this AI agent? Padosi's Artha wallet is charged.');">
           {% csrf_token %}
           <input type="hidden" name="agent_id" value="{{ agent.id }}">
-          <p style="font-size:13px;font-weight:600;margin:0 0 10px;">🤖 Assign AI agent <a href="{% url 'admin_ai_agents' %}?q={{ agent.id }}" style="font-weight:400;font-size:12px;">see hires</a></p>
+          <p style="font-size:13px;font-weight:600;margin:0 0 6px;">🤖 AI agents</p>
+          {% for h in ai_hires %}
+          <div class="info-row" style="font-size:13px;">
+            <a href="{% url 'admin_ai_agents_detail' hire_id=h.pk %}">{{ h.display_name }}</a>
+            <span>{{ h.get_status_display }}{% if h.ends_at %} · till {{ h.ends_at|date:"d M Y" }}{% endif %}</span>
+          </div>
+          {% empty %}<p style="font-size:12px;color:#64748b;margin:0 0 8px;">No AI agents yet.</p>{% endfor %}
+          <p style="font-size:13px;font-weight:600;margin:10px 0;">Assign AI agent <a href="{% url 'admin_ai_agents' %}?tab=hires&q={{ agent.id }}" style="font-weight:400;font-size:12px;">see all hires</a></p>
           <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
             <label class="visually-hidden" for="assignAiAgent">AI agent</label>
             <select id="assignAiAgent" name="artha_agent_id" class="form-select form-select-sm" style="width:auto;" required>

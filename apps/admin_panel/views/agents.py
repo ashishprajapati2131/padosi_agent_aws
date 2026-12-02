@@ -276,10 +276,13 @@ def manage_agent(request, id):
         elif inv_types is None:
             agent["investment_types"] = []
 
+    from apps.agents.models import ArthaAgentHire
+
     context = {
         "agent": agent,
         "reviews": reviews,
         "edit_logs": edit_logs,
+        "ai_hires": ArthaAgentHire.objects.filter(agent_id=id).order_by("-created_at")[:20],
     }
 
     return render(request, "admin/agents/manage.html", context)

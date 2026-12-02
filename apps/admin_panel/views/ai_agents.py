@@ -1,34 +1,53 @@
 """Admin → AI Agents: the sales team's console for Artha AI agents (managed service).
 
-Connection card (Artha partner/me), every hire with filters and retry / renew / stop, and per
-hire: usage vs plan limits, Arjun (sales agent) setup and the customer's WhatsApp connection.
-Assigning an agent from the agent page works whatever the ai_agents_self_hire flag says.
+Tabs: Overview (numbers, wallet, expiring, failures), Hires (filters, CSV), Orders (online
+purchases, payment recovery), Requests (sales tickets, assign from a ticket), Activity (admin
+actions, Artha API errors, wallet ledger) and Settings (self-hire switch, prices, wallet alert,
+connection test, sync / retry). Per hire: usage vs limits, Arjun setup and the WhatsApp QR.
+Assigning an agent works whatever the ai_agents_self_hire flag says.
 """
 
+import csv
+import datetime
+import json
 import logging
 import uuid
 
 from django.conf import settings
 from django.contrib import messages
+from django.core.cache import cache
 from django.core.paginator import Paginator
-from django.db.models import Q
+from django.db.models import Count, Q, Sum
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from apps.admin_panel.auth import _get_admin_from_session
-from apps.admin_panel.models import AdminActivityLog
-from apps.agents.models import Agent, ArthaAgentHire, ArthaCustomerLink
+from apps.admin_panel.models import AdminActivityLog, ContactSubmission
+from apps.agents.models import Agent, AiAgentOrder, ArthaAgentHire, ArthaCustomerLink
 from apps.agents.services import ai_agents, artha_client
 from apps.agents.services.artha_client import ArthaError
 
 logger = logging.getLogger(__name__)
 
 AGENT_CHOICES = [
-    (artha_id, f"{name.title()} ({artha_id})")
+    (artha_id, "Full AI team" if name == "team" else f"{name.title()} ({artha_id})")
     for name, artha_id in artha_client.AGENT_MAP.items()
 ]
+AGENT_LABELS = dict(AGENT_CHOICES)
 MAX_ASSIGN_DAYS = 3650
+TABS = (
+    ("overview", "Overview"),
+    ("hires", "Hires"),
+    ("orders", "Orders"),
+    ("requests", "Requests"),
+    ("grant", "Give / Trial"),
+    ("activity", "Activity"),
+    ("settings", "Settings"),
+)
+REQUEST_SUBJECT = "AI Agent:"
+EXPIRING_DAYS = 7
 
 
 def _lines(value, limit=20):
@@ -37,61 +56,370 @@ def _lines(value, limit=20):
     ][:limit]
 
 
-def ai_agents_index(request):
-    status = request.GET.get("status", "").strip()
-    agent_id = request.GET.get("agent", "").strip()
-    source = request.GET.get("source", "").strip()
-    search = request.GET.get("q", "").strip()
-
-    qs = ArthaAgentHire.objects.select_related("agent")
-    if status in dict(ArthaAgentHire.STATUS_CHOICES):
-        qs = qs.filter(status=status)
-    if agent_id in artha_client.ARTHA_AGENT_IDS:
-        qs = qs.filter(artha_agent_id=agent_id)
-    if source in dict(ArthaAgentHire.SOURCE_CHOICES):
-        qs = qs.filter(source=source)
-    if search:
-        cond = (
-            Q(agent__fullname__icontains=search)
-            | Q(agent__email__icontains=search)
-            | Q(agent__mobile__icontains=search)
-            | Q(request_id__icontains=search)
-        )
-        if search.isdigit():
-            cond |= Q(agent_id=int(search))
-        qs = qs.filter(cond)
-    page = Paginator(qs.order_by("-created_at"), 25).get_page(
-        request.GET.get("page", 1)
-    )
-
-    connection = {"configured": artha_client.is_configured()}
+def _connection():
+    connection = {
+        "configured": artha_client.is_configured(),
+        "base_url": artha_client.get_config()["base_url"],
+    }
     if connection["configured"]:
         try:
-            connection["me"] = artha_client.me()
+            connection["me"] = artha_client.me() or {}
+            balance = connection["me"].get("walletBalance")
+            connection["wallet_low"] = (
+                isinstance(balance, (int, float)) and balance < ai_agents.wallet_alert()
+            )
         except ArthaError as exc:
             connection["error"] = str(exc)
+    return connection
 
-    return render(
-        request,
-        "admin/ai_agents/index.html",
-        {
-            "page_obj": page,
-            "connection": connection,
-            "base_url": artha_client.get_config()["base_url"],
-            "self_hire_on": ai_agents.self_hire_enabled(),
-            "status_choices": ArthaAgentHire.STATUS_CHOICES,
-            "source_choices": ArthaAgentHire.SOURCE_CHOICES,
-            "agent_choices": AGENT_CHOICES,
-            "filters": {
-                "status": status,
-                "agent": agent_id,
-                "source": source,
-                "q": search,
-            },
-            "pending_count": ArthaAgentHire.objects.filter(status="pending").count(),
-            "failed_count": ArthaAgentHire.objects.filter(status="failed").count(),
-        },
+
+def _back(request, default="overview"):
+    tab = request.POST.get("tab") or default
+    return redirect(
+        f"{reverse('admin_ai_agents')}?tab={tab if tab in dict(TABS) else default}"
     )
+
+
+def _log(request, action, model_type=None, model_id=None, details=None):
+    AdminActivityLog.log(action, model_type, model_id, details=details, request=request)
+
+
+# ── tabs ──
+
+
+def _hires_queryset(request):
+    f = {
+        k: request.GET.get(k, "").strip()
+        for k in ("status", "agent", "source", "q", "expiring")
+    }
+    qs = ArthaAgentHire.objects.select_related("agent")
+    if f["status"] in dict(ArthaAgentHire.STATUS_CHOICES):
+        qs = qs.filter(status=f["status"])
+    if f["agent"] in artha_client.ARTHA_AGENT_IDS:
+        qs = qs.filter(artha_agent_id=f["agent"])
+    if f["source"] in dict(ArthaAgentHire.SOURCE_CHOICES):
+        qs = qs.filter(source=f["source"])
+    if f["expiring"] == "1":
+        qs = qs.filter(
+            status="active",
+            ends_at__lte=datetime.datetime.now()
+            + datetime.timedelta(days=EXPIRING_DAYS),
+        )
+    if f["q"]:
+        cond = (
+            Q(agent__fullname__icontains=f["q"])
+            | Q(agent__email__icontains=f["q"])
+            | Q(agent__mobile__icontains=f["q"])
+            | Q(request_id__icontains=f["q"])
+        )
+        if f["q"].isdigit():
+            cond |= Q(agent_id=int(f["q"]))
+        qs = qs.filter(cond)
+    return qs.order_by("-created_at"), f
+
+
+def _overview_ctx(request):
+    now = datetime.datetime.now()
+    soon = now + datetime.timedelta(days=EXPIRING_DAYS)
+    hires = ArthaAgentHire.objects
+    by_status = dict(hires.values_list("status").annotate(n=Count("id")))
+    active = hires.filter(status="active")
+    paid = AiAgentOrder.objects.filter(status="paid")
+    month_ago = now - datetime.timedelta(days=30)
+    revenue_all = paid.aggregate(s=Sum("amount_paise"))["s"] or 0
+    revenue_30 = (
+        paid.filter(fulfilled_at__gte=month_ago).aggregate(s=Sum("amount_paise"))["s"]
+        or 0
+    )
+    by_agent = dict(active.values_list("artha_agent_id").annotate(n=Count("id")))
+    by_source = dict(active.values_list("source").annotate(n=Count("id")))
+    return {
+        "by_status": {
+            key: by_status.get(key, 0) for key, _ in ArthaAgentHire.STATUS_CHOICES
+        },
+        "expiring_count": active.filter(ends_at__lte=soon).count(),
+        "agents_served": active.values("agent_id").distinct().count(),
+        "by_agent": [(k, label, by_agent.get(k, 0)) for k, label in AGENT_CHOICES],
+        "by_source": [
+            (label, by_source.get(key, 0))
+            for key, label in ArthaAgentHire.SOURCE_CHOICES
+        ],
+        "revenue_all": revenue_all / 100,
+        "revenue_30": revenue_30 / 100,
+        "orders_paid": paid.count(),
+        "orders_waiting": AiAgentOrder.objects.filter(
+            status="pending", created_at__lte=now - datetime.timedelta(hours=1)
+        ).count(),
+        "open_requests": _requests_qs()
+        .filter(status__in=("pending", "in_progress"))
+        .count(),
+        "expiring": active.filter(ends_at__lte=soon)
+        .select_related("agent")
+        .order_by("ends_at")[:15],
+        "problems": hires.filter(status__in=("failed", "pending"))
+        .select_related("agent")
+        .order_by("-updated_at")[:15],
+        "new_this_month": hires.filter(created_at__gte=month_ago).count(),
+        "wallet_alert": ai_agents.wallet_alert(),
+    }
+
+
+def _hires_ctx(request):
+    qs, filters = _hires_queryset(request)
+    return {
+        "page_obj": Paginator(qs, 25).get_page(request.GET.get("page", 1)),
+        "filters": filters,
+        "status_choices": ArthaAgentHire.STATUS_CHOICES,
+        "source_choices": ArthaAgentHire.SOURCE_CHOICES,
+    }
+
+
+def _orders_ctx(request):
+    status = request.GET.get("status", "").strip()
+    q = request.GET.get("q", "").strip()
+    qs = (
+        AiAgentOrder.objects.select_related("agent")
+        .prefetch_related("hires")
+        .order_by("-created_at")
+    )
+    if status in dict(AiAgentOrder.STATUS_CHOICES):
+        qs = qs.filter(status=status)
+    if q:
+        cond = (
+            Q(razorpay_order_id__icontains=q)
+            | Q(razorpay_payment_id__icontains=q)
+            | Q(agent__fullname__icontains=q)
+        )
+        if q.isdigit():
+            cond |= Q(agent_id=int(q))
+        qs = qs.filter(cond)
+    return {
+        "page_obj": Paginator(qs, 25).get_page(request.GET.get("page", 1)),
+        "filters": {"status": status, "q": q},
+        "status_choices": AiAgentOrder.STATUS_CHOICES,
+    }
+
+
+def _requests_qs():
+    return ContactSubmission.objects.filter(
+        agent_id__isnull=False, subject__startswith=REQUEST_SUBJECT
+    )
+
+
+def _guess_agent(subject):
+    """'AI Agent: Arjun - Sales Lead Generation' -> 'sales' (the assign form's default)."""
+    text = subject.lower()
+    if "team" in text:
+        return "team"
+    return next(
+        (artha_id for name, artha_id in artha_client.AGENT_MAP.items() if name in text),
+        "",
+    )
+
+
+def _requests_ctx(request):
+    status = request.GET.get("status", "open").strip()
+    qs = _requests_qs().order_by("-created_at")
+    if status == "open":
+        qs = qs.filter(status__in=("pending", "in_progress"))
+    elif status in dict(ContactSubmission.STATUS_CHOICES):
+        qs = qs.filter(status=status)
+    page = Paginator(qs, 25).get_page(request.GET.get("page", 1))
+    agents = Agent.objects.in_bulk({t.agent_id for t in page})
+    for ticket in page:
+        ticket.padosi_agent = agents.get(ticket.agent_id)
+        ticket.guess = _guess_agent(ticket.subject)
+    return {
+        "page_obj": page,
+        "filters": {"status": status},
+        "ticket_status_choices": ContactSubmission.STATUS_CHOICES,
+    }
+
+
+def _activity_ctx(request):
+    ctx = {
+        "admin_log": AdminActivityLog.objects.filter(
+            Q(model_type="ArthaAgentHire")
+            | Q(model_type="AiAgentOrder")
+            | Q(action__icontains="AI agent")
+        ).order_by("-created_at")[:50],
+        "severity": request.GET.get("severity", "error"),
+    }
+    if not artha_client.is_configured():
+        return ctx
+    try:
+        params = {"limit": 50}
+        if ctx["severity"] in ("info", "warn", "error"):
+            params["severity"] = ctx["severity"]
+        ctx["artha_activity"] = artha_client.activity(**params).get("items") or []
+    except (ArthaError, AttributeError) as exc:
+        ctx["artha_activity_error"] = str(exc)
+    try:
+        ctx["ledger"] = [
+            dict(
+                row,
+                amount=(row.get("amountPaise") or 0) / 100,
+                balance=(row["balanceAfterPaise"] / 100)
+                if row.get("balanceAfterPaise") is not None
+                else None,
+            )
+            for row in (artha_client.ledger(limit=50).get("items") or [])
+        ]
+    except (ArthaError, AttributeError) as exc:
+        ctx["ledger_error"] = str(exc)
+    return ctx
+
+
+def _settings_ctx(request):
+    from apps.home.models import SiteSetting
+
+    override = SiteSetting.get_value(ai_agents.PRICING_SETTING_KEY, None)
+    catalog = ai_agents.catalog()
+    return {
+        "self_hire_on": ai_agents.self_hire_enabled(),
+        "pricing_override": json.dumps(override, indent=2)
+        if isinstance(override, dict) and override
+        else "",
+        "pricing_source": "Padosi override"
+        if isinstance(override, dict) and override.get("agents")
+        else "Artha catalog",
+        "price_table": [
+            (label, ai_agents.price_options(artha_id, catalog))
+            for artha_id, label in AGENT_CHOICES
+        ],
+        "wallet_alert": ai_agents.wallet_alert(),
+        "key_set": artha_client.is_configured(),
+        "base_url": artha_client.get_config()["base_url"],
+    }
+
+
+def _grant_agents_qs(params):
+    """Insurance agents matching the Give / Trial filters (same filters on the list and on 'all')."""
+    q = (params.get("q") or "").strip()
+    status = (params.get("status") or "active").strip()
+    missing = (params.get("missing") or "").strip()
+    qs = Agent.objects.all()
+    if status != "all":
+        qs = qs.filter(status=status)
+    if q:
+        cond = Q(fullname__icontains=q) | Q(email__icontains=q) | Q(mobile__icontains=q) | Q(agent_pincode=q)
+        if q.isdigit():
+            cond |= Q(pk=int(q))
+        qs = qs.filter(cond)
+    if missing in artha_client.ARTHA_AGENT_IDS:
+        # Only agents who never had this AI agent (or whose earlier one is over).
+        qs = qs.exclude(pk__in=ArthaAgentHire.objects.filter(
+            artha_agent_id=missing, status__in=("pending", "active")).values("agent_id"))
+    return qs.order_by("-id"), {"q": q, "status": status, "missing": missing}
+
+
+def _grant_ctx(request):
+    qs, filters = _grant_agents_qs(request.GET)
+    page = Paginator(qs.only("id", "fullname", "email", "mobile", "status", "plan_type"), 50).get_page(request.GET.get("page", 1))
+    ids = [a.pk for a in page]
+    held = {}
+    for agent_id, artha_id in ArthaAgentHire.objects.filter(agent_id__in=ids, status__in=("pending", "active")).values_list("agent_id", "artha_agent_id"):
+        held.setdefault(agent_id, []).append(AGENT_LABELS.get(artha_id, artha_id))
+    for a in page:
+        a.ai_held = held.get(a.pk, [])
+    statuses = list(Agent.objects.order_by().values_list("status", flat=True).distinct()[:20])
+    return {"page_obj": page, "filters": filters, "agent_statuses": statuses,
+            "trial_count": ArthaAgentHire.objects.filter(source="trial", status="active").count()}
+
+
+TAB_CONTEXT = {
+    "overview": _overview_ctx,
+    "hires": _hires_ctx,
+    "orders": _orders_ctx,
+    "requests": _requests_ctx,
+    "grant": _grant_ctx,
+    "activity": _activity_ctx,
+    "settings": _settings_ctx,
+}
+
+
+def ai_agents_index(request):
+    tab = request.GET.get("tab", "overview")
+    tab = tab if tab in TAB_CONTEXT else "overview"
+    if tab == "hires" and request.GET.get("export") == "csv":
+        return _hires_csv(request)
+    ctx = {
+        "tab": tab,
+        "tabs": TABS,
+        "connection": _connection(),
+        "self_hire_on": ai_agents.self_hire_enabled(),
+        "agent_choices": AGENT_CHOICES,
+        "pending_count": ArthaAgentHire.objects.filter(status="pending").count(),
+        "failed_count": ArthaAgentHire.objects.filter(status="failed").count(),
+        **TAB_CONTEXT[tab](request),
+    }
+    return render(request, "admin/ai_agents/index.html", ctx)
+
+
+def _csv_cell(value):
+    # Spreadsheets run cells that start with = + - @ as formulas (CSV injection).
+    text = "" if value is None else str(value)
+    return f"'{text}" if text[:1] in ("=", "+", "-", "@") else text
+
+
+def _hires_csv(request):
+    qs, _ = _hires_queryset(request)
+    response = HttpResponse(content_type="text/csv")
+    response["Content-Disposition"] = (
+        f'attachment; filename="ai-agent-hires-{datetime.date.today()}.csv"'
+    )
+    writer = csv.writer(response)
+    writer.writerow(
+        [
+            "Hire #",
+            "Insurance agent #",
+            "Name",
+            "Mobile",
+            "AI agent",
+            "Source",
+            "Status",
+            "Days",
+            "Starts",
+            "Ends",
+            "Limits",
+            "Request id",
+            "Artha hire id",
+            "Error",
+            "Created",
+        ]
+    )
+    for h in qs[:5000]:
+        writer.writerow(
+            [
+                _csv_cell(v)
+                for v in (
+                    h.pk,
+                    h.agent_id,
+                    h.agent.fullname,
+                    h.agent.mobile,
+                    h.display_name,
+                    h.get_source_display(),
+                    h.get_status_display(),
+                    h.days,
+                    h.starts_at,
+                    h.ends_at,
+                    json.dumps(h.limits or {}),
+                    h.request_id,
+                    h.artha_hire_id,
+                    h.error,
+                    h.created_at,
+                )
+            ]
+        )
+    _log(
+        request,
+        "AI agent hires exported (CSV)",
+        details=f"{min(qs.count(), 5000)} rows",
+    )
+    return response
+
+
+# ── one hire ──
 
 
 def _sales_defaults(agent):
@@ -145,22 +473,25 @@ def ai_agents_detail(request, hire_id):
         "link": link,
         "agent": hire.agent,
         "is_sales": hire.artha_agent_id in ("sales", "team"),
+        "other_hires": ArthaAgentHire.objects.filter(agent_id=hire.agent_id)
+        .exclude(pk=hire.pk)
+        .order_by("-created_at")[:20],
+        "history": AdminActivityLog.objects.filter(
+            model_type="ArthaAgentHire", model_id=hire.pk
+        ).order_by("-created_at")[:20],
     }
     if hire.artha_hire_id:
         try:
-            ctx["usage"] = artha_client.hire_usage(hire.artha_hire_id)
+            ctx["usage_rows"] = ai_agents.usage_rows(
+                artha_client.hire_usage(hire.artha_hire_id)
+            )
         except ArthaError as exc:
             ctx["usage_error"] = str(exc)
     if link:
         try:
-            wa = artha_client.whatsapp_status(link.artha_customer_id) or {}
-            qr = str(wa.get("qr") or wa.get("qrDataUrl") or "")
-            ctx["whatsapp"] = {
-                "status": wa.get("status") or "not connected",
-                "session_id": wa.get("sessionId") or "",
-                # Only an image data URL goes into <img src>.
-                "qr": qr if qr.startswith("data:image/") else "",
-            }
+            ctx["wa_sessions"] = ai_agents.whatsapp_sessions(
+                artha_client.whatsapp_status(link.artha_customer_id)
+            )
         except ArthaError as exc:
             ctx["whatsapp_error"] = str(exc)
         if ctx["is_sales"]:
@@ -180,8 +511,8 @@ def ai_agents_detail(request, hire_id):
                 config["enabled"] = bool(saved.get("enabled", False))
             except ArthaError as exc:
                 ctx["sales_error"] = str(exc)
-            if not config["whatsapp"].get("sessionId"):
-                config["whatsapp"]["sessionId"] = ctx.get("whatsapp", {}).get("session_id", "")
+            if not config["whatsapp"].get("sessionId") and ctx.get("wa_sessions"):
+                config["whatsapp"]["sessionId"] = ctx["wa_sessions"][0]["id"]
             config["icp"]["geography_text"] = "\n".join(
                 config["icp"].get("geography") or []
             )
@@ -209,19 +540,22 @@ def ai_agents_action(request, hire_id):
     except ArthaError as exc:
         messages.error(request, f"Artha: {exc}")
         return redirect("admin_ai_agents_detail", hire_id=hire.pk)
-    AdminActivityLog.log(
+    _log(
+        request,
         f"AI agent hire {action}",
         "ArthaAgentHire",
         hire.pk,
-        details=f"{hire.request_id} {hire.artha_agent_id} -> {hire.status}",
-        request=request,
+        f"{hire.request_id} {hire.artha_agent_id} -> {hire.status}",
     )
-    if hire.status == "pending" or hire.status == "failed":
+    cache.delete(f"artha:agent-status:{hire.agent_id}")
+    if hire.status in ("pending", "failed"):
         messages.warning(
             request, f"Not sent yet: {hire.error or 'Artha did not answer'}"
         )
     else:
         messages.success(request, f"Done. Status: {hire.get_status_display()}.")
+    if request.POST.get("tab"):
+        return _back(request)
     return redirect("admin_ai_agents_detail", hire_id=hire.pk)
 
 
@@ -264,12 +598,12 @@ def ai_agents_sales_config(request, hire_id):
     except ArthaError as exc:
         messages.error(request, f"Artha: {exc}")
         return redirect("admin_ai_agents_detail", hire_id=hire.pk)
-    AdminActivityLog.log(
+    _log(
+        request,
         "AI agent Arjun setup saved",
         "ArthaAgentHire",
         hire.pk,
-        details=f"agent #{hire.agent_id} enabled={body['enabled']}",
-        request=request,
+        f"agent #{hire.agent_id} enabled={body['enabled']}",
     )
     messages.success(request, "Arjun settings saved in Artha.")
     return redirect("admin_ai_agents_detail", hire_id=hire.pk)
@@ -289,40 +623,273 @@ def ai_agents_whatsapp(request, hire_id):
     except ArthaError as exc:
         messages.error(request, f"Artha: {exc}")
         return redirect("admin_ai_agents_detail", hire_id=hire.pk)
-    AdminActivityLog.log(
-        "AI agent WhatsApp connect started", "Agent", hire.agent_id, request=request
+    _log(
+        request,
+        "AI agent WhatsApp connect started",
+        "ArthaAgentHire",
+        hire.pk,
+        f"agent #{hire.agent_id}",
     )
+    cache.delete(f"artha:agent-status:{hire.agent_id}")
     messages.success(
-        request, "WhatsApp session started. Share the QR below with the agent to scan."
+        request,
+        "WhatsApp session started. Reload in a few seconds for the QR, then share it with the agent.",
     )
     return redirect("admin_ai_agents_detail", hire_id=hire.pk)
 
 
 @require_POST
 def ai_agents_assign(request):
-    """Admin assigns an AI agent to one insurance agent (from the agent page), flag or not."""
+    """Admin assigns an AI agent to one insurance agent (agent page or a request ticket), flag or not."""
     admin_id = _get_admin_from_session(request)
     agent = get_object_or_404(Agent, pk=request.POST.get("agent_id") or 0)
+    ticket = ContactSubmission.objects.filter(
+        pk=request.POST.get("ticket_id") or 0, agent_id=agent.pk
+    ).first()
     artha_id = request.POST.get("artha_agent_id", "")
     try:
         days = int(request.POST.get("days") or 0)
     except ValueError:
         days = 0
+    back = (
+        _back(request, "requests")
+        if ticket
+        else redirect("admin_agents_manage", id=agent.pk)
+    )
     if artha_id not in artha_client.ARTHA_AGENT_IDS or not 1 <= days <= MAX_ASSIGN_DAYS:
         messages.error(request, "Choose an AI agent and a number of days (1 to 3650).")
-        return redirect("admin_agents_manage", id=agent.pk)
+        return back
     hire, _ = ai_agents.request_hire(
         agent, artha_id, days, "admin", f"admin-{uuid.uuid4().hex}", admin_id=admin_id
     )
-    AdminActivityLog.log(
+    if ticket and ticket.status == "pending":
+        ticket.status = "in_progress"
+        ticket.save(update_fields=["status", "updated_at"])
+    _log(
+        request,
         "Admin assigned AI agent",
-        "Agent",
-        agent.pk,
-        details=f"{artha_id} for {days} days ({hire.request_id})",
-        request=request,
+        "ArthaAgentHire",
+        hire.pk,
+        f"agent #{agent.pk}: {artha_id} for {days} days ({hire.request_id})"
+        + (f" from ticket {ticket.reference_id}" if ticket else ""),
     )
     messages.success(
         request,
-        f"{artha_id} assigned. It is sent to Artha now; status is on Admin → AI Agents.",
+        f"{AGENT_LABELS.get(artha_id, artha_id)} assigned to {agent.fullname}. It is sent to Artha now.",
     )
-    return redirect("admin_agents_manage", id=agent.pk)
+    return back
+
+
+# ── orders ──
+
+
+@require_POST
+def ai_agents_order_verify(request, order_id):
+    """Recover a paid order the browser and webhook missed: checks the payment with Razorpay."""
+    order = get_object_or_404(AiAgentOrder, pk=order_id)
+    payment_id = request.POST.get("payment_id", "").strip()[:100]
+    try:
+        order, fulfilled = ai_agents.fulfil_ai_agent_order(
+            order.razorpay_order_id, payment_id
+        )
+    except ai_agents.AiAgentPaymentRejected as exc:
+        messages.error(request, f"Not fulfilled: {exc}")
+        return _back(request, "orders")
+    _log(
+        request,
+        "AI agent order verified by admin",
+        "AiAgentOrder",
+        order.pk,
+        f"{order.razorpay_order_id} payment {payment_id} fulfilled={fulfilled}",
+    )
+    messages.success(
+        request,
+        "Payment verified; the AI agent is being hired."
+        if fulfilled
+        else "This order was already paid.",
+    )
+    return _back(request, "orders")
+
+
+# ── maintenance and settings ──
+
+
+@require_POST
+def ai_agents_sync(request):
+    """Sync now (send pending, pull Artha changes) or retry every failed hire."""
+    if not artha_client.is_configured():
+        messages.error(request, "ARTHA_PARTNER_KEY is not set on this server.")
+        return _back(request, "settings")
+    action = request.POST.get("action")
+    try:
+        if action == "retry_failed":
+            failed = list(
+                ArthaAgentHire.objects.filter(status="failed").order_by("created_at")[
+                    :50
+                ]
+            )
+            done = sum(
+                1 for hire in failed if ai_agents.retry_hire(hire).status == "active"
+            )
+            summary = f"{done} of {len(failed)} failed hires are active now."
+        else:
+            sent = ai_agents.retry_due_hires()
+            updated = ai_agents.sync_from_artha()
+            summary = (
+                f"Sent {sent} pending hire(s); {updated} hire(s) updated from Artha."
+            )
+    except ArthaError as exc:
+        messages.error(request, f"Artha: {exc}")
+        return _back(request, "settings")
+    _log(request, f"AI agents {action or 'sync'} run by admin", details=summary)
+    messages.success(request, summary)
+    return _back(request, "settings")
+
+
+@require_POST
+def ai_agents_settings_save(request):
+    from apps.admin_panel.services.feature_flags import set_feature_flag_status
+    from apps.home.models import SiteSetting
+
+    section = request.POST.get("section")
+    if section == "self_hire":
+        on = request.POST.get("enabled") == "1"
+        result = set_feature_flag_status(
+            ai_agents.SELF_HIRE_FLAG, on, _get_admin_from_session(request), request
+        )
+        if result.get("success") is False:
+            messages.error(
+                request, result.get("message") or "Could not change the switch."
+            )
+        else:
+            messages.success(
+                request,
+                f"Self-hire is {'ON: agents can pay online' if on else 'OFF: requests go to the sales team'}.",
+            )
+    elif section == "pricing":
+        text = request.POST.get("pricing", "").strip()
+        try:
+            value = ai_agents.clean_pricing(json.loads(text)) if text else {}
+        except (ValueError, TypeError) as exc:  # json.JSONDecodeError is a ValueError
+            messages.error(request, f"Prices not saved: {exc}")
+            return _back(request, "settings")
+        SiteSetting.set_value(ai_agents.PRICING_SETTING_KEY, value, "pricing")
+        cache.delete(ai_agents.CATALOG_CACHE_KEY)
+        _log(
+            request,
+            "AI agent prices changed",
+            details="override cleared" if not value else json.dumps(value)[:900],
+        )
+        messages.success(
+            request,
+            "Using Artha's prices again." if not value else "Padosi prices saved.",
+        )
+    elif section == "wallet_alert":
+        try:
+            amount = max(0, min(int(request.POST.get("wallet_alert") or 0), 10000000))
+        except ValueError:
+            messages.error(request, "Enter the alert amount in rupees.")
+            return _back(request, "settings")
+        SiteSetting.set_value(ai_agents.WALLET_ALERT_SETTING_KEY, amount, "pricing")
+        _log(request, "AI agent wallet alert changed", details=f"₹{amount}")
+        messages.success(request, f"Wallet alert set to ₹{amount}.")
+    elif section == "test":
+        try:
+            me = artha_client.me() or {}
+            messages.success(
+                request,
+                f"Connected to Artha as {me.get('name') or 'partner'}; wallet ₹{me.get('walletBalance')}.",
+            )
+        except ArthaError as exc:
+            messages.error(request, f"Artha: {exc}")
+    else:
+        messages.error(request, "Unknown setting.")
+    return _back(request, "settings")
+
+
+# ── give / free trial to selected agents ──
+
+def _grant_selection(post):
+    """Agents picked by checkbox, by 'everyone matching the filter', or pasted ids / mobiles."""
+    ids, not_found = set(), []
+    for raw in post.getlist("agent_ids"):
+        if str(raw).isdigit():
+            ids.add(int(raw))
+    tokens = [t for t in str(post.get("agent_list") or "").replace(",", " ").split() if t]
+    for token in tokens[:GRANT_PASTE_LIMIT]:
+        if token in ("+91", "091", "0091"):  # "+91 98..." pasted with a space
+            continue
+        digits = "".join(ch for ch in token if ch.isdigit())
+        if len(digits) >= 10:
+            found = list(Agent.objects.filter(mobile__endswith=digits[-10:]).values_list("pk", flat=True)[:2])
+        elif digits and digits == token:
+            found = list(Agent.objects.filter(pk=int(digits)).values_list("pk", flat=True))
+        else:
+            found = []
+        if found:
+            ids.update(found)
+        else:
+            not_found.append(token[:30])
+    if post.get("all_matching") == "1":
+        qs, _ = _grant_agents_qs(post)
+        ids.update(qs.values_list("pk", flat=True)[: ai_agents.GRANT_MAX_AGENTS + 1])
+    agents = list(Agent.objects.filter(pk__in=ids).order_by("fullname")[: ai_agents.GRANT_MAX_AGENTS + 1])
+    return agents, not_found
+
+
+GRANT_PASTE_LIMIT = 1000
+
+
+@require_POST
+def ai_agents_grant(request):
+    """Give AI agents to selected insurance agents: a review page first, then the confirmed grant."""
+    artha_ids = [a for a in dict.fromkeys(request.POST.getlist("artha_agent_ids")) if a in artha_client.ARTHA_AGENT_IDS]
+    try:
+        days = int(request.POST.get("days") or 0)
+    except ValueError:
+        days = 0
+    source = "trial" if request.POST.get("kind", "trial") == "trial" else "admin"
+    agents, not_found = _grant_selection(request.POST)
+    errors = []
+    if not artha_ids:
+        errors.append("Choose at least one AI agent.")
+    if not 1 <= days <= MAX_ASSIGN_DAYS:
+        errors.append("Days must be 1 to 3650.")
+    if not agents:
+        errors.append("Select at least one insurance agent.")
+    if len(agents) > ai_agents.GRANT_MAX_AGENTS:
+        errors.append(f"At most {ai_agents.GRANT_MAX_AGENTS} agents at a time; narrow the filter.")
+    if errors:
+        for e in errors:
+            messages.error(request, e)
+        return _back(request, "grant")
+
+    batch_id = request.POST.get("batch_id", "")
+    if request.POST.get("confirm") == "1" and len(batch_id) == 32 and all(c in "0123456789abcdef" for c in batch_id):
+        admin_id = _get_admin_from_session(request)
+        created, skipped = ai_agents.grant_hires(agents, artha_ids, days, source, batch_id, admin_id=admin_id)
+        _log(request, f"AI agents given ({'free trial' if source == 'trial' else 'admin'})", details=(
+            f"batch {batch_id}: {', '.join(artha_ids)} for {days} days to {len(agents)} agent(s); "
+            f"{len(created)} new, {len(skipped)} skipped; agents {','.join(str(a.pk) for a in agents)[:600]}"))
+        messages.success(request, f"{len(created)} AI agent hire(s) created and being sent to Artha; {len(skipped)} skipped (already had it).")
+        return redirect(f"{reverse('admin_ai_agents')}?tab=hires&source={source}")
+
+    # Review: who gets what, who is skipped, and what it costs the wallet.
+    held = set(ArthaAgentHire.objects.filter(agent__in=agents, artha_agent_id__in=artha_ids, status__in=("pending", "active"))
+               .values_list("agent_id", "artha_agent_id"))
+    rows = [{"agent": a, "gets": [AGENT_LABELS[x] for x in artha_ids if (a.pk, x) not in held],
+             "has": [AGENT_LABELS[x] for x in artha_ids if (a.pk, x) in held]} for a in agents]
+    new_pairs = sum(len(r["gets"]) for r in rows)
+    estimate = None
+    if artha_client.is_configured():
+        try:
+            estimate = ai_agents.wholesale_estimate(artha_ids, days, 1)
+            per = estimate["per_agent"]
+            estimate["total"] = sum((per.get(x) or 0) for r in rows for x in artha_ids if (r["agent"].pk, x) not in held)
+        except ArthaError as exc:
+            messages.warning(request, f"Could not get Artha prices for the cost estimate: {exc}")
+    return render(request, "admin/ai_agents/grant_review.html", {
+        "rows": rows, "new_pairs": new_pairs, "not_found": not_found, "estimate": estimate,
+        "artha_ids": artha_ids, "labels": [AGENT_LABELS[x] for x in artha_ids], "days": days, "source": source,
+        "batch_id": uuid.uuid4().hex, "agent_ids": [a.pk for a in agents],
+    })

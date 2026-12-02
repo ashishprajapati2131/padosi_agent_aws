@@ -1,0 +1,85 @@
+<div class="card mb-3"><div class="card-body">
+    <h6 class="fw-bold mb-1">Give AI agents to selected insurance agents</h6>
+    <p class="aia-small mb-3">For agents who registered before AI agents existed, or anyone you choose: give one or more AI agents as a <b>free trial</b> (shows as "Free trial" to them) or as a normal admin grant. It works whatever the self-hire switch says. Each one is charged to Padosi's Artha wallet; you see the cost before confirming. Agents who already have that AI agent are skipped. {{ trial_count }} free trial(s) active now.</p>
+    <form method="get" class="row g-2 align-items-end">
+        <input type="hidden" name="tab" value="grant">
+        <div class="col-md-4"><label class="form-label" for="g-q">Find agents</label>
+            <input id="g-q" type="text" name="q" value="{{ filters.q }}" class="form-control form-control-sm" placeholder="Name, email, mobile, pincode or agent id"></div>
+        <div class="col-md-2"><label class="form-label" for="g-status">Agent status</label>
+            <select id="g-status" name="status" class="form-select form-select-sm">
+                <option value="all" {% if filters.status == 'all' %}selected{% endif %}>Any</option>
+                {% for s in agent_statuses %}<option value="{{ s }}" {% if filters.status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+            </select></div>
+        <div class="col-md-3"><label class="form-label" for="g-missing">Only agents without</label>
+            <select id="g-missing" name="missing" class="form-select form-select-sm"><option value="">(no filter)</option>
+                {% for value, label in agent_choices %}<option value="{{ value }}" {% if filters.missing == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select></div>
+        <div class="col-md-2"><button type="submit" class="btn btn-outline-primary btn-sm w-100">Find</button></div>
+    </form>
+</div></div>
+
+<form method="post" action="{% url 'admin_ai_agents_grant' %}" id="grantForm">
+    {% csrf_token %}
+    <input type="hidden" name="tab" value="grant">
+    <input type="hidden" name="q" value="{{ filters.q }}"><input type="hidden" name="status" value="{{ filters.status }}"><input type="hidden" name="missing" value="{{ filters.missing }}">
+
+    <div class="card mb-3"><div class="card-body row g-3">
+        <fieldset class="col-lg-6">
+            <legend class="form-label fw-bold" style="font-size:14px;">1. Which AI agents</legend>
+            <div class="d-flex flex-wrap gap-3" style="font-size:13px;">
+                {% for value, label in agent_choices %}<label><input type="checkbox" name="artha_agent_ids" value="{{ value }}"> {{ label }}</label>{% endfor %}
+            </div>
+        </fieldset>
+        <div class="col-lg-3">
+            <label class="form-label fw-bold" for="g-days" style="font-size:14px;">2. For how many days</label>
+            <input id="g-days" type="number" name="days" min="1" max="3650" value="15" class="form-control form-control-sm" required>
+        </div>
+        <fieldset class="col-lg-3">
+            <legend class="form-label fw-bold" style="font-size:14px;">3. As</legend>
+            <label style="font-size:13px;"><input type="radio" name="kind" value="trial" checked> Free trial (experience)</label><br>
+            <label style="font-size:13px;"><input type="radio" name="kind" value="admin"> Admin grant</label>
+        </fieldset>
+    </div></div>
+
+    <div class="card mb-3">
+        <div class="card-header bg-white py-3 d-flex flex-wrap gap-3 align-items-center">
+            <h6 class="m-0 fw-bold">4. To these agents ({{ page_obj.paginator.count }} found)</h6>
+            <label style="font-size:13px;"><input type="checkbox" id="g-page-all"> Select all on this page</label>
+            <label style="font-size:13px;"><input type="checkbox" name="all_matching" value="1"> Everyone matching the filter (max 500)</label>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover mb-0" style="font-size:13px;">
+                <thead><tr><th scope="col"><span class="visually-hidden">Select</span></th><th>Agent</th><th>Mobile</th><th>Status / plan</th><th>Has now</th></tr></thead>
+                <tbody>
+                {% for a in page_obj %}
+                <tr>
+                    <td><input type="checkbox" class="g-pick" name="agent_ids" value="{{ a.pk }}" id="ga-{{ a.pk }}" aria-label="Select {{ a.fullname }}"></td>
+                    <td><label for="ga-{{ a.pk }}" class="m-0"><b>{{ a.fullname }}</b></label> <span class="aia-small">#{{ a.pk }} · {{ a.email }}</span></td>
+                    <td>{{ a.mobile }}</td>
+                    <td>{{ a.status }}{% if a.plan_type %} · {{ a.plan_type }}{% endif %}</td>
+                    <td class="aia-small">{{ a.ai_held|join:", "|default:"—" }}</td>
+                </tr>
+                {% empty %}<tr><td colspan="5" class="text-center text-muted py-4">No agents match.</td></tr>{% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% include 'admin/ai_agents/_pager.html' %}
+    </div>
+
+    <div class="card mb-3"><div class="card-body">
+        <label class="form-label fw-bold" for="g-list" style="font-size:14px;">…or paste agent ids / mobile numbers</label>
+        <textarea id="g-list" name="agent_list" rows="3" class="form-control form-control-sm" placeholder="1024, 1031&#10;9876543210"></textarea>
+        <p class="aia-small mt-1 mb-0">Ticks only count on this page; for many pages use "Everyone matching the filter" or paste the list.</p>
+    </div></div>
+
+    <button type="submit" class="btn btn-primary">Review before giving</button>
+</form>
+
+<script>
+(function () {
+    var all = document.getElementById('g-page-all');
+    if (all) all.addEventListener('change', function () {
+        document.querySelectorAll('.g-pick').forEach(function (box) { box.checked = all.checked; });
+    });
+})();
+</script>

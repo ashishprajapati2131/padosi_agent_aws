@@ -38,8 +38,9 @@
         <h6 class="fw-bold">Usage vs plan limits</h6>
         <p style="font-size:12px;color:#64748b;">Limits are shown, never enforced.</p>
         <table class="table table-sm" style="font-size:13px;">
-            <tr><th>Plan limits</th><td>{% for k, v in hire.limits.items %}{{ k }}: {{ v }}<br>{% empty %}none{% endfor %}</td></tr>
-            {% if usage %}{% for k, v in usage.items %}<tr><th>{{ k }}</th><td>{{ v }}</td></tr>{% endfor %}
+            <tr><th>Plan limits</th><td colspan="2">{% for k, v in hire.limits.items %}{{ k }}: {{ v }}<br>{% empty %}none{% endfor %}</td></tr>
+            {% if usage_rows %}<tr><th></th><th>Used</th><th>Limit</th></tr>
+                {% for r in usage_rows %}<tr><th>{{ r.label }}</th><td>{{ r.used }}</td><td>{{ r.limit|default:"—" }}</td></tr>{% endfor %}
             {% elif usage_error %}<tr><td colspan="2" class="text-danger">Usage not available: {{ usage_error }}</td></tr>
             {% else %}<tr><td colspan="2" class="text-muted">Available once the hire is active in Artha.</td></tr>{% endif %}
         </table>
@@ -50,16 +51,33 @@
         {% if not link %}<p class="text-muted" style="font-size:13px;">Available once the hire reaches Artha.</p>
         {% else %}
             {% if whatsapp_error %}<p class="text-danger" style="font-size:13px;">{{ whatsapp_error }}</p>{% endif %}
-            {% if whatsapp %}
-                <p style="font-size:13px;">Status: <b>{{ whatsapp.status }}</b>{% if whatsapp.session_id %} · session <code>{{ whatsapp.session_id }}</code>{% endif %}</p>
-                {% if whatsapp.qr %}
-                    <img src="{{ whatsapp.qr }}" alt="WhatsApp QR code for the agent to scan" style="width:220px;height:220px;border:1px solid #e2e8f0;border-radius:8px;">
+            {% for s in wa_sessions %}
+                <p style="font-size:13px;margin-bottom:6px;"><b>{{ s.status }}</b>{% if s.phone %} · {{ s.phone }}{% endif %} · <code>{{ s.id }}</code></p>
+                {% if s.qr %}
+                    <img src="{{ s.qr }}" alt="WhatsApp QR code for the agent to scan" style="width:220px;height:220px;border:1px solid #e2e8f0;border-radius:8px;">
                     <p style="font-size:12px;color:#64748b;">Ask the agent to open WhatsApp → Linked devices → Link a device, and scan. Reload to refresh.</p>
                 {% endif %}
-            {% endif %}
+            {% empty %}{% if not whatsapp_error %}<p class="text-muted" style="font-size:13px;">No WhatsApp number connected yet.</p>{% endif %}
+            {% endfor %}
             <form method="post" action="{% url 'admin_ai_agents_whatsapp' hire_id=hire.pk %}">{% csrf_token %}
                 <button class="btn btn-success btn-sm" type="submit">Connect / show new QR</button></form>
         {% endif %}
+    </div></div>
+
+    <div class="card mb-3"><div class="card-body">
+        <h6 class="fw-bold">{{ agent.fullname }}'s other AI agents</h6>
+        <table class="table table-sm mb-0" style="font-size:13px;">
+            {% for h in other_hires %}<tr><td><a href="{% url 'admin_ai_agents_detail' hire_id=h.pk %}">#{{ h.pk }} {{ h.display_name }}</a></td><td>{{ h.get_status_display }}</td><td>{{ h.ends_at|date:"d M Y"|default:"—" }}</td></tr>
+            {% empty %}<tr><td class="text-muted">None.</td></tr>{% endfor %}
+        </table>
+    </div></div>
+
+    <div class="card mb-3"><div class="card-body">
+        <h6 class="fw-bold">History of this hire</h6>
+        <table class="table table-sm mb-0" style="font-size:12px;">
+            <tr><td>{{ hire.created_at|date:"d M Y H:i" }}</td><td>Requested ({{ hire.get_source_display }}{% if hire.assigned_by_admin_id %}, admin #{{ hire.assigned_by_admin_id }}{% endif %})</td></tr>
+            {% for row in history %}<tr><td>{{ row.created_at|date:"d M Y H:i" }}</td><td>{{ row.action }}{% if row.admin_id %} · admin #{{ row.admin_id }}{% endif %}</td></tr>{% endfor %}
+        </table>
     </div></div>
 </div>
 

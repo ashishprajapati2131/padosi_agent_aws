@@ -1,0 +1,54 @@
+<div class="row g-3">
+<div class="col-xl-6">
+    <div class="card mb-3"><div class="card-body">
+        <h6 class="fw-bold">Padosi admin actions</h6>
+        <p class="aia-small">Assigns, renewals, stops, Arjun setup, price and switch changes made in this admin (last 50).</p>
+        <div class="table-responsive"><table class="table table-sm mb-0" style="font-size:12px;">
+            <thead><tr><th>When</th><th>Admin</th><th>Action</th><th>Details</th></tr></thead>
+            {% for row in admin_log %}
+            <tr><td>{{ row.created_at|date:"d M H:i" }}</td><td>#{{ row.admin_id|default:"—" }}</td>
+                <td>{{ row.action }}{% if row.model_type == 'ArthaAgentHire' and row.model_id %} <a href="{% url 'admin_ai_agents_detail' hire_id=row.model_id %}">#{{ row.model_id }}</a>{% endif %}</td>
+                <td style="max-width:260px;word-break:break-word;">{{ row.details|default:""|truncatechars:160 }}</td></tr>
+            {% empty %}<tr><td colspan="4" class="text-muted">No actions yet.</td></tr>{% endfor %}
+        </table></div>
+    </div></div>
+</div>
+<div class="col-xl-6">
+    <div class="card mb-3"><div class="card-body">
+        <div class="d-flex align-items-center gap-2 mb-2">
+            <h6 class="fw-bold m-0">Artha API activity</h6>
+            <form method="get" class="ms-auto d-flex gap-1"><input type="hidden" name="tab" value="activity">
+                <label class="visually-hidden" for="a-sev">Severity</label>
+                <select id="a-sev" name="severity" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="error" {% if severity == 'error' %}selected{% endif %}>Errors</option>
+                    <option value="warn" {% if severity == 'warn' %}selected{% endif %}>Warnings</option>
+                    <option value="all" {% if severity == 'all' %}selected{% endif %}>Everything</option>
+                </select></form>
+        </div>
+        <p class="aia-small">Calls made with Padosi's partner key and every hired agent's key, as Artha logged them (last 50).</p>
+        {% if artha_activity_error %}<p class="text-danger" style="font-size:13px;">{{ artha_activity_error }}</p>{% endif %}
+        <div class="table-responsive"><table class="table table-sm mb-0" style="font-size:12px;">
+            <thead><tr><th>When</th><th>Request</th><th>Status</th><th>Key</th><th>Error</th></tr></thead>
+            {% for a in artha_activity %}
+            <tr><td>{{ a.createdAt|slice:":16"|cut:"T" }}</td><td>{{ a.method }} <code>{{ a.path|truncatechars:50 }}</code></td>
+                <td>{{ a.statusCode|default:"" }}</td><td>{{ a.apiKeyName|default:""|truncatechars:24 }}</td>
+                <td class="text-danger">{{ a.error|default:""|truncatechars:80 }}</td></tr>
+            {% empty %}<tr><td colspan="5" class="text-muted">{% if connection.configured %}Nothing logged.{% else %}Artha is not set up.{% endif %}</td></tr>{% endfor %}
+        </table></div>
+    </div></div>
+
+    <div class="card"><div class="card-body">
+        <h6 class="fw-bold">Artha wallet ledger</h6>
+        <p class="aia-small">Top-ups, hire charges and refunds on Padosi's Artha wallet (last 50).</p>
+        {% if ledger_error %}<p class="text-danger" style="font-size:13px;">{{ ledger_error }}</p>{% endif %}
+        <div class="table-responsive"><table class="table table-sm mb-0" style="font-size:12px;">
+            <thead><tr><th>When</th><th>Type</th><th>What</th><th class="text-end">Amount</th><th class="text-end">Balance</th></tr></thead>
+            {% for t in ledger %}
+            <tr><td>{{ t.createdAt|slice:":10" }}</td><td>{{ t.type }}</td><td>{{ t.description|default:""|truncatechars:60 }}</td>
+                <td class="text-end {% if t.amount < 0 %}text-danger{% else %}text-success{% endif %}">₹{{ t.amount|floatformat:2 }}</td>
+                <td class="text-end">{% if t.balance is not None %}₹{{ t.balance|floatformat:2 }}{% endif %}</td></tr>
+            {% empty %}<tr><td colspan="5" class="text-muted">{% if connection.configured %}No wallet entries.{% else %}Artha is not set up.{% endif %}</td></tr>{% endfor %}
+        </table></div>
+    </div></div>
+</div>
+</div>

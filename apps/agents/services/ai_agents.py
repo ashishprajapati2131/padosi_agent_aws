@@ -56,10 +56,12 @@ def request_hire(
     limits=None,
     order=None,
     admin_id=None,
+    send=True,
 ):
     """Create the pending hire for request_id (once) and send it to Artha after commit.
 
     Returns (hire, created). Calling it again with the same request_id returns the first row.
+    send=False leaves sending to the caller (send_in_background for a batch) or the sync job.
     """
     from apps.agents.models import ArthaAgentHire
 
@@ -80,9 +82,77 @@ def request_hire(
             assigned_by_admin_id=admin_id,
         ),
     )
-    if created:
+    if created and send:
         transaction.on_commit(lambda: _start(hire.pk))
     return hire, created
+
+
+def send_in_background(hire_ids):
+    """After commit, send a batch of hires one by one in a single thread (not one thread each)."""
+    hire_ids = list(hire_ids)
+
+    def run():
+        for hire_id in hire_ids:
+            _send_in_thread(hire_id)
+
+    if hire_ids:
+        transaction.on_commit(
+            lambda: threading.Thread(target=run, daemon=False, name="artha-hire-batch").start()
+        )
+
+
+GRANT_MAX_AGENTS = 500
+
+
+def grant_hires(agents, artha_agent_ids, days, source, batch_id, admin_id=None):
+    """Give AI agents to many insurance agents (admin grant or free trial). Idempotent per batch.
+
+    Skips an agent that already has that AI agent active or waiting, so nobody is charged twice.
+    Returns (created hires, [(agent, artha_agent_id, reason)] skipped).
+    """
+    from apps.agents.models import ArthaAgentHire
+
+    held = set(
+        ArthaAgentHire.objects.filter(
+            agent__in=agents, artha_agent_id__in=artha_agent_ids, status__in=("pending", "active")
+        ).values_list("agent_id", "artha_agent_id")
+    )
+    created, skipped = [], []
+    with transaction.atomic():
+        for agent in agents:
+            for artha_id in artha_agent_ids:
+                if (agent.pk, artha_id) in held:
+                    skipped.append((agent, artha_id, "already has it"))
+                    continue
+                hire, new = request_hire(
+                    agent, artha_id, days, source, f"grant-{batch_id}-{agent.pk}-{artha_id}",
+                    admin_id=admin_id, send=False,
+                )
+                if new:
+                    created.append(hire)
+                else:
+                    skipped.append((agent, artha_id, "already given in this batch"))
+        send_in_background(h.pk for h in created)
+    return created, skipped
+
+
+def wholesale_estimate(artha_agent_ids, days, agent_count, me=None):
+    """What the grant costs Padosi's Artha wallet: {per_agent:{id:price}, total, billing, balance}."""
+    me = me or artha_client.me() or {}
+    plans = me.get("plans") or []
+    prices = {a.get("id"): a.get("monthlyPrice") for a in me.get("agents") or []}
+    per_agent = {
+        artha_id: _period_price(float(prices[artha_id]), days, plans) if prices.get(artha_id) else None
+        for artha_id in artha_agent_ids
+    }
+    known = [p for p in per_agent.values() if p is not None]
+    return {
+        "per_agent": per_agent,
+        "total": sum(known) * agent_count,
+        "missing": [k for k, v in per_agent.items() if v is None],
+        "billing": bool(me.get("billingEnabled", True)),
+        "balance": me.get("walletBalance"),
+    }
 
 
 def _start(hire_id):
@@ -538,6 +608,50 @@ def my_agents(agent):
     return list(latest.values())
 
 
+USAGE_LABELS = {"dailyLeads": "Leads today", "cycleLeads": "Leads this cycle", "callMinutes": "Call minutes"}
+LIMIT_FOR_USAGE = {"dailyLeads": "dailyLeads", "callMinutes": "callMinutes"}  # cycleLeads has no limit
+
+
+def usage_rows(usage):
+    """Artha usage {limits, used, period} -> [{label, used, limit}] for display."""
+    usage = usage if isinstance(usage, dict) else {}
+    used = usage.get("used") if isinstance(usage.get("used"), dict) else {}
+    limits = usage.get("limits") if isinstance(usage.get("limits"), dict) else {}
+    return [
+        {"label": USAGE_LABELS.get(key, key), "used": value, "limit": limits.get(LIMIT_FOR_USAGE.get(key, ""))}
+        for key, value in used.items()
+    ]
+
+
+def whatsapp_sessions(raw):
+    """Artha answers the customer's WhatsApp numbers as a list (connect answers one, or null)."""
+    if isinstance(raw, dict):
+        raw = [raw]
+    sessions = []
+    for s in raw or []:
+        if not isinstance(s, dict):
+            continue
+        qr = str(s.get("qrCode") or "")
+        sessions.append({
+            "id": s.get("id") or "",
+            "name": s.get("name") or "",
+            "status": s.get("status") or "unknown",
+            "phone": s.get("phone") or "",
+            # Only an image data URL may go into <img src>.
+            "qr": qr if qr.startswith("data:image/") else "",
+        })
+    return sessions
+
+
+def whatsapp_summary(sessions):
+    if not sessions:
+        return "not connected"
+    ready = [s for s in sessions if str(s["status"]).lower() in ("ready", "connected", "working")]
+    if ready:
+        return f"connected{' (' + ready[0]['phone'] + ')' if ready[0]['phone'] else ''}"
+    return str(sessions[0]["status"]).lower().replace("_", " ")
+
+
 def live_status(agent):
     """Usage per active hire and the WhatsApp connection, from Artha (cached 5 min)."""
     from apps.agents.models import ArthaCustomerLink
@@ -551,16 +665,62 @@ def live_status(agent):
         for hire in my_agents(agent):
             if hire.status == "active" and hire.artha_hire_id:
                 try:
-                    result["usage"][hire.artha_agent_id] = artha_client.hire_usage(hire.artha_hire_id)
+                    rows = usage_rows(artha_client.hire_usage(hire.artha_hire_id))
                 except ArthaError as exc:
                     logger.info("[Artha] usage of %s unavailable: %s", hire.artha_hire_id, exc)
+                    continue
+                result["usage"][hire.artha_agent_id] = [
+                    f"{r['label']}: {r['used']}" + (f" / {r['limit']}" if r["limit"] else "") for r in rows
+                ]
         link = ArthaCustomerLink.objects.filter(agent=agent).first()
         if link:
             try:
-                wa = artha_client.whatsapp_status(link.artha_customer_id) or {}
                 # Never send the QR to the agent's browser: the sales team shares it on a call.
-                result["whatsapp"] = {"status": wa.get("status") or "not connected"}
+                result["whatsapp"] = {
+                    "status": whatsapp_summary(whatsapp_sessions(artha_client.whatsapp_status(link.artha_customer_id)))
+                }
             except ArthaError as exc:
                 logger.info("[Artha] WhatsApp status unavailable: %s", exc)
     cache.set(key, result, 5 * 60)
     return result
+
+
+# ── admin settings ──
+
+WALLET_ALERT_SETTING_KEY = "ai_agents_wallet_alert"
+DEFAULT_WALLET_ALERT = 5000
+
+
+def wallet_alert():
+    from apps.home.models import SiteSetting
+
+    try:
+        return max(0, int(SiteSetting.get_value(WALLET_ALERT_SETTING_KEY, DEFAULT_WALLET_ALERT)))
+    except (TypeError, ValueError):
+        return DEFAULT_WALLET_ALERT
+
+
+def clean_pricing(raw):
+    """Validate an admin pricing override (same shape as Artha's catalog). Raises ValueError."""
+    if not isinstance(raw, dict):
+        raise ValueError("Pricing must be a JSON object with 'agents' and 'plans'.")
+    agents, plans = raw.get("agents"), raw.get("plans")
+    if not isinstance(agents, list) or not isinstance(plans, list) or not agents or not plans:
+        raise ValueError("Both 'agents' and 'plans' need at least one entry.")
+    clean_agents = []
+    for a in agents:
+        if not isinstance(a, dict) or a.get("id") not in artha_client.ARTHA_AGENT_IDS:
+            raise ValueError(f"Unknown agent id in {a!r}. Use: {', '.join(sorted(artha_client.ARTHA_AGENT_IDS))}.")
+        price = a.get("monthlyPrice")
+        if not isinstance(price, (int, float)) or not 0 < price <= 1000000:
+            raise ValueError(f"monthlyPrice of {a['id']} must be a number from 1 to 1000000.")
+        clean_agents.append({"id": a["id"], "monthlyPrice": price})
+    clean_plans = []
+    for p in plans:
+        days, discount = (p or {}).get("days"), (p or {}).get("discountPct", 0)
+        if not isinstance(days, int) or not 1 <= days <= 3650:
+            raise ValueError(f"days must be a whole number from 1 to 3650 in {p!r}.")
+        if not isinstance(discount, (int, float)) or not 0 <= discount <= 90:
+            raise ValueError(f"discountPct must be 0 to 90 in {p!r}.")
+        clean_plans.append({"label": str(p.get("label") or f"{days} days")[:50], "days": days, "discountPct": discount})
+    return {"agents": clean_agents, "plans": clean_plans}

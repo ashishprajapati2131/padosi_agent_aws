@@ -1,0 +1,42 @@
+<div class="card mb-3"><div class="card-body">
+    <form method="get" class="row g-2 align-items-end">
+        <input type="hidden" name="tab" value="orders">
+        <div class="col-md-4"><label class="form-label" for="o-q">Search</label>
+            <input id="o-q" type="text" name="q" value="{{ filters.q }}" class="form-control form-control-sm" placeholder="Order id, payment id, agent name or id"></div>
+        <div class="col-md-3"><label class="form-label" for="o-status">Status</label>
+            <select id="o-status" name="status" class="form-select form-select-sm"><option value="">All</option>
+            {% for value, label in status_choices %}<option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+        <div class="col-md-2"><button type="submit" class="btn btn-primary btn-sm w-100">Filter</button></div>
+    </form>
+    <p class="aia-small mt-2 mb-0">Online AI agent purchases (self-hire ON). A <b>pending</b> order whose money was taken but never confirmed (tab closed, webhook missed) can be recovered: paste its Razorpay payment id; it is checked with Razorpay (captured, right order, right amount) before the agent is hired.</p>
+</div></div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-hover mb-0" style="font-size:13px;">
+            <thead><tr><th>Order</th><th>Insurance agent</th><th>AI agent / plan</th><th>Amount</th><th>Status</th><th>Hire</th><th>Recover</th></tr></thead>
+            <tbody>
+            {% for o in page_obj %}
+            <tr>
+                <td><code>{{ o.razorpay_order_id }}</code><div class="aia-small">{{ o.created_at|date:"d M Y H:i" }}</div></td>
+                <td>{% if o.agent %}<a href="{% url 'admin_agents_manage' id=o.agent_id %}">{{ o.agent.fullname }}</a><div class="aia-small">#{{ o.agent_id }}</div>{% else %}<span class="text-danger">deleted</span>{% endif %}</td>
+                <td><code>{{ o.artha_agent_id }}</code> · {{ o.plan_label|default:"" }} ({{ o.days }} d)</td>
+                <td>₹{% widthratio o.amount_paise 100 1 %}</td>
+                <td>{% if o.status == 'paid' %}<span class="badge bg-success">Paid</span>{% elif o.status == 'failed' %}<span class="badge bg-danger">Failed</span>{% else %}<span class="badge bg-warning text-dark">Pending</span>{% endif %}
+                    {% if o.razorpay_payment_id %}<div class="aia-small">{{ o.razorpay_payment_id }}</div>{% endif %}
+                    {% if o.error %}<div class="aia-small text-danger">{{ o.error }}</div>{% endif %}</td>
+                <td>{% for h in o.hires.all %}<a href="{% url 'admin_ai_agents_detail' hire_id=h.pk %}">#{{ h.pk }} {{ h.get_status_display }}</a>{% empty %}—{% endfor %}</td>
+                <td>{% if o.status != 'paid' %}
+                    <form method="post" action="{% url 'admin_ai_agents_order_verify' order_id=o.pk %}" class="d-flex gap-1">{% csrf_token %}
+                        <input type="hidden" name="tab" value="orders">
+                        <label class="visually-hidden" for="pay-{{ o.pk }}">Razorpay payment id</label>
+                        <input id="pay-{{ o.pk }}" name="payment_id" class="form-control form-control-sm" placeholder="pay_..." required maxlength="100" style="width:150px;">
+                        <button class="btn btn-outline-primary btn-sm" type="submit">Verify</button></form>
+                    {% else %}—{% endif %}</td>
+            </tr>
+            {% empty %}<tr><td colspan="7" class="text-center text-muted py-4">No AI agent orders yet.</td></tr>{% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% include 'admin/ai_agents/_pager.html' %}
+</div>

@@ -1,0 +1,45 @@
+{% extends 'admin/base.html' %}
+
+{% block title %}Review: give AI agents — PadosiAgent Admin{% endblock %}
+{% block breadcrumb %}<a href="{% url 'admin_ai_agents' %}?tab=grant">AI Agents</a> &rsaquo; Review{% endblock %}
+
+{% block content %}
+<div class="card mb-3"><div class="card-body">
+    <h5 class="fw-bold">Give {{ labels|join:", " }} for {{ days }} days {% if source == 'trial' %}as a free trial{% else %}(admin grant){% endif %}</h5>
+    <ul style="font-size:14px;">
+        <li><b>{{ rows|length }}</b> insurance agent(s) selected, <b>{{ new_pairs }}</b> new AI agent hire(s) will be created.</li>
+        {% if estimate %}
+            {% if not estimate.billing %}<li>Artha billing is in <b>test mode</b>: these hires are free right now.</li>
+            {% else %}<li>Estimated charge to Padosi's Artha wallet: <b>₹{{ estimate.total }}</b>
+                (per agent: {% for id, price in estimate.per_agent.items %}{{ id }} ₹{{ price|default:"?" }}{% if not forloop.last %}, {% endif %}{% endfor %}).
+                Wallet now: ₹{{ estimate.balance }}.
+                {% if estimate.balance is not None and estimate.total > estimate.balance %}<b class="text-danger">Not enough balance: hires beyond it will fail until you top up.</b>{% endif %}</li>{% endif %}
+        {% else %}<li class="text-muted">Cost estimate not available (Artha not reachable or not set up).</li>{% endif %}
+        {% if not_found %}<li class="text-danger">Not found, ignored: {{ not_found|join:", " }}</li>{% endif %}
+    </ul>
+    <form method="post" action="{% url 'admin_ai_agents_grant' %}" class="d-flex gap-2">
+        {% csrf_token %}
+        {% for id in artha_ids %}<input type="hidden" name="artha_agent_ids" value="{{ id }}">{% endfor %}
+        {% for id in agent_ids %}<input type="hidden" name="agent_ids" value="{{ id }}">{% endfor %}
+        <input type="hidden" name="days" value="{{ days }}">
+        <input type="hidden" name="kind" value="{{ source }}">
+        <input type="hidden" name="batch_id" value="{{ batch_id }}">
+        <input type="hidden" name="confirm" value="1">
+        <input type="hidden" name="tab" value="grant">
+        <button type="submit" class="btn btn-primary" {% if not new_pairs %}disabled{% endif %}>Confirm and give {{ new_pairs }}</button>
+        <a href="{% url 'admin_ai_agents' %}?tab=grant" class="btn btn-outline-secondary">Back</a>
+    </form>
+</div></div>
+
+<div class="card">
+    <div class="table-responsive">
+        <table class="table table-sm mb-0" style="font-size:13px;">
+            <thead><tr><th>Insurance agent</th><th>Mobile</th><th>Gets</th><th>Skipped (already has it)</th></tr></thead>
+            {% for r in rows %}
+            <tr><td><a href="{% url 'admin_agents_manage' id=r.agent.pk %}">{{ r.agent.fullname }}</a> <span class="aia-small">#{{ r.agent.pk }}</span></td>
+                <td>{{ r.agent.mobile }}</td><td>{{ r.gets|join:", "|default:"—" }}</td><td class="text-muted">{{ r.has|join:", "|default:"" }}</td></tr>
+            {% endfor %}
+        </table>
+    </div>
+</div>
+{% endblock %}

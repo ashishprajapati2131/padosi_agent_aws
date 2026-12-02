@@ -1,0 +1,66 @@
+<div class="row g-3">
+<div class="col-lg-6">
+    <div class="card mb-3"><div class="card-body">
+        <h6 class="fw-bold">How insurance agents get AI agents</h6>
+        <p style="font-size:13px;">Now: <b>{% if self_hire_on %}they hire and pay online themselves{% else %}they send a request and our sales team assigns{% endif %}</b>. Admins can always assign from an agent's page or the Requests tab.</p>
+        <form method="post" action="{% url 'admin_ai_agents_settings_save' %}" class="d-flex gap-2">{% csrf_token %}
+            <input type="hidden" name="section" value="self_hire">
+            {% if self_hire_on %}<input type="hidden" name="enabled" value="0"><button class="btn btn-outline-danger btn-sm" type="submit">Turn self-hire OFF</button>
+            {% else %}<input type="hidden" name="enabled" value="1"><button class="btn btn-success btn-sm" type="submit" onclick="return confirm('Let every insurance agent hire and pay for AI agents online?');">Turn self-hire ON</button>{% endif %}
+        </form>
+    </div></div>
+
+    <div class="card mb-3"><div class="card-body">
+        <h6 class="fw-bold">Artha connection</h6>
+        <table class="table table-sm" style="font-size:13px;">
+            <tr><th>Server</th><td><code>{{ base_url }}</code> <span class="aia-small">(ARTHA_BASE_URL)</span></td></tr>
+            <tr><th>Partner key</th><td>{% if key_set %}<span class="badge bg-success">set</span>{% else %}<span class="badge bg-danger">missing</span>{% endif %} <span class="aia-small">(ARTHA_PARTNER_KEY in the server .env; never stored in the database)</span></td></tr>
+        </table>
+        <div class="d-flex gap-2 flex-wrap">
+            <form method="post" action="{% url 'admin_ai_agents_settings_save' %}">{% csrf_token %}<input type="hidden" name="section" value="test">
+                <button class="btn btn-outline-primary btn-sm" type="submit">Test connection</button></form>
+            <form method="post" action="{% url 'admin_ai_agents_sync' %}">{% csrf_token %}<input type="hidden" name="action" value="sync">
+                <button class="btn btn-outline-primary btn-sm" type="submit">Sync now</button></form>
+            <form method="post" action="{% url 'admin_ai_agents_sync' %}" onsubmit="return confirm('Send every failed hire to Artha again? Each one that goes through is charged to the wallet.');">{% csrf_token %}<input type="hidden" name="action" value="retry_failed">
+                <button class="btn btn-outline-danger btn-sm" type="submit">Retry all failed</button></form>
+        </div>
+        <p class="aia-small mt-2 mb-0">Sync also runs on its own every 10 minutes: it sends waiting hires and pulls status and expiry changes from Artha.</p>
+    </div></div>
+
+    <div class="card"><div class="card-body">
+        <h6 class="fw-bold">Low wallet alert</h6>
+        <form method="post" action="{% url 'admin_ai_agents_settings_save' %}" class="d-flex gap-2 align-items-end">{% csrf_token %}
+            <input type="hidden" name="section" value="wallet_alert">
+            <div><label class="form-label" for="w-alert">Warn when the Artha wallet is below (₹)</label>
+                <input id="w-alert" type="number" min="0" name="wallet_alert" value="{{ wallet_alert }}" class="form-control form-control-sm" style="width:140px;"></div>
+            <button class="btn btn-primary btn-sm" type="submit">Save</button>
+        </form>
+    </div></div>
+</div>
+
+<div class="col-lg-6">
+    <div class="card mb-3"><div class="card-body">
+        <h6 class="fw-bold">Prices insurance agents pay <span class="badge bg-light text-dark border">{{ pricing_source }}</span></h6>
+        <p class="aia-small">Shown on the dashboard while self-hire is ON. GST (18%) is added at checkout.</p>
+        <div class="table-responsive"><table class="table table-sm" style="font-size:12px;">
+            <thead><tr><th>AI agent</th><th>Plans (price + GST = total)</th></tr></thead>
+            {% for label, options in price_table %}
+            <tr><td>{{ label }}</td><td>{% for o in options %}{{ o.label }} ({{ o.days }} d): ₹{{ o.price }} → <b>₹{{ o.total }}</b>{% if not forloop.last %}<br>{% endif %}{% empty %}<span class="text-muted">no price: "Hire" sends a request</span>{% endfor %}</td></tr>
+            {% endfor %}
+        </table></div>
+    </div></div>
+
+    <div class="card"><div class="card-body">
+        <h6 class="fw-bold">Padosi's own prices (optional)</h6>
+        <p class="aia-small">Leave empty to use Artha's catalog. Otherwise JSON like
+            <code>{"agents":[{"id":"sales","monthlyPrice":2999}],"plans":[{"label":"Monthly","days":30,"discountPct":0},{"label":"Annual","days":365,"discountPct":17}]}</code>.
+            Agent ids: google, calling, whatsapp, social, sales, crm, team. An agent left out has no price.</p>
+        <form method="post" action="{% url 'admin_ai_agents_settings_save' %}">{% csrf_token %}
+            <input type="hidden" name="section" value="pricing">
+            <label class="visually-hidden" for="p-json">Prices JSON</label>
+            <textarea id="p-json" name="pricing" rows="10" class="form-control form-control-sm" style="font-family:monospace;font-size:12px;">{{ pricing_override }}</textarea>
+            <button class="btn btn-primary btn-sm mt-2" type="submit">Save prices</button>
+        </form>
+    </div></div>
+</div>
+</div>

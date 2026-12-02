@@ -1,0 +1,57 @@
+<div class="card mb-3">
+    <div class="card-body">
+        <form method="get" class="row g-2 align-items-end">
+            <input type="hidden" name="tab" value="hires">
+            <div class="col-md-3"><label class="form-label" for="f-q">Search</label>
+                <input id="f-q" type="text" name="q" value="{{ filters.q }}" class="form-control form-control-sm" placeholder="Name, email, mobile, agent id"></div>
+            <div class="col-md-2"><label class="form-label" for="f-status">Status</label>
+                <select id="f-status" name="status" class="form-select form-select-sm"><option value="">All</option>
+                {% for value, label in status_choices %}<option value="{{ value }}" {% if filters.status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+            <div class="col-md-2"><label class="form-label" for="f-agent">AI agent</label>
+                <select id="f-agent" name="agent" class="form-select form-select-sm"><option value="">All</option>
+                {% for value, label in agent_choices %}<option value="{{ value }}" {% if filters.agent == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+            <div class="col-md-2"><label class="form-label" for="f-source">Source</label>
+                <select id="f-source" name="source" class="form-select form-select-sm"><option value="">All</option>
+                {% for value, label in source_choices %}<option value="{{ value }}" {% if filters.source == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></div>
+            <div class="col-md-1"><label class="form-label d-block" for="f-exp">Expiring</label>
+                <input id="f-exp" type="checkbox" name="expiring" value="1" {% if filters.expiring == '1' %}checked{% endif %}> 7 d</div>
+            <div class="col-md-1"><button type="submit" class="btn btn-primary btn-sm w-100">Filter</button></div>
+            <div class="col-md-1"><a href="?tab=hires" class="btn btn-outline-secondary btn-sm w-100">Reset</a></div>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header bg-white py-3 d-flex align-items-center">
+        <h6 class="m-0 fw-bold">AI agent hires ({{ page_obj.paginator.count }})</h6>
+        <a class="btn btn-outline-secondary btn-sm ms-auto" href="?tab=hires&export=csv&q={{ filters.q|urlencode }}&status={{ filters.status }}&agent={{ filters.agent }}&source={{ filters.source }}&expiring={{ filters.expiring }}"><i class="fa-solid fa-file-csv me-1"></i>Export CSV</a>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-hover mb-0">
+            <thead><tr><th>Insurance agent</th><th>AI agent</th><th>Source</th><th>Status</th><th>Valid until</th><th>Limits</th><th></th></tr></thead>
+            <tbody>
+            {% for h in page_obj %}
+                <tr>
+                    <td><a href="{% url 'admin_agents_manage' id=h.agent_id %}" style="font-weight:600;font-size:13px;">{{ h.agent.fullname }}</a>
+                        <div class="aia-small">#{{ h.agent_id }} · {{ h.agent.mobile }}</div></td>
+                    <td>{{ h.display_name }} <div class="aia-small">{{ h.days }} days</div></td>
+                    <td>{{ h.get_source_display }}</td>
+                    <td>
+                        {% if h.status == 'active' %}<span class="badge bg-success">Active</span>
+                        {% elif h.status == 'pending' %}<span class="badge bg-warning text-dark">Pending</span>
+                        {% elif h.status == 'failed' %}<span class="badge bg-danger">Failed</span>
+                        {% else %}<span class="badge bg-secondary">{{ h.get_status_display }}</span>{% endif %}
+                        {% if h.error %}<div class="aia-small text-danger" style="max-width:220px;">{{ h.error|truncatechars:90 }}</div>{% endif %}
+                    </td>
+                    <td style="font-size:13px;">{{ h.ends_at|date:"d M Y"|default:"—" }}</td>
+                    <td style="font-size:12px;">{% for k, v in h.limits.items %}{{ k }}: {{ v }}<br>{% empty %}—{% endfor %}</td>
+                    <td><a href="{% url 'admin_ai_agents_detail' hire_id=h.pk %}" class="btn btn-outline-primary btn-sm">Open</a></td>
+                </tr>
+            {% empty %}
+                <tr><td colspan="7" class="text-center text-muted py-4">No AI agent hires match. Assign one from an agent's page or a request.</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% include 'admin/ai_agents/_pager.html' %}
+</div>

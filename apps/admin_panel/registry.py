@@ -190,6 +190,10 @@ ROUTE_PERMISSIONS = {
     "admin_ai_agents_action": "ai_agents",
     "admin_ai_agents_sales_config": "ai_agents",
     "admin_ai_agents_whatsapp": "ai_agents",
+    "admin_ai_agents_sync": "ai_agents",
+    "admin_ai_agents_settings_save": "ai_agents",
+    "admin_ai_agents_order_verify": "ai_agents",
+    "admin_ai_agents_grant": "ai_agents",
     # ── Reviews ───────────────────────────────────────────────────
     "admin_reviews_index": "reviews",
     "admin_reviews_toggle_approval": "reviews",

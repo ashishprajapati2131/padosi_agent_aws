@@ -333,6 +333,30 @@
   ],
   "name": "admin_ai_agents_assign"
  },
+ "admin/ai-agents/grant/": {
+  "access": [
+   "ai_agents"
+  ],
+  "name": "admin_ai_agents_grant"
+ },
+ "admin/ai-agents/orders/<int:order_id>/verify/": {
+  "access": [
+   "ai_agents"
+  ],
+  "name": "admin_ai_agents_order_verify"
+ },
+ "admin/ai-agents/settings/": {
+  "access": [
+   "ai_agents"
+  ],
+  "name": "admin_ai_agents_settings_save"
+ },
+ "admin/ai-agents/sync/": {
+  "access": [
+   "ai_agents"
+  ],
+  "name": "admin_ai_agents_sync"
+ },
  "admin/ajax/blacklist/approve/": {
   "access": [
    "approvals_awaiting_verification",
