@@ -2764,12 +2764,12 @@ class RegistrationLead(models.Model):
 class ArthaCustomerLink(models.Model):
     """The one Artha customer (externalId "padosi-agent-<id>") of an insurance agent."""
 
-    agent = models.OneToOneField(Agent, on_delete=models.CASCADE, related_name='artha_customer')
+    agent = models.OneToOneField(Agent, on_delete=models.CASCADE, related_name='artha_customer', db_constraint=False)
     artha_customer_id = models.CharField(max_length=36, unique=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        db_table = 'artha_customer_links'
+        db_table = 'artha_customers'
 
     def __str__(self):
         return f'agent #{self.agent_id} -> {self.artha_customer_id}'
@@ -2788,7 +2788,7 @@ class AiAgentOrder(models.Model):
     )
 
     razorpay_order_id = models.CharField(max_length=100, unique=True)
-    agent = models.ForeignKey(Agent, on_delete=models.SET_NULL, null=True, related_name='ai_agent_orders')
+    agent = models.ForeignKey(Agent, on_delete=models.SET_NULL, null=True, related_name='ai_agent_orders', db_constraint=False)
     artha_agent_id = models.CharField(max_length=20)
     plan_label = models.CharField(max_length=50, blank=True, default='')
     days = models.PositiveIntegerField()
@@ -2800,7 +2800,7 @@ class AiAgentOrder(models.Model):
     error = models.TextField(blank=True, default='')
 
     class Meta:
-        db_table = 'ai_agent_orders'
+        db_table = 'ai_agent_checkout_orders'
 
     def __str__(self):
         return f'{self.razorpay_order_id} ({self.status})'
@@ -2826,7 +2826,7 @@ class ArthaAgentHire(models.Model):
         ('admin', 'Admin'),
     )
 
-    agent = models.ForeignKey(Agent, on_delete=models.CASCADE, related_name='artha_hires')
+    agent = models.ForeignKey(Agent, on_delete=models.CASCADE, related_name='artha_hires', db_constraint=False)
     artha_agent_id = models.CharField(max_length=20)
     artha_hire_id = models.CharField(max_length=36, null=True, blank=True, db_index=True)
     request_id = models.CharField(max_length=100, unique=True)
@@ -2845,7 +2845,7 @@ class ArthaAgentHire(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        db_table = 'artha_agent_hires'
+        db_table = 'artha_hire_requests'
         ordering = ['-created_at']
         indexes = [models.Index(fields=['status', 'next_attempt_at'], name='artha_hire_status_next_idx')]
 

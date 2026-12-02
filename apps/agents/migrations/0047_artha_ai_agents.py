@@ -4,6 +4,9 @@ import django.db.models.deletion
 from django.db import migrations, models
 
 
+# Table names differ from the first deploy on purpose: that run created empty tables
+# (ai_agent_orders, artha_customer_links, artha_agent_hires) and then failed on a FK to the legacy
+# agents table, and MySQL cannot roll DDL back. New names avoid a clash; the old ones are unused.
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -25,10 +28,10 @@ class Migration(migrations.Migration):
                 ('created_at', models.DateTimeField(auto_now_add=True)),
                 ('fulfilled_at', models.DateTimeField(blank=True, null=True)),
                 ('error', models.TextField(blank=True, default='')),
-                ('agent', models.ForeignKey(null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='ai_agent_orders', to='agents.agent')),
+                ('agent', models.ForeignKey(null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='ai_agent_orders', db_constraint=False, to='agents.agent')),
             ],
             options={
-                'db_table': 'ai_agent_orders',
+                'db_table': 'ai_agent_checkout_orders',
             },
         ),
         migrations.CreateModel(
@@ -37,10 +40,10 @@ class Migration(migrations.Migration):
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
                 ('artha_customer_id', models.CharField(max_length=36, unique=True)),
                 ('created_at', models.DateTimeField(auto_now_add=True)),
-                ('agent', models.OneToOneField(on_delete=django.db.models.deletion.CASCADE, related_name='artha_customer', to='agents.agent')),
+                ('agent', models.OneToOneField(on_delete=django.db.models.deletion.CASCADE, related_name='artha_customer', db_constraint=False, to='agents.agent')),
             ],
             options={
-                'db_table': 'artha_customer_links',
+                'db_table': 'artha_customers',
             },
         ),
         migrations.CreateModel(
@@ -62,11 +65,11 @@ class Migration(migrations.Migration):
                 ('assigned_by_admin_id', models.IntegerField(blank=True, null=True)),
                 ('created_at', models.DateTimeField(auto_now_add=True)),
                 ('updated_at', models.DateTimeField(auto_now=True)),
-                ('agent', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='artha_hires', to='agents.agent')),
+                ('agent', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='artha_hires', db_constraint=False, to='agents.agent')),
                 ('order', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='hires', to='agents.aiagentorder')),
             ],
             options={
-                'db_table': 'artha_agent_hires',
+                'db_table': 'artha_hire_requests',
                 'ordering': ['-created_at'],
                 'indexes': [models.Index(fields=['status', 'next_attempt_at'], name='artha_hire_status_next_idx')],
             },
