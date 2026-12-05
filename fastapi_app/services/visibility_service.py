@@ -19,6 +19,7 @@ VISIBILITY_FIELDS = (
     "show_gallery",
     "show_contact_info",
     "show_social_links",
+    "show_license_number",
 )
 
 

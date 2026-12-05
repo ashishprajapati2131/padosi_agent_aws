@@ -1,13 +1,13 @@
 {% if profile.license_number and not profile.irdai_license_expired or profile.arn_number %}
 <div class="rac-license">
     {% if profile.license_number and not profile.irdai_license_expired %}
-    <span class="rac-license-item" title="IRDAI licence {{ profile.license_number }}">
+    <span class="rac-license-item" title="IRDAI licence{% if profile.show_license_number %} {{ profile.license_number }}{% endif %}">
         <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
             <path d="m9 12 2 2 4-4"/>
         </svg>
         <span class="rac-license-k">IRDAI</span>
-        <span class="rac-license-no">{{ profile.license_number }}</span>
+        <span class="rac-license-no">{% if profile.show_license_number %}{{ profile.license_number }}{% else %}Licensed{% endif %}</span>
     </span>
     {% endif %}
     {% if profile.arn_number %}

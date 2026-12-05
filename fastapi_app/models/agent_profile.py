@@ -59,6 +59,7 @@ class AgentProfile(Base):
     show_gallery = Column(Boolean, default=True, nullable=False)
     show_contact_info = Column(Boolean, default=True, nullable=False)
     show_social_links = Column(Boolean, default=True, nullable=False)
+    show_license_number = Column(Boolean, default=True, nullable=False)
     
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

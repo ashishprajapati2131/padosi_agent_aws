@@ -2026,6 +2026,17 @@
 
                     <div class="visibility-row">
                         <div style="display:flex; align-items:center; gap:12px;">
+                            <i class="fas fa-id-badge visibility-icon"></i>
+                            <div>
+                                <div class="visibility-title">IRDAI License Number</div>
+                                <div class="visibility-subtitle">Show your license number on your card and profile (off: shows "IRDAI Licensed" only)</div>
+                            </div>
+                        </div>
+                        <button type="button" class="toggle {% if profile.show_license_number %}on{% else %}off{% endif %}" aria-label="Show IRDAI license number" onclick="updateVisibility({{ agent.id }}, 'show_license_number', this)"></button>
+                    </div>
+
+                    <div class="visibility-row">
+                        <div style="display:flex; align-items:center; gap:12px;">
                             <i class="fas fa-users visibility-icon"></i>
                             <div>
                                 <div class="visibility-title">Client Base</div>

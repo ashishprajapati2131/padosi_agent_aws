@@ -293,6 +293,10 @@
           <button type="button" class="toggle {% if agent.show_claims_stats %}on{% else %}off{% endif %}" onclick="updateVisibility({{ agent.id }}, 'show_claims_stats', this)"></button>
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:#f8fafc;border-radius:8px;border:1px solid #edf3f8;margin-bottom:10px;">
+          <span style="font-size:14px;font-weight:500;">IRDAI License Number</span>
+          <button type="button" class="toggle {% if agent.show_license_number %}on{% else %}off{% endif %}" onclick="updateVisibility({{ agent.id }}, 'show_license_number', this)"></button>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:#f8fafc;border-radius:8px;border:1px solid #edf3f8;margin-bottom:10px;">
           <span style="font-size:14px;font-weight:500;">Client Base</span>
           <button type="button" class="toggle {% if agent.show_client_base %}on{% else %}off{% endif %}" onclick="updateVisibility({{ agent.id }}, 'show_client_base', this)"></button>
         </div>

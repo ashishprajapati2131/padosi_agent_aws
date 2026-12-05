@@ -998,6 +998,7 @@ class AgentProfile(models.Model):
     show_gallery = models.BooleanField(default=True)
     show_contact_info = models.BooleanField(default=True)
     show_social_links = models.BooleanField(default=True)
+    show_license_number = models.BooleanField(default=True)  # IRDAI number on the card and profile
 
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

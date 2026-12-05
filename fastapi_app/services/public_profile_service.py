@@ -123,7 +123,11 @@ class PublicProfileService:
         has_license_number = bool(profile.license_number) if profile else False
         
         if has_license_number:
-            certifications.append(f"IRDAI Certified Agent (License: {profile.license_number})")
+            certifications.append(
+                f"IRDAI Certified Agent (License: {profile.license_number})"
+                if getattr(profile, "show_license_number", True)
+                else "IRDAI Certified Agent"
+            )
             
         for t in timelines:
             event_type = t.event_type.strip().lower() if t.event_type else ""

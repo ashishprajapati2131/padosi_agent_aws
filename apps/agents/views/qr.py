@@ -960,7 +960,7 @@ def agent_card_vcf_download(request, slug):
     pincode = (
         getattr(agent, "agent_pincode", "") or getattr(profile, "pincode", "") or ""
     )
-    license_no = getattr(profile, "license_number", "") or ""
+    license_no = (getattr(profile, "license_number", "") or "") if getattr(profile, "show_license_number", True) else ""
 
     state_code = getattr(profile, "state_code", "gj")
     agent_slug = (

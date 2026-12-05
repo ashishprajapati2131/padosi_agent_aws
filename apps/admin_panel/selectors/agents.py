@@ -36,7 +36,7 @@ def fetch_agent_detail(agent_id):
             ap.address, ap.license_number, ap.experience_years, ap.office_address, ap.pan_number, ap.profile_photo_path,
             ap.is_profile_visible, ap.is_card_visible, ap.show_certificates, ap.show_achievements, ap.show_reviews,
             ap.show_experience, ap.show_claims_stats, ap.show_client_base, ap.show_ratings,
-            ap.show_languages, ap.show_gallery, ap.show_contact_info, ap.show_social_links,
+            ap.show_languages, ap.show_gallery, ap.show_contact_info, ap.show_social_links, ap.show_license_number,
             ap.license_valid_till, ap.arn_number, ap.euin_number, ap.investment_valid_till, ap.investment_types,
             s.selected_plan, s.expires_at,
             (SELECT AVG(rating) FROM agent_reviews WHERE agent_id = a.id AND is_approved = 1) as avg_rating,

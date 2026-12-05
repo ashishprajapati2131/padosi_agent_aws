@@ -1400,7 +1400,7 @@
                             {% if experience_years %}<span class="meta-sep" aria-hidden="true">•</span>{% endif %}
                             <span class="meta-item" title="IRDAI Registration Number">
                                 <i class="fas fa-id-badge" style="color: var(--pa-emerald);" aria-hidden="true"></i>
-                                <span>IRDAI: {{ profile.license_number }}</span>
+                                <span>{% if profile.show_license_number %}IRDAI: {{ profile.license_number }}{% else %}IRDAI Licensed{% endif %}</span>
                             </span>
                             {% endif %}
 

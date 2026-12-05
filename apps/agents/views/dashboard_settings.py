@@ -161,6 +161,7 @@ def agent_update_visibility(request):
         "show_gallery",
         "show_contact_info",
         "show_social_links",
+        "show_license_number",
     ]
     if field not in valid_fields:
         return JsonResponse({"success": False, "message": "Invalid field"})

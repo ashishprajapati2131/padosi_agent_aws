@@ -582,7 +582,7 @@
                         </div>
                     </div>
                     <div class="license-details">
-                        <div><span class="label">License No:</span> {{ profile.license_number }}</div>
+                        {% if profile.show_license_number %}<div><span class="label">License No:</span> {{ profile.license_number }}</div>{% endif %}
                         {% if profile.license_valid_till %}
                             <div class="text-muted small"><span class="label">Valid till:</span> {{ profile.license_valid_till|date:"d M Y" }}{% if profile.irdai_license_expired %} · <span class="text-danger fw-semibold">License expired</span>{% endif %}</div>
                         {% elif profile.irdai_license_expired %}

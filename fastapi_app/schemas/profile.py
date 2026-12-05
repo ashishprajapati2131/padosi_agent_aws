@@ -294,6 +294,7 @@ class CareerTimelineWriteRequest(BaseModel):
 
 
 class VisibilityState(BaseModel):
+    show_license_number: bool = True
     show_certificates: bool = True
     show_achievements: bool = True
     show_reviews: bool = True
