@@ -83,7 +83,7 @@ def report_input_links():
     """Registration link and the dynamic "Talk to sales" QR link (same in every report and on the Stall Desk)."""
     from django.urls import reverse
 
-    return {"regUrl": site_url() + reverse("agents:agent_register_step1"),
+    return {"regUrl": site_url() + reverse("agents:agent_registration"),
             "salesQrUrl": site_url() + reverse("qr_link_open", args=[sales_qr().code])}
 
 

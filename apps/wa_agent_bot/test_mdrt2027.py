@@ -355,7 +355,7 @@ class MdrtFullReportTests(TestCase):
         self.assertEqual((a["plans"][0]["name"], a["plans"][0]["features"]["Social Media"]), ("Starter", False))
         self.assertTrue(a["plans"][1]["features"]["Social Media"])
         self.assertEqual((a["stall"], a["cur"]), ("Stall 12, Hall B", "ZM Club"))
-        self.assertIn("/agent-register-step1/", a["regUrl"])
+        self.assertTrue(a["regUrl"].endswith("/agent-registration/"))
         self.assertIn("/go/", a["salesQrUrl"])
         self.assertEqual(a["salesQrUrl"], b["salesQrUrl"])
         self.assertEqual(QrLink.objects.count(), 1)
