@@ -885,17 +885,20 @@ main{padding:22px 0 64px}
           if (!t.needed) return [empty('Your WhatsApp number sends normal messages, so no template is needed.')];
           const chosen = t.selected;
           const cards = t.templates.map(x => {
-            const count = Math.max(0, ...[...x.body.matchAll(/\{\{(\d+)\}\}/g)].map(m => Number(m[1])));
+            const count = x.vars.length;
             const same = chosen && chosen.name === x.name && chosen.language === x.language;
-            const values = Array.from({ length: count }, (_, i) => el('input', { type: 'text', maxlength: 200, 'aria-label': `Value for ${slot(i + 1)}`,
-              placeholder: slot(i + 1), value: (same && chosen.params[i]) || (i === 0 ? slot('name') : '') }));
+            const values = x.vars.map((v, i) => el('input', { type: 'text', maxlength: 200, 'aria-label': `Value for ${slot(v)}`,
+              placeholder: slot(v), value: (same && chosen.params[i]) || (i === 0 ? slot('name') : '') }));
+            // Artha cannot fill a photo, video or document header for each lead, so such a template cannot open a chat.
+            const media = x.headerFormat !== 'NONE' && x.headerFormat !== 'TEXT';
             return el('article', { class: 'desk-card' },
               el('div', { class: 'work-top' }, el('b', { text: x.name }), same ? statusTag('In use', 'working') : el('span', { class: 'kpi-sub', text: `${x.category.toLowerCase()} · ${x.language}` })),
               el('p', { class: 'muted', text: x.body }),
               count ? el('div', { class: 'desk-row' }, values) : null,
               count ? el('small', { class: 'kpi-sub', text: `Write ${slot('name')} where the lead’s name should go.` }) : null,
-              el('div', null, doBtn(same ? 'Save values' : 'Use for first messages', 'btn-primary',
-                () => act('pick_template', { name: x.name, language: x.language, params: values.map(v => v.value.trim() || '-') }))));
+              media ? el('small', { class: 'kpi-sub', text: `Has a ${x.headerFormat.toLowerCase()} header, so it cannot be used for first messages.` })
+                : el('div', null, doBtn(same ? 'Save values' : 'Use for first messages', 'btn-primary',
+                  () => act('pick_template', { name: x.name, language: x.language, params: values.map(v => v.value.trim() || '-') }))));
           });
           return [
             el('div', { class: 'alert' }, icon('alert', 16), el('span', { text: 'WhatsApp lets a business start a chat only with a template Meta approved. Arjun sends the one you pick here to every new lead; once a lead writes back, chats are free for 24 hours.' })),
