@@ -3,6 +3,7 @@ from django.views.decorators.csrf import csrf_exempt
 from .views import ai_agents as ai_agents_views
 from .views import ai_pipeline as ai_pipeline_views
 from .views import ai_desks as ai_desk_views
+from .views import mail_relay as mail_relay_views
 from .views import registration, auth, dashboard, gbp as gbp_views, bio_generator, favorites, participants, career_timeline as career_timeline_views, qr as qr_views, analytics as analytics_views, renewal as renewal_views, quick_registration
 
 
@@ -75,6 +76,8 @@ urlpatterns = [
     path('agent/api/ai-pipeline/stop/', ai_pipeline_views.ai_pipeline_stop, name='ai_pipeline_stop'),
     path('agent/api/ai-pipeline/agent/', ai_pipeline_views.ai_pipeline_agent, name='ai_pipeline_agent'),
     path('agent/api/ai-pipeline/search/', ai_pipeline_views.ai_pipeline_search, name='ai_pipeline_search'),
+    # Artha's host blocks SMTP: it sends its customers' emails through this relay (token-protected).
+    path('artha/mail-relay/', mail_relay_views.artha_mail_relay, name='artha_mail_relay'),
     path('agent/api/desk/<slug:name>/do/<slug:action>/', ai_desk_views.desk_action, name='desk_action'),
     path('agent/api/desk/<slug:name>/<slug:part>/', ai_desk_views.desk_data, name='desk_data'),
     path('agent/log-activity/', dashboard.agent_log_trial_activity, name='agent_log_trial_activity'),

@@ -638,6 +638,7 @@ OPENROUTER_API_KEY=
 # Artha AI agents (apps/agents/services/artha_client.py); env only, never SiteSetting
 ARTHA_BASE_URL=http://localhost:2785
 ARTHA_PARTNER_KEY=
+ARTHA_MAIL_RELAY_TOKEN=   # /artha/mail-relay/: Artha's SMTP mail goes out from our host; equals Artha's SMTP_RELAY_TOKEN
 ```
 
 ---
