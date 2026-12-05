@@ -670,6 +670,8 @@ def ai_agents_mailbox(request, hire_id):
     if not link:
         return redirect("admin_ai_agents_detail", hire_id=hire.pk)
     p = request.POST
+    if p.get("use_padosi"):
+        return _padosi_mailbox(request, hire, link)
     body = {
         k: p.get(k, "").strip()[:200]
         for k in ("host", "username", "password", "fromAddress", "fromName")
@@ -695,6 +697,41 @@ def ai_agents_mailbox(request, hire_id):
         f"agent #{hire.agent_id} from {body['fromAddress']} via {body['host']}",
     )
     messages.success(request, f"Mailbox connected: the sales agent now emails from {body['fromAddress']}.")
+    return redirect("admin_ai_agents_detail", hire_id=hire.pk)
+
+
+def _padosi_mailbox(request, hire, link):
+    """The agent's sales emails go out from our verified PadosiAgent sender, in the agent's name; leads'
+    replies go straight to the agent's own inbox. No agent password is needed and HTTPS is never blocked."""
+    api_key = getattr(settings, "BREVO_API_KEY", "").strip()
+    if not api_key:
+        messages.error(request, "BREVO_API_KEY is not set on this server, so PadosiAgent email cannot be used.")
+        return redirect("admin_ai_agents_detail", hire_id=hire.pk)
+    agent = hire.agent
+    body = {
+        "apiKey": api_key,
+        "fromAddress": getattr(settings, "BREVO_FROM_EMAIL", "noreply@padosiagent.com"),
+        "fromName": f"{agent.fullname or 'Your agent'} · PadosiAgent"[:100],
+    }
+    if agent.email:
+        body["replyTo"] = agent.email
+    try:
+        artha_client.connect_brevo_mailbox(link.artha_customer_id, body)
+    except ArthaError as exc:
+        messages.error(request, f"Mailbox not connected: {exc}")
+        return redirect("admin_ai_agents_detail", hire_id=hire.pk)
+    _log(
+        request,
+        "AI agent mailbox connected",
+        "ArthaAgentHire",
+        hire.pk,
+        f"agent #{hire.agent_id} via PadosiAgent email, replies to {agent.email or 'nobody'}",
+    )
+    messages.success(
+        request,
+        f"Connected for testing: the sales agent emails as {body['fromName']} from {body['fromAddress']}, "
+        f"at most 5 an hour; replies go to {agent.email or 'no inbox (the agent has no email)'}.",
+    )
     return redirect("admin_ai_agents_detail", hire_id=hire.pk)
 
 

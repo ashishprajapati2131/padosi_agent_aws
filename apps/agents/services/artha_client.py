@@ -17,7 +17,7 @@ from pathlib import Path
 import requests
 from django.core.cache import cache
 from dotenv.parser import parse_stream
-from requests.exceptions import RequestException
+from requests.exceptions import RequestException, Timeout
 
 logger = logging.getLogger(__name__)
 
@@ -171,7 +171,10 @@ def _request(method, path, params=None, json=None, auth=True, agent_key=None):
         )
     except RequestException as exc:
         _note_failure()
-        raise ArthaError(f"Artha is not reachable: {type(exc).__name__}") from exc
+        if isinstance(exc, Timeout):
+            # Render's free tier sleeps: the first call after a quiet spell can take about a minute.
+            raise ArthaError(f"Artha did not answer within {TIMEOUT} s (it may be waking up). Try again in a minute.") from exc
+        raise ArthaError(f"Artha is not reachable ({type(exc).__name__}): check ARTHA_BASE_URL, or try again in a minute.") from exc
     try:
         body = res.json()
     except ValueError:
@@ -273,6 +276,11 @@ def update_whatsapp_assistant(customer_id, body):
 def connect_mailbox(customer_id, body):
     """Artha tests the SMTP login before saving it; the password is kept only in Artha."""
     return _request("POST", f"partner/customers/{customer_id}/mailbox", json=body)
+
+
+def connect_brevo_mailbox(customer_id, body):
+    """Sales emails through our Brevo account over HTTPS (Artha's host blocks SMTP). Artha tests the key first."""
+    return _request("POST", f"partner/customers/{customer_id}/mailbox/brevo", json=body)
 
 
 # ── lead autopilot (the hired agents working one pipeline) ──

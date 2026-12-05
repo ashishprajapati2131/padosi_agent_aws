@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 
 from django.contrib.auth.models import User
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from apps.admin_panel.models import AdminActivityLog
 from apps.admin_panel.models.admin_auth import Admin
@@ -201,6 +201,24 @@ class AiAgentsAdminTests(_AdminBase):
         with patch(f"{CLIENT}.connect_mailbox", side_effect=ArthaError("SMTP login failed: bad")):
             resp = self.client.post(url, box, follow=True)
         self.assertContains(resp, "SMTP login failed")
+
+    @override_settings(BREVO_API_KEY="xkeysib-test-key", BREVO_FROM_EMAIL="noreply@padosiagent.com")
+    def test_padosi_email_sends_our_brevo_sender_with_replies_to_the_agent(self):
+        ArthaCustomerLink.objects.create(agent=self.agent, artha_customer_id="cust-1")
+        hire = ArthaAgentHire.objects.create(agent=self.agent, artha_agent_id="sales", days=30, source="admin",
+                                             request_id="admin-b", status="active", artha_hire_id="h-5")
+        self._login(self.sales)
+        with patch(f"{CLIENT}.connect_brevo_mailbox", return_value={"connected": True}) as connect,                 patch(f"{CLIENT}.connect_mailbox") as smtp:
+            self.client.post(f"/admin/ai-agents/{hire.pk}/mailbox/", {"use_padosi": "1"})
+        smtp.assert_not_called()
+        customer_id, body = connect.call_args.args
+        self.assertEqual(customer_id, "cust-1")
+        self.assertEqual(
+            (body["apiKey"], body["fromAddress"], body.get("replyTo")),
+            ("xkeysib-test-key", "noreply@padosiagent.com", self.agent.email or None),
+        )
+        log = AdminActivityLog.objects.filter(model_type="ArthaAgentHire", model_id=hire.pk).get()
+        self.assertNotIn("xkeysib", str(log.details) + log.action)
 
     def test_cloud_api_number_is_sent_to_artha_and_token_never_logged(self):
         ArthaCustomerLink.objects.create(agent=self.agent, artha_customer_id="cust-1")

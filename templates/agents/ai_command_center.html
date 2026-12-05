@@ -721,16 +721,27 @@ main{padding:22px 0 64px}
           doBtn('Reject', 'btn-danger', () => act('reject', { id: m.id }))));
     })) : empty('Nothing to approve. New messages appear here before they go out.')];
   }
-  async function chatsTab(channel, agentName) {
-    const rows = (await read('conversations')).filter(c => !channel || c.channel === channel);
+  // One chat per lead, like WhatsApp: what the AI team and you sent, what the lead answered, and a box to
+  // write yourself. Used for WhatsApp, email and all of Arjun's leads.
+  async function chatsTab(channel, emptyText) {
+    // A lead written to on WhatsApp and then by email has one chat holding both, so it shows on both tabs.
+    const rows = (await read('conversations')).filter(c => !channel || c.channel === channel || (c.thread || []).some(e => e.channel === channel));
+    const threads = [];
+    requestAnimationFrame(() => threads.forEach(t => (t.scrollTop = t.scrollHeight))); // newest at the bottom, in view
     return [rows.length ? el('div', { class: 'desk-grid' }, rows.map(c => {
       const [label, tone] = CHAT_STATUS[c.status] || [c.status, 'idle'];
+      const box = el('textarea', { 'aria-label': `Write to ${who(c.prospect)}`, maxlength: 4000, placeholder: 'Write your own message' });
       const set = (status, text) => (c.status === status ? null : doBtn(text, '', () => act('conversation', { id: c.id, status })));
+      const thread = el('div', { class: 'thread', style: 'max-height:340px' }, (c.thread || []).slice(-30).map(e =>
+        el('div', { class: `msg ${e.from === 'agent' ? 'agent' : 'prospect'}` }, e.text,
+          el('time', { text: [e.from === 'agent' ? 'Your AI team' : who(c.prospect), e.channel === 'email' ? 'Email' : e.channel === 'whatsapp' ? 'WhatsApp' : '', e.at ? ago(e.at) : ''].filter(Boolean).join(' · ') }))));
+      threads.push(thread);
       return el('article', { class: 'desk-card' },
         el('div', { class: 'work-top' }, el('b', { text: who(c.prospect) }), statusTag(label, tone)),
-        el('div', { class: 'thread' }, (c.thread || []).slice(-6).map(e => el('p', { class: e.from === 'agent' ? 'me' : '', text: e.text }))),
-        el('div', { class: 'desk-row' }, set('open', `Let ${agentName} reply`), set('needs_human', "I'll handle it"), set('closed', 'Close')));
-    })) : empty('No conversation yet. They start when a lead replies.')];
+        thread, box,
+        el('div', { class: 'desk-row' }, doBtn('Send', 'btn-primary', () => box.value.trim() && act('reply', { id: c.id, text: box.value })),
+          set('open', 'Let the AI reply'), set('needs_human', "I'll handle it"), set('closed', 'Close')));
+    })) : empty(emptyText)];
   }
   async function salesStats() {
     const ov = await read('overview');
@@ -842,21 +853,16 @@ main{padding:22px 0 64px}
           paint();
           return [add, el('div', { class: 'desk-card' }, el('div', { class: 'desk-row' }, el('b', { text: plural(rows.length, 'lead') }), el('div', { class: 'search' }, icon('search', 16), q)), list)];
         },
-        chats: () => chatsTab(null, 'Arjun'),
+        chats: () => chatsTab(null, 'No conversation yet. A chat starts with the first message to a lead.'),
       },
     },
     email: {
       title: 'Your emails to leads',
-      tabs: [['approve', 'Emails to approve'], ['sent', 'Sent emails'], ['chats', 'Email replies']],
+      tabs: [['chats', 'Email chats'], ['approve', 'Emails to approve']],
       stats: salesStats,
       parts: {
+        chats: () => chatsTab('email', 'No email yet. Email takes over when WhatsApp stays quiet, once your mailbox is connected.'),
         approve: () => approveTab('email'),
-        async sent() {
-          const rows = (await read('outbox', { status: 'sent' })).filter(m => m.channel === 'email').reverse().slice(0, 100);
-          return [rows.length ? el('ul', { class: 'work desk-card' }, rows.map(m => workItem(`To ${who(m.prospect)}`, m.sentAt || m.sendAt,
-            m.subject ? el('p', { class: 'muted', text: `Subject: ${m.subject}` }) : null, el('p', { text: m.body })))) : empty('No email sent yet. Email takes over when WhatsApp stays quiet, once your mailbox is connected.')];
-        },
-        chats: () => chatsTab('email', 'the AI'),
       },
     },
     whatsapp: {
@@ -975,20 +981,7 @@ main{padding:22px 0 64px}
           return [report, el('div', { class: 'desk-card' }, el('div', { class: 'desk-row' }, count, filter, el('div', { class: 'search' }, icon('search', 16), q), all), list, text, el('div', null, go)), one, upload];
         },
         approve: () => approveTab('whatsapp'),
-        async chats() {
-          const rows = (await read('conversations')).filter(c => c.channel === 'whatsapp');
-          return [rows.length ? el('div', { class: 'desk-grid' }, rows.map(c => {
-            const [label, tone] = CHAT_STATUS[c.status] || [c.status, 'idle'];
-            const box = el('textarea', { 'aria-label': `Write to ${who(c.prospect)}`, maxlength: 4000, placeholder: 'Write your own message' });
-            const set = (status, text) => (c.status === status ? null : doBtn(text, '', () => act('conversation', { id: c.id, status })));
-            return el('article', { class: 'desk-card' },
-              el('div', { class: 'work-top' }, el('b', { text: who(c.prospect) }), statusTag(label, tone)),
-              el('div', { class: 'thread' }, (c.thread || []).slice(-10).map(e => el('p', { class: e.from === 'agent' ? 'me' : '', text: e.text }))),
-              box,
-              el('div', { class: 'desk-row' }, doBtn('Send', 'btn-primary', () => box.value.trim() && act('reply', { id: c.id, text: box.value })),
-                set('open', 'Let the AI reply'), set('needs_human', "I'll handle it"), set('closed', 'Close')));
-          })) : empty('No chat yet. A chat starts when a lead writes back.')];
-        },
+        chats: () => chatsTab('whatsapp', 'No chat yet. A chat starts with the first WhatsApp message to a lead.'),
         async teach() {
           const docs = await read('knowledge');
           const content = el('textarea', { name: 'content', 'aria-label': 'What Saarthi should know', maxlength: 20000, placeholder: 'For example: our health plans, prices, documents needed, office hours…', required: true });
