@@ -902,7 +902,7 @@ main{padding:22px 0 64px}
     },
     whatsapp: {
       title: 'Saarthi on your WhatsApp',
-      tabs: [['send', 'Send messages'], ['template', 'First message'], ['approve', 'Messages to approve'], ['chats', 'WhatsApp chats'], ['teach', 'What Saarthi knows'], ['try', 'Try a chat']],
+      tabs: [['send', 'Send messages'], ['sent', 'Sent messages'], ['template', 'First message'], ['approve', 'Messages to approve'], ['chats', 'WhatsApp chats'], ['teach', 'What Saarthi knows'], ['try', 'Try a chat']],
       via: ['templates', 'pick_template', 'prospects', 'import', 'send_now', 'outbox', 'approve', 'approve_all', 'reject', 'edit', 'conversations', 'conversation', 'reply'],
       async stats() {
         const [config, docs] = await Promise.all([read('config'), read('knowledge')]);
@@ -1020,6 +1020,24 @@ main{padding:22px 0 64px}
         },
         approve: () => approveTab('whatsapp'),
         chats: () => chatsTab('whatsapp', 'No chat yet. A chat starts with the first WhatsApp message to a lead.'),
+        // Every WhatsApp message that went out (Arjun's, approved ones and your own), newest first.
+        async sent() {
+          const rows = (await read('conversations')).flatMap(c => (c.thread || [])
+            .filter(e => e.from === 'agent' && (e.channel ? e.channel === 'whatsapp' : c.channel === 'whatsapp'))
+            .map(e => ({ ...e, prospect: c.prospect })))
+            .sort((a, b) => String(b.at).localeCompare(String(a.at)));
+          const q = el('input', { type: 'search', placeholder: 'Search name, phone or text', 'aria-label': 'Search sent messages' });
+          const list = el('ul', { class: 'work' });
+          const paint = () => {
+            const term = q.value.trim().toLowerCase();
+            const shown = rows.filter(m => !term || `${who(m.prospect)} ${(m.prospect || {}).phone || ''} ${m.text}`.toLowerCase().includes(term)).slice(0, 200);
+            list.replaceChildren(...(shown.length ? shown.map(m => workItem(`To ${who(m.prospect)}`, m.at,
+              el('p', { text: m.text }), statusTag('Sent', 'working'))) : [empty(rows.length ? 'No sent message matches.' : 'Nothing sent on WhatsApp yet.')]));
+          };
+          q.addEventListener('input', paint);
+          paint();
+          return [el('div', { class: 'desk-card' }, el('div', { class: 'desk-row' }, el('b', { text: `${plural(rows.length, 'message')} sent` }), el('div', { class: 'search' }, icon('search', 16), q)), list)];
+        },
         async teach() {
           const docs = await read('knowledge');
           const content = el('textarea', { name: 'content', 'aria-label': 'What Saarthi should know', maxlength: 20000, placeholder: 'For example: our health plans, prices, documents needed, office hours…', required: true });
