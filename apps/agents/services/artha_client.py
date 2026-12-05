@@ -55,7 +55,7 @@ class ArthaError(Exception):
         self.body = body if isinstance(body, dict) else {}
 
 
-ENV_NAMES = ("ARTHA_BASE_URL", "ARTHA_PARTNER_KEY", "ARTHA_MAIL_RELAY_TOKEN")
+ENV_NAMES = ("ARTHA_BASE_URL", "ARTHA_PARTNER_KEY")
 
 
 def env_files():
