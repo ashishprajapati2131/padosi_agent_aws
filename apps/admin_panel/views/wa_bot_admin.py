@@ -32,7 +32,7 @@ from apps.wa_agent_bot.services.openwa_admin_service import (
     list_openwa_sessions,
 )
 from apps.agents.models import AgentSubscription
-from apps.wa_agent_bot.services import flow_switches, liafi_flow, webhook_trace
+from apps.wa_agent_bot.services import flow_switches, liafi_flow, mdrt2027, webhook_trace
 from apps.agents.models import PaymentStatus
 
 logger = logging.getLogger(__name__)
@@ -1258,6 +1258,7 @@ def wa_bot_messages(request):
             "max_len": mt.MAX_TEMPLATE_LEN,
             "bot_language": mt.get_language(),
             "price": liafi_flow.message_prices(),
+            "stall_image": SiteSetting.get_value(mdrt2027.STALL_IMAGE_SETTING, ""),
         },
     )
 

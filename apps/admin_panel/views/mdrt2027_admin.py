@@ -414,7 +414,9 @@ def mdrt_stall_image(request):
     from apps.admin_panel.views.wa_bot_admin import _delete_welcome_file, _public_image_reachable, save_bot_picture
     if not _get_admin_from_session(request):
         return redirect("admin_login")
-    back = redirect(reverse("admin_wa_mdrt2027") + "?settings=1")
+    # Uploaded from MDRT page settings or from the Auto-reply 2 message on Messages & Keywords.
+    back = redirect(reverse("admin_wa_messages") + "#tpl-mdrt_reply2" if request.POST.get("next") == "messages"
+                    else reverse("admin_wa_mdrt2027") + "?settings=1")
     old = SiteSetting.get_value(mdrt2027.STALL_IMAGE_SETTING, "")
     if request.POST.get("remove"):
         SiteSetting.set_value(mdrt2027.STALL_IMAGE_SETTING, "", group="whatsapp")
