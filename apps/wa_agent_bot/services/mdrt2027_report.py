@@ -240,15 +240,18 @@ def send(journey, path, lang, whatsapp=True, email=True, calendar_path=None, eng
         if not mdrt2027.EMAIL_RE.match(journey.email or ""):
             result["email"] = "No valid email"
         else:
-            # Escaped: the name comes from the public form, and translations from an LLM.
-            body = html.escape(fill(EMAIL_BODY, lang, journey.name or first, target)).replace("\n", "<br>")
-            ok = email_service.send_generic(
-                journey.email,
-                journey.name or first,
-                fill(EMAIL_SUBJECT, lang, first, target),
-                f"<div style='font-family:Arial,sans-serif;font-size:15px'>{body}</div>",
-                attachment_path=path,
-            )
+            # One email per PDF (English copy first): two 5-9 MB playbooks in one email can pass the provider's size limit.
+            ok = True
+            for pdf, pdf_lang in ([(english_path, "en")] if english_path else []) + [(path, lang)]:
+                # Escaped: the name comes from the public form, and translations from an LLM.
+                body = html.escape(fill(EMAIL_BODY, pdf_lang, journey.name or first, target)).replace("\n", "<br>")
+                ok = email_service.send_generic(
+                    journey.email,
+                    journey.name or first,
+                    fill(EMAIL_SUBJECT, pdf_lang, first, target),
+                    f"<div style='font-family:Arial,sans-serif;font-size:15px'>{body}</div>",
+                    attachment_path=pdf,
+                ) and ok
             result["email"] = "sent" if ok else "failed"
     # Only a delivered report counts as sent, so "unsent only" retries the failed ones.
     mdrt2027.record(

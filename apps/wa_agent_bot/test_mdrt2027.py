@@ -614,6 +614,33 @@ class MdrtReviewFixTests(TestCase):
             with open(os.path.join(folder, "hi.pdf"), "rb") as f:
                 self.assertEqual(f.read(), b"%PDF-1 second")
 
+    @patch("apps.admin_panel.views.mdrt2027_admin._get_admin_from_session", return_value=1)
+    def test_bilingual_send_emails_english_and_chosen_language(self, _):
+        import os
+        import tempfile
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+
+        from apps.admin_panel.views import mdrt2027_admin as v
+
+        with (
+            tempfile.TemporaryDirectory() as media,
+            override_settings(MEDIA_ROOT=media),
+            patch("apps.agents.services.brevo.email_service.send_generic", return_value=True) as mail,
+        ):
+            r = v.mdrt_report_send(
+                self.admin("post", "/x/", {
+                    "pdf": SimpleUploadedFile("r.pdf", b"%PDF-1 hi", content_type="application/pdf"),
+                    "pdf_en": SimpleUploadedFile("e.pdf", b"%PDF-1 en", content_type="application/pdf"),
+                    "lang": "hi", "email": "1",
+                }),
+                self.j.pk,
+            )
+            files = [os.path.basename(c.kwargs["attachment_path"]) for c in mail.call_args_list]
+        self.assertEqual(files, ["en.pdf", "hi.pdf"])
+        self.assertEqual(json.loads(r.content)["result"]["email"], "sent")
+
     def test_admin_events_are_logged_past_the_visitor_cap(self):
         MdrtJourney.objects.filter(pk=self.j.pk).update(event_count=mdrt2027.MAX_EVENTS)
         self.j.refresh_from_db()
@@ -921,6 +948,10 @@ class MdrtStallDeskTests(TestCase):
         self.assertEqual((rows[0]["language"], rows[0]["ready"], rows[0]["need"]), ("gu", True, 174))
         by_ref = json.loads(v.mdrt_desk_search(self.req("get", "/x/", {"q": f"MDRT-{self.done.pk:04d}"})).content)["rows"]
         self.assertEqual(len(by_ref), 1)
+        tab = lambda sent: json.loads(v.mdrt_desk_search(self.req("get", "/x/", {"q": "meena", "sent": sent})).content)
+        self.assertEqual(len(tab("1")["rows"]), 1)
+        self.assertEqual(tab("0")["rows"], [])
+        self.assertEqual(tab("0")["counts"], {"unsent": 0, "sent": 1})
 
     @patch("apps.admin_panel.views.mdrt2027_admin._get_admin_from_session", return_value=1)
     def test_desk_page_and_number_typed_at_desk(self, _):

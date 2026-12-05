@@ -500,6 +500,9 @@ def mdrt_desk_search(request):
         if ref:
             match |= Q(pk=int(ref.group(1)))
         qs = qs.filter(match)
+    counts = {"unsent": qs.filter(sent=False).count(), "sent": qs.filter(sent=True).count()}
+    if request.GET.get("sent") in ("0", "1"):  # the desk's "Not sent yet" / "Sent" tabs
+        qs = qs.filter(sent=request.GET["sent"] == "1")
     rows = []
     for j in qs[:20]:
         ctx = mdrt2027.report_context(j) if j.target_club and j.avg_fyp else {}
@@ -512,7 +515,7 @@ def mdrt_desk_search(request):
             "missing": ctx.get("missing", []),
             "sent": j.sent,
         })
-    return JsonResponse({"ok": True, "rows": rows})
+    return JsonResponse({"ok": True, "rows": rows, "counts": counts})
 
 
 @require_POST
