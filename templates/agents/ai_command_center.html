@@ -618,13 +618,15 @@ main{padding:22px 0 64px}
   let deskSeq = 0;
   async function read(part, params) {
     const query = params ? `?${new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== ''))}` : '';
-    const res = await fetch(`${deskBase}${state.deskAgent}/${part}/${query}`, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+    const res = await fetch(`${deskBase}${via(part)}/${part}/${query}`, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
     if (res.status === 401) return location.reload();
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.success) throw new Error(data.message || 'Could not load this. Please try again.');
     return data.data;
   }
-  const act = (action, body) => post(`${deskBase}${state.deskAgent}/do/${action}/`, body || {});
+  // Saarthi's desk shows Arjun's leads, chats and first-message template: those parts are read through Arjun's desk.
+  const via = name => (DESKS[state.deskAgent].via || []).includes(name) ? 'sales' : state.deskAgent;
+  const act = (action, body) => post(`${deskBase}${via(action)}/do/${action}/`, body || {});
   const who = p => (p ? [p.name, p.companyName].filter(Boolean).join(' · ') || p.phone || p.email : 'A lead');
   const tile = (label, value, sub) => el('div', { class: 'card kpi' }, el('span', { class: 'eyebrow', text: label }), el('div', { class: 'kpi-num', text: typeof value === 'string' ? value : num(value) }), el('div', { class: 'kpi-sub', text: sub || '' }));
   const empty = text => el('div', { class: 'empty', text });
@@ -704,7 +706,8 @@ main{padding:22px 0 64px}
         const res = await act('approve_all');
         if (res) { toast(`${plural(res.data.approved, 'message')} approved.${res.data.held ? ` ${res.data.held} held ones need their own look.` : ''}`); renderDesk(true); }
       } }, 'Approve all') : null);
-    return [head, items.length ? el('div', { class: 'desk-grid' }, items.map(m => {
+    const note = channel === 'whatsapp' && items.length ? el('small', { class: 'kpi-sub', text: 'A first message to someone who has not written to you goes out as your approved template (First message tab), not this text.' }) : null;
+    return [head, note, items.length ? el('div', { class: 'desk-grid' }, items.map(m => {
       const text = el('textarea', { 'aria-label': `Message to ${who(m.prospect)}`, maxlength: 4000 });
       text.value = m.body;
       const save = () => act('edit', { id: m.id, body: text.value, subject: m.subject });
@@ -744,6 +747,29 @@ main{padding:22px 0 64px}
   const chips = (options, current) => el('div', { class: 'cats' }, options.map(([v, t]) =>
     el('button', { type: 'button', class: 'cat', 'aria-pressed': String(current === v), onclick: () => { state.deskFilter = v; renderDesk(); } }, t)));
 
+  // Saarthi's "Send messages" tab keeps its picks while the desk redraws.
+  const waPick = new Set();
+  let waUploaded = []; // phones just added from a list: ticked once they show up
+  let waReport = null; // what the last send did
+  const last10 = v => String(v || '').replace(/\D/g, '').slice(-10);
+  const isPhone = c => /^[+\d ()-]+$/.test(c) && c.replace(/\D/g, '').length >= 8;
+  // One person per line in any column order: the phone-looking cell is the phone, the first other text the name.
+  const parseList = text => text.split(/\r?\n/)
+    .map(line => line.split(/[,;\t]/).map(c => c.trim().replace(/^"|"$/g, '')))
+    .map(cells => ({ phone: cells.find(isPhone) || '', name: (cells.find(c => c && !isPhone(c)) || '').slice(0, 120) }))
+    .filter(r => r.phone);
+  // Ten leads per call, so each call ends well inside the server timeout; stops at the first refused call.
+  async function sendChosen(ids, text, progress) {
+    const report = { sent: 0, failed: [] };
+    for (let i = 0; i < ids.length; i += 10) {
+      progress(`Sending… ${num(i)} of ${num(ids.length)}`);
+      const res = await act('send_now', { ids: ids.slice(i, i + 10), text });
+      if (!res) break;
+      report.sent += res.data.sent;
+      report.failed.push(...res.data.failed);
+    }
+    return report;
+  }
   const DESKS = {
     sales: {
       title: 'Run Arjun yourself',
@@ -834,8 +860,9 @@ main{padding:22px 0 64px}
       },
     },
     whatsapp: {
-      title: 'Teach and try Saarthi',
-      tabs: [['teach', 'What Saarthi knows'], ['try', 'Try a chat']],
+      title: 'Saarthi on your WhatsApp',
+      tabs: [['send', 'Send messages'], ['template', 'First message'], ['approve', 'Messages to approve'], ['chats', 'WhatsApp chats'], ['teach', 'What Saarthi knows'], ['try', 'Try a chat']],
+      via: ['templates', 'pick_template', 'prospects', 'import', 'send_now', 'outbox', 'approve', 'approve_all', 'reject', 'edit', 'conversations', 'conversation', 'reply'],
       async stats() {
         const [config, docs] = await Promise.all([read('config'), read('knowledge')]);
         return [
@@ -844,6 +871,124 @@ main{padding:22px 0 64px}
         ];
       },
       parts: {
+        // On the official Cloud API a first message must be a Meta-approved template; this picks which one.
+        async template() {
+          // Built from parts: two braces in a row would be read by the Django template.
+          const slot = n => `{${'{'}${n}}${'}'}`;
+          const t = await read('templates');
+          if (!t.needed) return [empty('Your WhatsApp number sends normal messages, so no template is needed.')];
+          const chosen = t.selected;
+          const cards = t.templates.map(x => {
+            const count = Math.max(0, ...[...x.body.matchAll(/\{\{(\d+)\}\}/g)].map(m => Number(m[1])));
+            const same = chosen && chosen.name === x.name && chosen.language === x.language;
+            const values = Array.from({ length: count }, (_, i) => el('input', { type: 'text', maxlength: 200, 'aria-label': `Value for ${slot(i + 1)}`,
+              placeholder: slot(i + 1), value: (same && chosen.params[i]) || (i === 0 ? slot('name') : '') }));
+            return el('article', { class: 'desk-card' },
+              el('div', { class: 'work-top' }, el('b', { text: x.name }), same ? statusTag('In use', 'working') : el('span', { class: 'kpi-sub', text: `${x.category.toLowerCase()} · ${x.language}` })),
+              el('p', { class: 'muted', text: x.body }),
+              count ? el('div', { class: 'desk-row' }, values) : null,
+              count ? el('small', { class: 'kpi-sub', text: `Write ${slot('name')} where the lead’s name should go.` }) : null,
+              el('div', null, doBtn(same ? 'Save values' : 'Use for first messages', 'btn-primary',
+                () => act('pick_template', { name: x.name, language: x.language, params: values.map(v => v.value.trim() || '-') }))));
+          });
+          return [
+            el('div', { class: 'alert' }, icon('alert', 16), el('span', { text: 'WhatsApp lets a business start a chat only with a template Meta approved. Arjun sends the one you pick here to every new lead; once a lead writes back, chats are free for 24 hours.' })),
+            cards.length ? el('div', { class: 'desk-grid' }, cards) : empty('No approved template yet. Create one in Meta WhatsApp Manager, wait for approval, then open this tab again.'),
+          ];
+        },
+        // Pick leads (Arjun's, your own or an uploaded list) and message them now.
+        async send() {
+          const rows = (await read('prospects')).filter(p => p.phone);
+          if (waUploaded.length) {
+            const fresh = new Set(waUploaded);
+            rows.forEach(p => fresh.has(last10(p.phone)) && p.status !== 'opted_out' && waPick.add(p.id));
+            waUploaded = [];
+          }
+          const known = new Set(rows.map(p => p.id));
+          [...waPick].forEach(id => known.has(id) || waPick.delete(id));
+          const report = waReport && el('div', { class: 'alert' }, icon('alert', 16), el('span', { text: `Sent to ${num(waReport.sent)}.` +
+            (waReport.failed.length ? ` Not sent: ${waReport.failed.slice(0, 5).map(f => `${f.name} (${f.error})`).join('; ')}${waReport.failed.length > 5 ? ` and ${num(waReport.failed.length - 5)} more` : ''}.` : '') }));
+          waReport = null;
+
+          const one = deskForm('Message any number', [input('phone', 'Phone with country code', { type: 'tel', maxlength: 30, required: true }), input('name', 'Name (optional)', { maxlength: 120 }),
+            el('textarea', { name: 'text', maxlength: 4000, 'aria-label': 'Message', placeholder: 'Your message, if this number wrote to you in the last 24 hours' })], 'Send',
+          async body => {
+            if (!(await act('import', { prospects: [{ phone: body.phone, name: body.name }] }))) return false;
+            const lead = (await read('prospects')).find(p => last10(p.phone) === last10(body.phone));
+            if (!lead) { toast('That number could not be added.', true); return false; }
+            waReport = await sendChosen([lead.id], body.text.trim(), () => {});
+            return true;
+          }, 'Saved to your leads too. Someone who has not written to you gets your approved template.');
+
+          const file = el('input', { type: 'file', accept: '.csv,.txt', 'aria-label': 'Choose a CSV file' });
+          const paste = el('textarea', { 'aria-label': 'People to add', placeholder: 'One per line: phone, name\n+919800000001, Asha\n9800000002, Ravi' });
+          file.addEventListener('change', async () => {
+            const f = file.files[0];
+            if (!f) return;
+            if (f.size > 1000000) { toast('Pick a file under 1 MB.', true); return; }
+            paste.value = await f.text();
+          });
+          const upload = el('div', { class: 'desk-card' }, el('b', { text: 'Upload your own list' }),
+            el('small', { class: 'kpi-sub', text: 'A CSV from Excel or Google Sheets, or paste it here. Each row needs a phone number; a name is optional. Up to 500 at a time.' }),
+            file, paste, el('div', null, doBtn('Add to leads', 'btn-primary', async () => {
+              const people = parseList(paste.value);
+              if (!people.length) { toast('No phone number found in that list.', true); return false; }
+              if (people.length > 500) { toast('Up to 500 people at a time. Split the list.', true); return false; }
+              const res = await act('import', { prospects: people });
+              if (!res) return false;
+              waUploaded = people.map(p => last10(p.phone));
+              toast(`${num(res.data.added)} added, ${num(res.data.skipped)} already in your leads. They are ticked below.`);
+              return true;
+            })));
+
+          const q = el('input', { type: 'search', placeholder: 'Search name, business or phone', 'aria-label': 'Search leads' });
+          const filter = choose('status', 'Show', [['', 'All leads'], ['new', 'Not messaged yet'], ['contacted', 'Messaged'], ['replied', 'Replied']], '');
+          const count = el('b');
+          const list = el('ul', { class: 'work' });
+          const text = el('textarea', { maxlength: 4000, 'aria-label': 'Message', placeholder: 'Your message for leads who wrote to you in the last 24 hours. Everyone else gets your approved template (First message tab).' });
+          const go = el('button', { type: 'button', class: 'btn btn-primary' });
+          let shown = [];
+          const sync = () => { count.textContent = `${num(waPick.size)} selected`; go.textContent = `Send to ${num(waPick.size)}`; go.disabled = !waPick.size; };
+          const paint = () => {
+            const term = q.value.trim().toLowerCase();
+            shown = rows.filter(p => (!filter.value || p.status === filter.value) && (!term || `${p.name} ${p.companyName} ${p.phone}`.toLowerCase().includes(term))).slice(0, 300);
+            list.replaceChildren(...(shown.length ? shown.map(p => el('li', null, el('label', { class: 'check' },
+              el('input', { type: 'checkbox', checked: waPick.has(p.id), disabled: p.status === 'opted_out', onchange: e => { if (e.target.checked) waPick.add(p.id); else waPick.delete(p.id); sync(); } }),
+              el('span', null, el('b', { text: who(p) }), el('small', { class: 'muted', text: ` ${p.phone} · ${LEAD_STATUS[p.status] || p.status}` }))))) : [empty('No leads match.')]));
+            sync();
+          };
+          const all = el('button', { type: 'button', class: 'btn', onclick: () => {
+            const pickable = shown.filter(p => p.status !== 'opted_out');
+            const on = pickable.some(p => !waPick.has(p.id));
+            pickable.forEach(p => (on ? waPick.add(p.id) : waPick.delete(p.id)));
+            paint();
+          } }, 'Select all shown');
+          go.addEventListener('click', async () => {
+            go.disabled = true;
+            waReport = await sendChosen([...waPick], text.value.trim(), m => { go.textContent = m; });
+            if (waReport.sent) waPick.clear();
+            renderDesk(true);
+          });
+          q.addEventListener('input', paint);
+          filter.addEventListener('change', paint);
+          paint();
+          return [report, el('div', { class: 'desk-card' }, el('div', { class: 'desk-row' }, count, filter, el('div', { class: 'search' }, icon('search', 16), q), all), list, text, el('div', null, go)), one, upload];
+        },
+        approve: () => approveTab('whatsapp'),
+        async chats() {
+          const rows = (await read('conversations')).filter(c => c.channel === 'whatsapp');
+          return [rows.length ? el('div', { class: 'desk-grid' }, rows.map(c => {
+            const [label, tone] = CHAT_STATUS[c.status] || [c.status, 'idle'];
+            const box = el('textarea', { 'aria-label': `Write to ${who(c.prospect)}`, maxlength: 4000, placeholder: 'Write your own message' });
+            const set = (status, text) => (c.status === status ? null : doBtn(text, '', () => act('conversation', { id: c.id, status })));
+            return el('article', { class: 'desk-card' },
+              el('div', { class: 'work-top' }, el('b', { text: who(c.prospect) }), statusTag(label, tone)),
+              el('div', { class: 'thread' }, (c.thread || []).slice(-10).map(e => el('p', { class: e.from === 'agent' ? 'me' : '', text: e.text }))),
+              box,
+              el('div', { class: 'desk-row' }, doBtn('Send', 'btn-primary', () => box.value.trim() && act('reply', { id: c.id, text: box.value })),
+                set('open', 'Let the AI reply'), set('needs_human', "I'll handle it"), set('closed', 'Close')));
+          })) : empty('No chat yet. A chat starts when a lead writes back.')];
+        },
         async teach() {
           const docs = await read('knowledge');
           const content = el('textarea', { name: 'content', 'aria-label': 'What Saarthi should know', maxlength: 20000, placeholder: 'For example: our health plans, prices, documents needed, office hours…', required: true });

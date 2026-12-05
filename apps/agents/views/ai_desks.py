@@ -40,6 +40,7 @@ LIVE_PARTS = frozenset({"status"})
 
 # Field rules: ("text", longest) · ("choice", values) · ("int", lowest, highest) · ("bool",) · ("phone",)
 #              ("when",) ISO date-time · ("url",) https link · ("contacts",) a call list of {phone, name}
+#              ("ids", max) a list of record ids
 def _text(longest):
     return ("text", longest)
 
@@ -66,6 +67,8 @@ SALES_DESK = {
         "prospects": "sales-agent/prospects",
         "outbox": "sales-agent/outbox",
         "conversations": "sales-agent/conversations",
+        # The approved WhatsApp templates of the sales number (official Cloud API), shown on Saarthi's desk.
+        "templates": "sales-agent/whatsapp/templates",
     },
     # Signals and profiles stay on Artha: the list needs only who, how to reach them and when.
     "keep": {
@@ -110,6 +113,31 @@ SALES_DESK = {
             "required": ("status",),
         },
         "remove": {"method": "DELETE", "path": "sales-agent/prospects/{id}"},
+        "pick_template": {
+            "method": "PUT",
+            "path": "sales-agent/whatsapp/template",
+            "fields": {"name": _text(512), "language": _text(10), "params": ("texts", 10, 200)},
+            "required": ("name",),
+        },
+        "reply": {
+            "method": "POST",
+            "path": "sales-agent/conversations/{id}/reply",
+            "fields": {"text": _text(4000)},
+            "required": ("text",),
+        },
+        # The page sends a few leads per call, so each call ends well inside the Artha timeout.
+        "send_now": {
+            "method": "POST",
+            "path": "sales-agent/whatsapp/send",
+            "fields": {"ids": ("ids", 10), "text": _text(4000)},
+            "required": ("ids",),
+        },
+        "import": {
+            "method": "POST",
+            "path": "sales-agent/prospects",
+            "fields": {"prospects": ("contacts",)},
+            "required": ("prospects",),
+        },
     },
 }
 
@@ -395,6 +423,15 @@ def _clean(rule, value):
             return None
     if kind == "contacts":
         return _contacts(value)
+    if kind == "ids":
+        if not isinstance(value, list):
+            return None
+        ids = [v for v in value[: rule[1]] if isinstance(v, str) and UUID_RE.match(v)]
+        return ids or None
+    if kind == "texts":
+        if not isinstance(value, list):
+            return None
+        return [str(v).strip()[: rule[2]] for v in value[: rule[1]] if isinstance(v, str)]
     if not isinstance(value, str) or not value.strip():
         return None
     value = value.strip()

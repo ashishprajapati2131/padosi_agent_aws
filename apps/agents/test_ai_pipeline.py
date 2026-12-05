@@ -287,6 +287,45 @@ class ArjunDeskTests(_ArjunBase):
         call.assert_called_once_with("k", "GET", "sales-agent/companies", params=None, json=None)
         self.assertEqual(res.json()["data"], [{"id": "c1", "name": "Shah Insurance", "phone": "+9198"}])
 
+    def test_picks_a_whatsapp_template_and_replies_in_a_chat(self):
+        self.hire(agent_id="team", key="k")
+        with patch(f"{CLIENT}.agent_call", return_value={"ok": True}) as call:
+            self.client.post(
+                reverse("agents:desk_action", args=["sales", "pick_template"]),
+                {"name": "insurance_intro", "language": "en", "params": ["{{name}}", 7, "x" * 300], "extra": 1},
+                content_type="application/json",
+            )
+            self.client.post(
+                reverse("agents:desk_action", args=["sales", "reply"]),
+                {"id": "3f2b8c1e-1d2a-4b3c-9d8e-7f6a5b4c3d2e", "text": " Hi Ravi "},
+                content_type="application/json",
+            )
+        first, second = call.call_args_list
+        self.assertEqual(first.args, ("k", "PUT", "sales-agent/whatsapp/template"))
+        self.assertEqual(first.kwargs["json"], {"name": "insurance_intro", "language": "en", "params": ["{{name}}", "x" * 200]})
+        self.assertEqual(second.args, ("k", "POST", "sales-agent/conversations/3f2b8c1e-1d2a-4b3c-9d8e-7f6a5b4c3d2e/reply"))
+        self.assertEqual(second.kwargs["json"], {"text": "Hi Ravi"})
+
+    def test_sends_to_chosen_leads_and_imports_a_list(self):
+        self.hire(agent_id="team", key="k")
+        lead = "3f2b8c1e-1d2a-4b3c-9d8e-7f6a5b4c3d2e"
+        with patch(f"{CLIENT}.agent_call", return_value={"sent": 1, "failed": []}) as call:
+            self.client.post(
+                reverse("agents:desk_action", args=["sales", "send_now"]),
+                {"ids": [lead, "not-an-id", 5] + [lead] * 20, "text": " Hello "},
+                content_type="application/json",
+            )
+            self.client.post(
+                reverse("agents:desk_action", args=["sales", "import"]),
+                {"prospects": [{"phone": "+91 98000 00001", "name": "Asha"}, {"phone": "abc"}]},
+                content_type="application/json",
+            )
+        first, second = call.call_args_list
+        self.assertEqual(first.args, ("k", "POST", "sales-agent/whatsapp/send"))
+        self.assertEqual(first.kwargs["json"], {"ids": [lead] * 8, "text": "Hello"})
+        self.assertEqual(second.args, ("k", "POST", "sales-agent/prospects"))
+        self.assertEqual(second.kwargs["json"], {"prospects": [{"phone": "+91 98000 00001", "name": "Asha"}]})
+
     def test_without_arjun_hired_says_so(self):
         self.hire(agent_id="social", key="x")
         with patch(f"{CLIENT}.agent_call") as call:
