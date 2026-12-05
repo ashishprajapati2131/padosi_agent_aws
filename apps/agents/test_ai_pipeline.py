@@ -251,8 +251,8 @@ class ArjunDeskTests(_ArjunBase):
     def test_reads_only_listed_parts_with_arjuns_own_key(self):
         self.hire(agent_id="team", key="team-key")
         with patch(f"{CLIENT}.agent_call", return_value=[{"id": "x"}]) as call:
-            res = self.client.get(reverse("agents:arjun_data", args=["outbox"]), {"status": "pending_review"})
-            bad = self.client.get(reverse("agents:arjun_data", args=["config"]))
+            res = self.client.get(reverse("agents:desk_data", args=["sales", "outbox"]), {"status": "pending_review"})
+            bad = self.client.get(reverse("agents:desk_data", args=["sales", "config"]))
         self.assertEqual(res.json(), {"success": True, "data": [{"id": "x"}]})
         call.assert_called_once_with("team-key", "GET", "sales-agent/outbox", params={"status": "pending_review"}, json=None)
         self.assertEqual(bad.status_code, 404)
@@ -260,7 +260,7 @@ class ArjunDeskTests(_ArjunBase):
     def test_without_arjun_hired_says_so(self):
         self.hire(agent_id="social", key="x")
         with patch(f"{CLIENT}.agent_call") as call:
-            res = self.client.get(reverse("agents:arjun_data", args=["overview"]))
+            res = self.client.get(reverse("agents:desk_data", args=["sales", "overview"]))
         self.assertEqual(res.json()["message"], "Add Arjun to your team first.")
         call.assert_not_called()
 
@@ -270,7 +270,7 @@ class ArjunDeskTests(_ArjunBase):
             patch(f"{CLIENT}.agent_call", side_effect=[ArthaError("bad key", status=401), {"ok": True}]) as call,
             patch(f"{CLIENT}.new_hire_key", return_value={"apiKey": "new"}),
         ):
-            res = self.client.get(reverse("agents:arjun_data", args=["overview"]))
+            res = self.client.get(reverse("agents:desk_data", args=["sales", "overview"]))
         self.assertEqual(res.json()["data"], {"ok": True})
         self.assertEqual(call.call_args.args[0], "new")
 
@@ -279,7 +279,7 @@ class ArjunDeskTests(_ArjunBase):
         lead = LEAD
         with patch(f"{CLIENT}.agent_call", return_value={}) as call:
             ok = [
-                self.client.post(reverse("agents:arjun_action", args=[a]), json.dumps(b), content_type="application/json").status_code
+                self.client.post(reverse("agents:desk_action", args=["sales", a]), json.dumps(b), content_type="application/json").status_code
                 for a, b in (
                     ("edit", {"id": lead.upper(), "body": " Hi ", "subject": "", "status": "sent"}),
                     ("conversation", {"id": lead, "status": "needs_human"}),
@@ -302,7 +302,7 @@ class ArjunDeskTests(_ArjunBase):
         self.hire(key="k")
         with patch(f"{CLIENT}.agent_call") as call:
             codes = [
-                self.client.post(reverse("agents:arjun_action", args=[a]), json.dumps(b), content_type="application/json").status_code
+                self.client.post(reverse("agents:desk_action", args=["sales", a]), json.dumps(b), content_type="application/json").status_code
                 for a, b in (
                     ("approve", {"id": "../../config"}),
                     ("delete-everything", {"id": LEAD}),
@@ -312,6 +312,64 @@ class ArjunDeskTests(_ArjunBase):
                 )
             ]
         self.assertEqual(codes, [404, 400, 400, 400, 400])
+        call.assert_not_called()
+
+
+class OtherDeskTests(_ArjunBase):
+    def desk_post(self, desk, action, body):
+        return self.client.post(
+            reverse("agents:desk_action", args=[desk, action]), json.dumps(body), content_type="application/json"
+        )
+
+    def test_calls_pass_on_only_safe_fields(self):
+        self.hire(agent_id="calling", key="vaani", request_id="v")
+        answer = {"items": [{"id": LEAD, "phone": "+919800000001", "status": "failed", "error": "Twilio 21219 raw", "twilioCallSid": "CA1"}], "total": 1}
+        with patch(f"{CLIENT}.agent_call", return_value=answer) as call:
+            res = self.client.get(reverse("agents:desk_data", args=["calling", "calls"]), {"status": "failed", "limit": 9999})
+        self.assertEqual(res.json()["data"], {"items": [{"id": LEAD, "phone": "+919800000001", "status": "failed"}], "total": 1})
+        self.assertEqual(call.call_args.kwargs["params"], {"limit": 100, "status": "failed"})
+
+    def test_setup_shows_only_whether_calls_can_go_out(self):
+        self.hire(agent_id="calling", key="vaani", request_id="v")
+        with patch(f"{CLIENT}.agent_call", return_value={"readyForPhoneCalls": False, "twilioError": "raw", "serverPort": 2785}):
+            res = self.client.get(reverse("agents:desk_data", args=["calling", "setup"]))
+        self.assertEqual(res.json()["data"], {"readyForPhoneCalls": False})
+
+    def test_a_call_list_keeps_only_valid_numbers(self):
+        self.hire(agent_id="calling", key="vaani", request_id="v")
+        rows = [{"phone": "+91 98000 00001", "name": " Asha "}, {"phone": "call me"}, "x", {"phone": "+919800000002", "extra": 1}]
+        with patch(f"{CLIENT}.agent_call", return_value={"queued": 2}) as call:
+            ok = self.desk_post("calling", "batch", {"name": "Diwali list", "contacts": rows})
+            empty = self.desk_post("calling", "batch", {"name": "Empty", "contacts": [{"phone": "no"}]})
+        self.assertEqual(ok.json()["data"], {"queued": 2})
+        self.assertEqual(
+            call.call_args.kwargs["json"]["contacts"],
+            [{"phone": "+91 98000 00001", "name": "Asha"}, {"phone": "+919800000002"}],
+        )
+        self.assertEqual(empty.status_code, 400)
+
+    def test_reminder_done_sends_a_fixed_body_and_posts_need_https_media(self):
+        self.hire(agent_id="team", key="team", request_id="t")
+        with patch(f"{CLIENT}.agent_call", return_value={}) as call:
+            self.desk_post("crm", "done", {"id": LEAD, "status": "open", "title": "x"})
+            self.desk_post("social", "post", {"platform": "instagram", "caption": "Hi", "mediaUrl": "javascript:alert(1)"})
+        self.assertEqual(call.call_args_list[0].kwargs["json"], {"status": "done"})
+        self.assertEqual(call.call_args_list[1].kwargs["json"], {"platform": "instagram", "caption": "Hi"})
+
+    def test_reply_needs_a_clean_thread_id(self):
+        self.hire(agent_id="social", key="meera", request_id="m")
+        with patch(f"{CLIENT}.agent_call", return_value={"id": "m1", "raw": "x"}) as call:
+            bad = self.desk_post("social", "reply", {"id": LEAD, "thread": "../../accounts", "text": "Hi"})
+            good = self.desk_post("social", "reply", {"id": LEAD, "thread": "t_123", "text": "Hi"})
+        self.assertEqual(bad.status_code, 404)
+        self.assertEqual(good.json()["data"], {"id": "m1"})
+        self.assertEqual(call.call_args.args[1:3], ("POST", f"social-automation/inbox/{LEAD}/t_123"))
+
+    def test_each_desk_needs_its_own_hire(self):
+        self.hire(key="arjun")
+        with patch(f"{CLIENT}.agent_call") as call:
+            res = self.client.get(reverse("agents:desk_data", args=["crm", "deals"]))
+        self.assertEqual(res.json()["message"], "Add Smriti to your team first.")
         call.assert_not_called()
 
 

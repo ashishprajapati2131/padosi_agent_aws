@@ -2,6 +2,7 @@ from django.urls import path, re_path
 from django.views.decorators.csrf import csrf_exempt
 from .views import ai_agents as ai_agents_views
 from .views import ai_pipeline as ai_pipeline_views
+from .views import ai_desks as ai_desk_views
 from .views import registration, auth, dashboard, gbp as gbp_views, bio_generator, favorites, participants, career_timeline as career_timeline_views, qr as qr_views, analytics as analytics_views, renewal as renewal_views, quick_registration
 
 
@@ -74,8 +75,8 @@ urlpatterns = [
     path('agent/api/ai-pipeline/stop/', ai_pipeline_views.ai_pipeline_stop, name='ai_pipeline_stop'),
     path('agent/api/ai-pipeline/agent/', ai_pipeline_views.ai_pipeline_agent, name='ai_pipeline_agent'),
     path('agent/api/ai-pipeline/search/', ai_pipeline_views.ai_pipeline_search, name='ai_pipeline_search'),
-    path('agent/api/arjun/<slug:part>/', ai_pipeline_views.arjun_data, name='arjun_data'),
-    path('agent/api/arjun/do/<slug:action>/', ai_pipeline_views.arjun_action, name='arjun_action'),
+    path('agent/api/desk/<slug:name>/do/<slug:action>/', ai_desk_views.desk_action, name='desk_action'),
+    path('agent/api/desk/<slug:name>/<slug:part>/', ai_desk_views.desk_data, name='desk_data'),
     path('agent/log-activity/', dashboard.agent_log_trial_activity, name='agent_log_trial_activity'),
     path('agent/renew/',        renewal_views.renew_plan,         name='agent_renew_plan'),
     path('agent/app-upgrade/',  auth.app_upgrade_handoff,        name='app_upgrade_handoff'),

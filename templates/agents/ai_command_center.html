@@ -116,7 +116,7 @@ main{padding:22px 0 64px}
 .thread{display:grid;gap:6px;max-height:220px;overflow:auto}
 .thread p{margin:0;padding:8px 10px;border-radius:10px;background:rgba(148,163,184,.1);font-size:14px}
 .thread p.me{background:var(--run-bg);justify-self:end}
-.ctrl input[type=text],.desk-card input[type=text],.desk-card input[type=email],.desk-card input[type=tel]{height:42px;padding:0 12px;border-radius:11px;border:1px solid var(--line-2);background:rgba(2,6,23,.6);flex:1 1 140px;min-width:0}
+.ctrl input[type=text],.desk-card input:not([type=checkbox]),.desk-card select{height:42px;padding:0 12px;border-radius:11px;border:1px solid var(--line-2);background:rgba(2,6,23,.6);flex:1 1 140px;min-width:0}
 .st.working{border-color:rgba(34,197,94,.3)}
 .st.blocked{border-color:rgba(248,113,113,.4)}
 .st.locked{opacity:.72}.st.locked .st-num{color:var(--muted)}
@@ -279,8 +279,7 @@ main{padding:22px 0 64px}
      data-stop-url="{% url 'agents:ai_pipeline_stop' %}"
      data-agent-url="{% url 'agents:ai_pipeline_agent' %}"
      data-search-url="{% url 'agents:ai_pipeline_search' %}"
-     data-arjun-url="{% url 'agents:arjun_data' 'overview' %}"
-     data-arjun-do-url="{% url 'agents:arjun_action' 'stop' %}"
+     data-desk-url="{% url 'agents:desk_data' 'sales' 'overview' %}"
      data-team-url="{% url 'agents:agent_dashboard' %}#aiagents">
   <header class="top">
     <div class="wrap top-in">
@@ -319,7 +318,7 @@ main{padding:22px 0 64px}
   const TEAM = JSON.parse(document.getElementById('cc-team').textContent);
   const $ = id => document.getElementById(id);
   const view = $('ccView'), drawer = $('ccDrawer'), scrim = $('ccScrim');
-  const state = { data: null, category: 'All', search: '', heat: 'hot', loadedAt: 0, opener: null, desk: false, deskTab: 'find' };
+  const state = { data: null, category: 'All', search: '', heat: 'hot', loadedAt: 0, opener: null, desk: false, deskAgent: 'sales', deskTab: 'find', deskFilter: '' };
   const HEATS = [
     { id: 'hot', label: 'Hot', icon: 'flame', hint: s => `Interested. Followed up ${every(s.followUpDays.hot)}.` },
     { id: 'warm', label: 'Warm', icon: 'sun', hint: s => `Answered. Followed up ${every(s.followUpDays.warm)}.` },
@@ -606,30 +605,56 @@ main{padding:22px 0 64px}
         closeDrawer();
         await load(true);
       } else go.disabled = false;
-    } }, what, where, go), el('small', { class: 'kpi-sub', text: 'Runs one search right now, even with autopilot off. Leave empty to use your plan.' }),
-      el('button', { type: 'button', class: 'btn', onclick: openDesk }, "Open Arjun's desk: leads, messages, chats →"));
+    } }, what, where, go), el('small', { class: 'kpi-sub', text: 'Runs one search right now, even with autopilot off. Leave empty to use your plan.' }));
     return box;
   }
-  // ── Arjun's desk: everything Arjun does, run by hand with his own Artha key (via our server) ──
-  const DESK_TABS = [['find', 'Find leads'], ['approve', 'Messages to approve'], ['leads', 'Leads'], ['chats', 'Conversations']];
+  // ── agent desks: each hired agent run by hand, with its own Artha key (always via our server) ──
   const LEAD_STATUS = { new: 'New', queued: 'Queued', contacted: 'Contacted', replied: 'Replied', lost: 'Said no', opted_out: 'Opted out', write_failed: 'Could not write' };
-  const CHAT_STATUS = { open: ['Arjun replies', 'working'], needs_human: ['Needs you', 'blocked'], closed: ['Closed', 'idle'] };
+  const CHAT_STATUS = { open: ['AI replies', 'working'], needs_human: ['Needs you', 'blocked'], closed: ['Closed', 'idle'] };
+  const DEAL_STAGES = ['lead', 'contacted', 'qualified', 'proposal', 'negotiation', 'won', 'lost'];
+  const POST_STATUS = { draft: ['Draft', 'idle'], scheduled: ['Scheduled', 'idle'], publishing: ['Posting', 'idle'], published: ['Posted', 'working'], failed: ['Could not post', 'blocked'] };
   const HELD = 'held for your review: ';
+  const deskBase = api.deskUrl.replace(/sales\/overview\/$/, '');
   let deskPoll;
   async function read(part, params) {
-    const url = api.arjunUrl.replace(/overview\/$/, `${part}/`) + (params ? `?${new URLSearchParams(params)}` : '');
-    const res = await fetch(url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+    const query = params ? `?${new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== ''))}` : '';
+    const res = await fetch(`${deskBase}${state.deskAgent}/${part}/${query}`, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
     if (res.status === 401) return location.reload();
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.success) throw new Error(data.message || 'Could not load this. Please try again.');
     return data.data;
   }
-  const act = (action, body) => post(api.arjunDoUrl.replace(/stop\/$/, `${action}/`), body || {});
+  const act = (action, body) => post(`${deskBase}${state.deskAgent}/do/${action}/`, body || {});
   const who = p => (p ? [p.name, p.companyName].filter(Boolean).join(' · ') || p.phone || p.email : 'A lead');
-  function openDesk() {
+  const tile = (label, value, sub) => el('div', { class: 'card kpi' }, el('span', { class: 'eyebrow', text: label }), el('div', { class: 'kpi-num', text: typeof value === 'string' ? value : num(value) }), el('div', { class: 'kpi-sub', text: sub || '' }));
+  const empty = text => el('div', { class: 'empty', text });
+  const input = (name, placeholder, extra) => el('input', { type: 'text', name, placeholder, 'aria-label': placeholder, maxlength: 200, ...extra });
+  const choose = (name, label, options, value) => el('select', { name, 'aria-label': label }, options.map(([v, t]) => el('option', { value: v, text: t, selected: v === value })));
+  const iso = local => (local ? new Date(local).toISOString() : '');
+  // A button that runs one change, then redraws the desk when it worked.
+  const doBtn = (label, cls, run) => el('button', { type: 'button', class: `btn ${cls || ''}`, onclick: async e => {
+    const b = e.currentTarget;
+    b.disabled = true;
+    if (await run()) renderDesk(); else b.disabled = false;
+  } }, label);
+  // A form whose named fields are sent to one action.
+  function deskForm(title, fields, submit, send, note) {
+    const go = el('button', { type: 'submit', class: 'btn btn-primary' }, submit);
+    const form = el('form', { class: 'desk-card', onsubmit: async e => {
+      e.preventDefault();
+      go.disabled = true;
+      const body = Object.fromEntries([...form.elements].filter(i => i.name).map(i => [i.name, i.type === 'checkbox' ? i.checked : i.value]));
+      if (await send(body)) renderDesk(); else go.disabled = false;
+    } }, el('b', { text: title }), el('div', { class: 'desk-row' }, fields), note ? el('small', { class: 'kpi-sub', text: note }) : null, el('div', null, go));
+    return form;
+  }
+  function openDesk(id) {
     closeDrawer();
     state.desk = true;
-    history.replaceState(null, '', '#arjun');
+    state.deskAgent = id;
+    state.deskTab = DESKS[id].tabs[0][0];
+    state.deskFilter = '';
+    history.replaceState(null, '', `#desk-${id}`);
     renderDesk();
   }
   function closeDesk() {
@@ -640,113 +665,338 @@ main{padding:22px 0 64px}
   }
   async function renderDesk() {
     clearTimeout(deskPoll);
+    const id = state.deskAgent;
+    const desk = DESKS[id];
+    const member = TEAM.find(t => t.id === id);
     const body = el('section', { class: 'desk-body', 'aria-live': 'polite' }, el('div', { class: 'skel', style: 'height:160px' }));
-    const stats = el('section', { class: 'kpis', 'aria-label': "Arjun's numbers" });
+    const stats = el('section', { class: 'kpis', 'aria-label': `${member.name}'s numbers` });
     view.replaceChildren(
       el('div', { class: 'desk-head' },
         el('button', { type: 'button', class: 'btn', onclick: closeDesk }, '← Pipeline'),
-        face(TEAM.find(t => t.id === 'sales'), 44),
-        el('div', null, el('span', { class: 'eyebrow', text: "Arjun's desk" }), el('h2', { text: 'Run Arjun yourself' }))),
+        face(member, 44),
+        el('div', null, el('span', { class: 'eyebrow', text: `${member.name}'s desk` }), el('h2', { text: desk.title }))),
       stats,
-      el('div', { class: 'cats', role: 'group', 'aria-label': "Arjun's desk" }, DESK_TABS.map(([id, label]) =>
-        el('button', { type: 'button', class: 'cat', 'aria-pressed': String(state.deskTab === id), onclick: () => { state.deskTab = id; renderDesk(); } }, label))),
+      el('div', { class: 'cats', role: 'group', 'aria-label': `${member.name}'s desk` }, desk.tabs.map(([tab, label]) =>
+        el('button', { type: 'button', class: 'cat', 'aria-pressed': String(state.deskTab === tab), onclick: () => { state.deskTab = tab; state.deskFilter = ''; renderDesk(); } }, label))),
       body);
     try {
-      const [ov, part] = await Promise.all([read('overview'), DESK_PARTS[state.deskTab]()]);
-      const tile = (label, value, sub) => el('div', { class: 'card kpi' }, el('span', { class: 'eyebrow', text: label }), el('div', { class: 'kpi-num', text: num(value) }), el('div', { class: 'kpi-sub', text: sub }));
-      const p = ov.prospects || {};
-      stats.replaceChildren(
-        tile('Businesses found', ov.companies, `${num(p.new)} new leads waiting`),
-        tile('Contacted', (p.contacted || 0) + (p.replied || 0), `${num(p.replied)} replied`),
-        tile('To approve', (ov.outbox || {}).pending_review, ov.requireApproval ? 'Every message waits for you' : 'Only held messages wait'),
-        tile('Need you', ov.needsHuman, `${num((ov.sentToday || {}).whatsapp)} WhatsApp · ${num((ov.sentToday || {}).email)} email today`));
-      body.replaceChildren(...part);
+      const [tiles, part] = await Promise.all([desk.stats(), desk.parts[state.deskTab]()]);
+      stats.replaceChildren(...tiles);
+      body.replaceChildren(...part.filter(Boolean));
     } catch (err) {
-      body.replaceChildren(el('div', { class: 'empty', text: err.message }));
+      body.replaceChildren(empty(err.message));
     }
   }
-  const DESK_PARTS = {
-    async find() {
-      const [job, searches] = await Promise.all([read('status'), read('searches')]);
-      const p = (state.data && state.data.plan) || { queries: [], locations: [] };
-      const what = el('input', { type: 'text', maxlength: 100, required: true, 'aria-label': 'Kind of business', placeholder: p.queries[0] || 'e.g. dentist' });
-      const where = el('input', { type: 'text', maxlength: 100, 'aria-label': 'Place', placeholder: p.locations[0] || 'e.g. Surat' });
-      const go = el('button', { type: 'submit', class: 'btn btn-primary' }, icon('search', 16), 'Search now');
-      const running = job && job.running;
-      if (running) deskPoll = setTimeout(() => state.desk && state.deskTab === 'find' && renderDesk(), 5000);
-      return [
-        el('form', { class: 'desk-card', onsubmit: async e => {
-          e.preventDefault();
-          go.disabled = true;
-          if (await post(api.searchUrl, { query: what.value, location: where.value })) { toast('Arjun started searching.'); renderDesk(); } else go.disabled = false;
-        } }, el('b', { text: 'What should Arjun look for?' }), el('div', { class: 'desk-row' }, what, where, go),
-          el('small', { class: 'kpi-sub', text: 'Each new business becomes a lead. Ones found before are skipped.' })),
-        running ? el('div', { class: 'desk-card' },
-          liveSearch({ work: { sales: { live: job } } }),
-          el('div', null, el('button', { type: 'button', class: 'btn btn-danger', onclick: async () => { if (await act('stop')) { toast('Stopping. What it found so far is kept.'); renderDesk(); } } }, 'Stop this search'))) : null,
-        el('div', { class: 'desk-card' }, el('span', { class: 'eyebrow', text: 'Searches it ran' }),
-          searches.length ? el('ul', { class: 'work' }, searches.slice(0, 30).map(x => searchItem({
-            at: x.createdAt, query: x.query, understood: x.business, place: x.place, radiusKm: x.radiusKm, found: x.found, added: x.added, running: x.running, failed: !!x.error,
-            sources: (x.sources || []).map(s => ({ source: s.source, found: s.found, added: s.added, failed: !!s.error })) }))) : el('div', { class: 'empty', text: 'No search yet.' })),
-      ].filter(Boolean);
+
+  // Arjun and Email share the sales agent's messages; Email shows only its own channel.
+  async function approveTab(channel) {
+    const items = (await read('outbox', { status: 'pending_review' })).filter(m => !channel || m.channel === channel);
+    const head = el('div', { class: 'desk-row' }, el('b', { text: `${plural(items.length, channel === 'email' ? 'email' : 'message')} waiting for you` }),
+      items.length && !channel ? el('button', { type: 'button', class: 'btn btn-primary', onclick: async () => {
+        const res = await act('approve_all');
+        if (res) { toast(`${plural(res.data.approved, 'message')} approved.${res.data.held ? ` ${res.data.held} held ones need their own look.` : ''}`); renderDesk(); }
+      } }, 'Approve all') : null);
+    return [head, items.length ? el('div', { class: 'desk-grid' }, items.map(m => {
+      const text = el('textarea', { 'aria-label': `Message to ${who(m.prospect)}`, maxlength: 4000 });
+      text.value = m.body;
+      const save = () => act('edit', { id: m.id, body: text.value, subject: m.subject });
+      return el('article', { class: 'desk-card' },
+        el('div', { class: 'work-top' }, el('b', { text: `${m.channel === 'email' ? 'Email' : 'WhatsApp'} to ${who(m.prospect)}` }), el('span', { class: 'kpi-sub', text: m.kind === 'reply' ? 'Reply' : `Step ${m.step + 1}` })),
+        m.error && m.error.startsWith(HELD) ? el('div', { class: 'alert warn' }, icon('alert', 16), el('span', { text: `Held: ${m.error.slice(HELD.length)}` })) : null,
+        m.subject ? el('p', { class: 'muted', text: `Subject: ${m.subject}` }) : null, text,
+        el('div', { class: 'desk-row' },
+          doBtn('Approve', 'btn-primary', async () => (text.value.trim() === m.body.trim() || await save()) && act('approve', { id: m.id })),
+          doBtn('Save edit', '', save),
+          doBtn('Reject', 'btn-danger', () => act('reject', { id: m.id }))));
+    })) : empty('Nothing to approve. New messages appear here before they go out.')];
+  }
+  async function chatsTab(channel, agentName) {
+    const rows = (await read('conversations')).filter(c => !channel || c.channel === channel);
+    return [rows.length ? el('div', { class: 'desk-grid' }, rows.map(c => {
+      const [label, tone] = CHAT_STATUS[c.status] || [c.status, 'idle'];
+      const set = (status, text) => (c.status === status ? null : doBtn(text, '', () => act('conversation', { id: c.id, status })));
+      return el('article', { class: 'desk-card' },
+        el('div', { class: 'work-top' }, el('b', { text: who(c.prospect) }), statusTag(label, tone)),
+        el('div', { class: 'thread' }, (c.thread || []).slice(-6).map(e => el('p', { class: e.from === 'agent' ? 'me' : '', text: e.text }))),
+        el('div', { class: 'desk-row' }, set('open', `Let ${agentName} reply`), set('needs_human', "I'll handle it"), set('closed', 'Close')));
+    })) : empty('No conversation yet. They start when a lead replies.')];
+  }
+  async function salesStats() {
+    const ov = await read('overview');
+    const p = ov.prospects || {};
+    const sent = ov.sentToday || {};
+    return [
+      tile('Businesses found', ov.companies, `${num(p.new)} new leads waiting`),
+      tile('Contacted', (p.contacted || 0) + (p.replied || 0), `${num(p.replied)} replied`),
+      tile('To approve', (ov.outbox || {}).pending_review, ov.requireApproval ? 'Every message waits for you' : 'Only held messages wait'),
+      tile('Need you', ov.needsHuman, `${num(sent.whatsapp)} WhatsApp · ${num(sent.email)} email today`),
+    ];
+  }
+  // Two filter chips rows (calls, inbox) share this: clicking one re-reads the tab.
+  const chips = (options, current) => el('div', { class: 'cats' }, options.map(([v, t]) =>
+    el('button', { type: 'button', class: 'cat', 'aria-pressed': String(current === v), onclick: () => { state.deskFilter = v; renderDesk(); } }, t)));
+
+  const DESKS = {
+    sales: {
+      title: 'Run Arjun yourself',
+      tabs: [['find', 'Find leads'], ['approve', 'Messages to approve'], ['leads', 'Leads'], ['chats', 'Conversations']],
+      stats: salesStats,
+      parts: {
+        async find() {
+          const [job, searches] = await Promise.all([read('status'), read('searches')]);
+          const p = (state.data && state.data.plan) || { queries: [], locations: [] };
+          const running = job && job.running;
+          if (running) deskPoll = setTimeout(() => state.desk && state.deskTab === 'find' && renderDesk(), 5000);
+          return [
+            deskForm('What should Arjun look for?', [input('query', p.queries[0] || 'Kind of business, e.g. dentist', { maxlength: 100, required: true }), input('location', p.locations[0] || 'Place, e.g. Surat', { maxlength: 100 })], 'Search now',
+              async body => (await post(api.searchUrl, body)) && (toast('Arjun started searching.'), true), 'Each new business becomes a lead. Ones found before are skipped.'),
+            running ? el('div', { class: 'desk-card' }, liveSearch({ work: { sales: { live: job } } }),
+              el('div', null, doBtn('Stop this search', 'btn-danger', async () => (await act('stop')) && (toast('Stopping. What it found so far is kept.'), true)))) : null,
+            el('div', { class: 'desk-card' }, el('span', { class: 'eyebrow', text: 'Searches it ran' }),
+              searches.length ? el('ul', { class: 'work' }, searches.slice(0, 30).map(x => searchItem({
+                at: x.createdAt, query: x.query, understood: x.business, place: x.place, radiusKm: x.radiusKm, found: x.found, added: x.added, running: x.running, failed: !!x.error,
+                sources: (x.sources || []).map(s => ({ source: s.source, found: s.found, added: s.added, failed: !!s.error })) }))) : empty('No search yet.')),
+          ];
+        },
+        approve: () => approveTab(null),
+        async leads() {
+          const rows = await read('prospects');
+          const add = deskForm('Add a lead yourself', [input('name', 'Name'), input('companyName', 'Business'), input('phone', 'Phone with country code', { type: 'tel', maxlength: 30 }), input('email', 'Email', { type: 'email' }), input('notes', 'Notes for Arjun', { maxlength: 1000 })], 'Add lead',
+            async body => { const res = await act('add', body); if (res) toast(res.data.added ? 'Lead added. Arjun will write to it.' : 'Already in your leads, so it was skipped.'); return res; });
+          const q = el('input', { type: 'search', placeholder: 'Search name, business or phone', 'aria-label': 'Search leads' });
+          const list = el('ul', { class: 'work' });
+          const paint = () => {
+            const term = q.value.trim().toLowerCase();
+            const shown = rows.filter(p => !term || `${p.name} ${p.companyName} ${p.phone} ${p.email}`.toLowerCase().includes(term)).slice(0, 200);
+            list.replaceChildren(...(shown.length ? shown.map(p => workItem(who(p), p.createdAt,
+              el('p', { class: 'muted', text: [p.phone, p.email].filter(Boolean).join(' · ') }),
+              el('div', { class: 'desk-row' }, statusTag(LEAD_STATUS[p.status] || p.status, p.status === 'replied' ? 'working' : ['lost', 'opted_out', 'write_failed'].includes(p.status) ? 'blocked' : 'idle'),
+                doBtn('Remove', 'btn-danger', () => window.confirm(`Remove ${who(p)} from your leads? Arjun stops writing to it.`) && act('remove', { id: p.id }))))) : [empty('No leads yet.')]));
+          };
+          q.addEventListener('input', paint);
+          paint();
+          return [add, el('div', { class: 'desk-card' }, el('div', { class: 'desk-row' }, el('b', { text: plural(rows.length, 'lead') }), el('div', { class: 'search' }, icon('search', 16), q)), list)];
+        },
+        chats: () => chatsTab(null, 'Arjun'),
+      },
     },
-    async approve() {
-      const items = await read('outbox', { status: 'pending_review' });
-      const head = el('div', { class: 'desk-row' }, el('b', { text: `${plural(items.length, 'message')} waiting for you` }),
-        items.length ? el('button', { type: 'button', class: 'btn btn-primary', onclick: async () => {
-          const res = await act('approve_all');
-          if (res) { toast(`${plural(res.data.approved, 'message')} approved.${res.data.held ? ` ${res.data.held} held ones need their own look.` : ''}`); renderDesk(); }
-        } }, 'Approve all') : null);
-      return [head, items.length ? el('div', { class: 'desk-grid' }, items.map(m => {
-        const text = el('textarea', { 'aria-label': `Message to ${who(m.prospect)}`, maxlength: 4000 });
-        text.value = m.body;
-        const button = (label, cls, run) => el('button', { type: 'button', class: `btn ${cls}`, onclick: async e => { e.currentTarget.disabled = true; if (await run()) renderDesk(); else e.currentTarget.disabled = false; } }, label);
-        return el('article', { class: 'desk-card' },
-          el('div', { class: 'work-top' }, el('b', { text: `${m.channel === 'email' ? 'Email' : 'WhatsApp'} to ${who(m.prospect)}` }), el('span', { class: 'kpi-sub', text: m.kind === 'reply' ? 'Reply' : `Step ${m.step + 1}` })),
-          m.error && m.error.startsWith(HELD) ? el('div', { class: 'alert warn' }, icon('alert', 16), el('span', { text: `Held: ${m.error.slice(HELD.length)}` })) : null,
-          m.subject ? el('p', { class: 'muted', text: `Subject: ${m.subject}` }) : null, text,
-          el('div', { class: 'desk-row' },
-            button('Approve', 'btn-primary', async () => (text.value.trim() === m.body.trim() || await act('edit', { id: m.id, body: text.value, subject: m.subject })) && act('approve', { id: m.id })),
-            button('Save edit', '', () => act('edit', { id: m.id, body: text.value, subject: m.subject })),
-            button('Reject', 'btn-danger', () => act('reject', { id: m.id }))));
-      })) : el('div', { class: 'empty', text: 'Nothing to approve. New messages appear here before they go out.' })];
+    email: {
+      title: 'Your emails to leads',
+      tabs: [['approve', 'Emails to approve'], ['sent', 'Sent emails'], ['chats', 'Email replies']],
+      stats: salesStats,
+      parts: {
+        approve: () => approveTab('email'),
+        async sent() {
+          const rows = (await read('outbox', { status: 'sent' })).filter(m => m.channel === 'email').reverse().slice(0, 100);
+          return [rows.length ? el('ul', { class: 'work desk-card' }, rows.map(m => workItem(`To ${who(m.prospect)}`, m.sentAt || m.sendAt,
+            m.subject ? el('p', { class: 'muted', text: `Subject: ${m.subject}` }) : null, el('p', { text: m.body })))) : empty('No email sent yet. Email takes over when WhatsApp stays quiet, once your mailbox is connected.')];
+        },
+        chats: () => chatsTab('email', 'the AI'),
+      },
     },
-    async leads() {
-      const rows = await read('prospects');
-      const f = name => el('input', { type: name === 'email' ? 'email' : name === 'phone' ? 'tel' : 'text', name, maxlength: name === 'notes' ? 1000 : 200, placeholder: { name: 'Name', companyName: 'Business', phone: 'Phone with country code', email: 'Email', notes: 'Notes for Arjun' }[name], 'aria-label': name });
-      const fields = ['name', 'companyName', 'phone', 'email', 'notes'].map(f);
-      const add = el('form', { class: 'desk-card', onsubmit: async e => {
-        e.preventDefault();
-        const body = Object.fromEntries(fields.map(i => [i.name, i.value]));
-        const res = await act('add', body);
-        if (res) { toast(res.data.added ? 'Lead added. Arjun will write to it.' : 'Already in your leads, so it was skipped.'); renderDesk(); }
-      } }, el('b', { text: 'Add a lead yourself' }), el('div', { class: 'desk-row' }, fields), el('div', null, el('button', { type: 'submit', class: 'btn btn-primary' }, 'Add lead')));
-      const q = el('input', { type: 'search', placeholder: 'Search name, business or phone', 'aria-label': 'Search leads' });
-      const list = el('ul', { class: 'work' });
-      const paint = () => {
-        const term = q.value.trim().toLowerCase();
-        const shown = rows.filter(p => !term || `${p.name} ${p.companyName} ${p.phone} ${p.email}`.toLowerCase().includes(term)).slice(0, 200);
-        list.replaceChildren(...(shown.length ? shown.map(p => workItem(who(p), p.createdAt,
-          el('p', { class: 'muted', text: [p.phone, p.email].filter(Boolean).join(' · ') }),
-          el('div', { class: 'desk-row' }, statusTag(LEAD_STATUS[p.status] || p.status, p.status === 'replied' ? 'working' : ['lost', 'opted_out', 'write_failed'].includes(p.status) ? 'blocked' : 'idle'),
-            el('button', { type: 'button', class: 'btn btn-danger', onclick: async () => {
-              if (window.confirm(`Remove ${who(p)} from your leads? Arjun stops writing to it.`) && await act('remove', { id: p.id })) renderDesk();
-            } }, 'Remove')))) : [el('div', { class: 'empty', text: 'No leads yet.' })]));
-      };
-      q.addEventListener('input', paint);
-      paint();
-      return [add, el('div', { class: 'desk-card' }, el('div', { class: 'desk-row' }, el('b', { text: `${plural(rows.length, 'lead')}` }), el('div', { class: 'search' }, icon('search', 16), q)), list)];
+    whatsapp: {
+      title: 'Teach and try Saarthi',
+      tabs: [['teach', 'What Saarthi knows'], ['try', 'Try a chat']],
+      async stats() {
+        const [config, docs] = await Promise.all([read('config'), read('knowledge')]);
+        return [
+          tile('Replies', config.enabled ? 'On' : 'Off', config.enabled ? 'Saarthi answers your WhatsApp' : "Switch on in Saarthi's card"),
+          tile('Things it knows', docs.length, 'Facts, plans and answers you taught it'),
+        ];
+      },
+      parts: {
+        async teach() {
+          const docs = await read('knowledge');
+          const content = el('textarea', { name: 'content', 'aria-label': 'What Saarthi should know', maxlength: 20000, placeholder: 'For example: our health plans, prices, documents needed, office hours…', required: true });
+          return [
+            deskForm('Teach Saarthi something new', [input('title', 'Title, e.g. Health plans', { required: true }), content], 'Save',
+              async body => (await act('teach', body)) && (toast('Saved. Saarthi uses it from the next chat.'), true)),
+            el('div', { class: 'desk-card' }, el('span', { class: 'eyebrow', text: 'What Saarthi knows' }),
+              docs.length ? el('ul', { class: 'work' }, docs.map(doc => {
+                const edit = el('textarea', { 'aria-label': `Update ${doc.title}`, maxlength: 20000, placeholder: 'Write the full, updated text', hidden: true });
+                const save = doBtn('Save update', 'btn-primary', () => act('reteach', { id: doc.id, title: doc.title, content: edit.value }));
+                save.hidden = true;
+                return workItem(doc.title, doc.updatedAt, el('p', { class: 'muted', text: doc.content }), edit,
+                  el('div', { class: 'desk-row' }, el('button', { type: 'button', class: 'btn', onclick: () => { edit.hidden = save.hidden = false; edit.focus(); } }, 'Update'), save));
+              })) : empty('Nothing yet. Teach it about your plans and your office so it answers like you.')),
+          ];
+        },
+        async try() {
+          const log = el('div', { class: 'thread', style: 'max-height:320px' });
+          const box = el('input', { type: 'text', maxlength: 2000, placeholder: 'Ask what a customer would ask', 'aria-label': 'Your message', required: true });
+          const go = el('button', { type: 'submit', class: 'btn btn-primary' }, 'Send');
+          return [el('form', { class: 'desk-card', onsubmit: async e => {
+            e.preventDefault();
+            const message = box.value.trim();
+            if (!message) return;
+            log.append(el('p', { class: 'me', text: message }));
+            box.value = '';
+            go.disabled = true;
+            const res = await act('ask', { message });
+            go.disabled = false;
+            if (res) log.append(el('p', { text: res.data.handoff ? `${res.data.reply} (would hand over to you)` : res.data.reply }));
+            log.scrollTop = log.scrollHeight;
+          } }, el('b', { text: 'Chat with Saarthi as a customer would' }), log, el('div', { class: 'desk-row' }, box, go),
+            el('small', { class: 'kpi-sub', text: 'Nothing is sent on WhatsApp. This only shows how Saarthi would answer.' }))];
+        },
+      },
     },
-    async chats() {
-      const rows = await read('conversations');
-      return [rows.length ? el('div', { class: 'desk-grid' }, rows.map(c => {
-        const [label, tone] = CHAT_STATUS[c.status] || [c.status, 'idle'];
-        const set = (status, text) => c.status === status ? null : el('button', { type: 'button', class: 'btn', onclick: async () => { if (await act('conversation', { id: c.id, status })) renderDesk(); } }, text);
-        return el('article', { class: 'desk-card' },
-          el('div', { class: 'work-top' }, el('b', { text: who(c.prospect) }), statusTag(label, tone)),
-          el('div', { class: 'thread' }, (c.thread || []).slice(-6).map(e => el('p', { class: e.from === 'agent' ? 'me' : '', text: e.text }))),
-          el('div', { class: 'desk-row' }, set('open', 'Let Arjun reply'), set('needs_human', "I'll handle it"), set('closed', 'Close')));
-      })) : el('div', { class: 'empty', text: 'No conversation yet. They start when a lead replies.' })];
+    calling: {
+      title: 'Calls by Vaani',
+      tabs: [['calls', 'Calls'], ['call', 'Call someone'], ['lists', 'Call lists']],
+      async stats() {
+        const [s, setup] = await Promise.all([read('stats'), read('setup')]);
+        state.deskReady = setup.readyForPhoneCalls;
+        return [
+          tile('Calls done', s.completed, `${num(s.no_answer)} not answered · ${num(s.busy)} busy`),
+          tile('Interested', s.verified, 'Leads Vaani rated worth your time'),
+          tile('Waiting to call', (s.queued || 0) + (s.dialing || 0) + (s.ringing || 0), setup.readyForPhoneCalls ? 'Goes out within minutes' : 'On hold until calling is set up'),
+        ];
+      },
+      parts: {
+        async calls() {
+          const status = state.deskFilter;
+          const [{ items }, setup] = await Promise.all([read('calls', { status }), read('setup')]);
+          return [setup.readyForPhoneCalls ? null : el('div', { class: 'alert warn' }, icon('alert', 16), el('span', { text: 'Calls are on hold until our team finishes the calling setup. Calls you add now go out by themselves after that.' })),
+            chips([['', 'All'], ['completed', 'Done'], ['queued', 'Waiting'], ['no_answer', 'No answer'], ['failed', 'Failed']], status),
+            items.length ? el('ul', { class: 'work desk-card' }, items.map(c => {
+              const more = el('div', { class: 'thread', hidden: true });
+              return workItem(c.contactName || c.phone, c.startedAt || c.createdAt,
+                c.summary ? el('p', { text: c.summary }) : null,
+                el('div', { class: 'srcs' }, c.outcome ? el('span', { text: c.outcome.replace(/_/g, ' ') }) : null, c.leadTemperature ? el('span', { text: `rated ${c.leadTemperature}` }) : null, c.durationSeconds ? el('span', { text: `${Math.round(c.durationSeconds / 60)} min` }) : null),
+                el('div', { class: 'desk-row' }, statusTag(CALL_STATUS[c.status] || c.status, c.status === 'completed' ? 'working' : ['failed', 'busy', 'no_answer'].includes(c.status) ? 'blocked' : 'idle'),
+                  c.status === 'completed' ? el('button', { type: 'button', class: 'btn', onclick: async () => {
+                    if (!more.hidden) { more.hidden = true; return; }
+                    const full = await read('call', { id: c.id }).catch(err => { toast(err.message, true); return null; });
+                    if (!full) return;
+                    more.replaceChildren(...(full.transcript || []).map(t => el('p', { class: t.role === 'agent' || t.role === 'assistant' ? 'me' : '', text: t.text })));
+                    more.hidden = false;
+                  } }, 'Show the call') : null,
+                  c.status === 'queued' ? doBtn('Cancel', 'btn-danger', () => act('cancel', { id: c.id })) : null), more);
+            })) : empty('No calls here yet.')];
+        },
+        async call() {
+          return [deskForm('Call one person now', [input('phone', 'Phone with country code, e.g. +919800000000', { type: 'tel', maxlength: 30, required: true }), input('name', 'Their name', { maxlength: 120 })], 'Call',
+            async body => { const res = await act('call', body); if (res) { toast('Added. Vaani calls within minutes and writes a summary here.'); state.deskTab = 'calls'; } return res; })];
+        },
+        async lists() {
+          const batches = await read('batches');
+          const people = el('textarea', { name: 'contacts', 'aria-label': 'People to call', placeholder: 'One per line: phone, name\n+919800000001, Asha\n+919800000002, Ravi', required: true });
+          const form = deskForm('Call a whole list', [input('name', 'List name, e.g. Diwali health offer', { maxlength: 150, required: true }), people], 'Start calling',
+            async body => {
+              const contacts = body.contacts.split('\n').map(line => line.split(',')).map(([phone, ...name]) => ({ phone: (phone || '').trim(), name: name.join(',').trim() })).filter(r => r.phone);
+              const res = await act('batch', { name: body.name, contacts });
+              if (res) toast(`${plural(res.data.queued || 0, 'call')} added${res.data.skipped ? `, ${res.data.skipped} skipped` : ''}.`);
+              return res;
+            }, 'Up to 500 people. Numbers on the do-not-call list are skipped.');
+          return [form, batches.length ? el('ul', { class: 'work desk-card' }, batches.map(b => workItem(b.name, b.createdAt,
+            el('div', { class: 'srcs' }, el('span', { text: `${num(b.totalContacts)} people` }), ...Object.entries(b.counts || {}).map(([k, v]) => el('span', { text: `${num(v)} ${(CALL_STATUS[k] || k).toLowerCase()}` })), b.verified ? el('span', { text: `${num(b.verified)} interested` }) : null),
+            el('div', { class: 'desk-row' }, statusTag(b.status, b.status === 'running' ? 'working' : 'idle'),
+              b.status === 'running' ? doBtn('Pause', '', () => act('batch_action', { id: b.id, action: 'pause' })) : null,
+              b.status === 'paused' ? doBtn('Resume', 'btn-primary', () => act('batch_action', { id: b.id, action: 'resume' })) : null,
+              ['running', 'paused'].includes(b.status) ? doBtn('Cancel', 'btn-danger', () => window.confirm('Cancel the calls not made yet?') && act('batch_action', { id: b.id, action: 'cancel' })) : null)))) : empty('No call list yet.')];
+        },
+      },
+    },
+    crm: {
+      title: 'Deals and follow-ups with Smriti',
+      tabs: [['deals', 'Deals'], ['reminders', 'Reminders'], ['contacts', 'Contacts']],
+      async stats() {
+        const m = await read('metrics');
+        return [
+          tile('Open deals', m.activeCount, `₹${num(m.totalValue)} in all deals`),
+          tile('Won', m.wonCount, `${Math.round(m.winRate || 0)}% win rate`),
+          tile('Lost', m.lostCount, 'Closed without a sale'),
+        ];
+      },
+      parts: {
+        async deals() {
+          const rows = await read('deals');
+          const stages = DEAL_STAGES.map(s => [s, s.charAt(0).toUpperCase() + s.slice(1)]);
+          return [
+            deskForm('Add a deal', [input('title', 'What is it, e.g. Family health cover', { required: true }), input('contactName', 'Customer name'), input('contactPhone', 'Phone', { type: 'tel', maxlength: 20 }),
+              input('amount', 'Premium ₹', { type: 'number', min: 0 }), choose('stage', 'Stage', stages, 'lead')], 'Add deal',
+              async body => (await act('deal', body)) && (toast('Deal added.'), true)),
+            rows.length ? el('ul', { class: 'work desk-card' }, rows.map(d => {
+              const stage = choose('stage', `Stage of ${d.title}`, stages, d.stage);
+              stage.addEventListener('change', async () => { if (await act('move', { id: d.id, stage: stage.value })) { toast('Stage changed.'); renderDesk(); } });
+              return workItem(d.title, d.updatedAt, el('p', { class: 'muted', text: [d.contactName, d.contactPhone, d.amount ? `₹${num(d.amount)}` : ''].filter(Boolean).join(' · ') }),
+                d.notes ? el('p', { text: d.notes }) : null, el('div', { class: 'desk-row' }, stage));
+            })) : empty('No deal yet. Smriti opens one when a lead turns hot, or add one yourself.'),
+          ];
+        },
+        async reminders() {
+          const rows = await read('reminders', { status: 'open' });
+          return [
+            deskForm('Remind me', [input('title', 'What to do, e.g. Call Asha about renewal', { required: true }), input('dueAt', 'When', { type: 'datetime-local', required: true })], 'Save',
+              async body => (await act('remind', { ...body, dueAt: iso(body.dueAt) })) && (toast('Reminder saved.'), true)),
+            rows.length ? el('ul', { class: 'work desk-card' }, rows.map(r => workItem(r.title, null,
+              el('p', { class: 'muted', text: `Due ${new Date(r.dueAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}` }),
+              r.notes ? el('p', { text: r.notes }) : null, el('div', { class: 'desk-row' }, doBtn('Done', 'btn-primary', () => act('done', { id: r.id })))))) : empty('Nothing to remember right now.'),
+          ];
+        },
+        async contacts() {
+          const search = state.deskFilter;
+          const rows = await read('contacts', { search });
+          const q = el('input', { type: 'search', value: search, placeholder: 'Search name or phone, then press Enter', 'aria-label': 'Search contacts' });
+          q.addEventListener('keydown', e => { if (e.key === 'Enter') { state.deskFilter = q.value.trim(); renderDesk(); } });
+          return [el('div', { class: 'search' }, icon('search', 16), q),
+            rows.length ? el('ul', { class: 'work desk-card' }, rows.map(c => workItem(c.name || c.phone, c.createdAt,
+              el('p', { class: 'muted', text: [c.phone, c.email].filter(Boolean).join(' · ') }), (c.tags || []).length ? el('div', { class: 'srcs' }, c.tags.map(t => el('span', { text: t }))) : null))) : empty('No contacts found.')];
+        },
+      },
+    },
+    social: {
+      title: 'Posts and messages with Meera',
+      tabs: [['posts', 'Posts'], ['write', 'Write a post'], ['inbox', 'Messages']],
+      async stats() {
+        const o = await read('overview');
+        return [
+          tile('Pages connected', o.connectedAccounts, 'Instagram, Facebook and more'),
+          tile('Posted', o.publishedPosts, `${num(o.scheduledPosts)} scheduled`),
+          tile('Could not post', o.failedPosts, o.failedPosts ? 'Our team can see why' : 'All good'),
+        ];
+      },
+      parts: {
+        async posts() {
+          const rows = await read('posts');
+          return [rows.length ? el('ul', { class: 'work desk-card' }, rows.slice(0, 100).map(p => {
+            const [label, tone] = POST_STATUS[p.status] || [p.status, 'idle'];
+            return workItem(p.platform, p.publishedAt || p.scheduledAt || p.createdAt, el('p', { text: p.caption }),
+              el('div', { class: 'desk-row' }, statusTag(label, tone), /^https:\/\//.test(p.permalink || '') ? el('a', { href: p.permalink, target: '_blank', rel: 'noopener noreferrer', text: 'Open post' }) : null));
+          })) : empty('No post yet. Write one, or let Meera post on her schedule.')];
+        },
+        async write() {
+          const caption = el('textarea', { name: 'caption', 'aria-label': 'Caption', maxlength: 2200, required: true, placeholder: 'Caption' });
+          const platform = choose('platform', 'Where to post', [['instagram', 'Instagram'], ['facebook', 'Facebook'], ['linkedin', 'LinkedIn'], ['x', 'X']], 'instagram');
+          const topic = el('input', { type: 'text', maxlength: 1000, placeholder: 'Topic, e.g. why term insurance matters', 'aria-label': 'Topic for AI' });
+          const language = el('select', { 'aria-label': 'Language' }, ['English', 'Hindi', 'Gujarati'].map(v => el('option', { value: v, text: v })));
+          const ai = el('button', { type: 'button', class: 'btn', onclick: async () => {
+            if (!topic.value.trim()) return toast('First write a topic.');
+            ai.disabled = true;
+            const res = await act('caption', { platform: platform.value, topic: topic.value, language: language.value });
+            ai.disabled = false;
+            if (res) caption.value = res.data.text;
+          } }, 'Write it with AI');
+          return [el('div', { class: 'desk-card' }, el('b', { text: 'Let AI write the caption' }), el('div', { class: 'desk-row' }, topic, language, ai)),
+            deskForm('Your post', [platform, caption, input('mediaUrl', 'Image or video link (https://…)', { type: 'url', maxlength: 2000 }), input('scheduledAt', 'Post at (empty = now)', { type: 'datetime-local' })], 'Post',
+              async body => {
+                const res = await act('post', { ...body, scheduledAt: iso(body.scheduledAt), publishNow: !body.scheduledAt, mediaType: /\.(mp4|mov)(\?|$)/i.test(body.mediaUrl) ? 'VIDEO' : 'IMAGE' });
+                if (res) { toast(body.scheduledAt ? 'Scheduled.' : 'Posting now.'); state.deskTab = 'posts'; }
+                return res;
+              }, 'Instagram and Facebook need an image or video link.')];
+        },
+        async inbox() {
+          const platform = state.deskFilter || 'instagram';
+          const threads = await read('inbox', { platform });
+          return [chips([['instagram', 'Instagram'], ['facebook', 'Facebook']], platform), threads.length ? el('div', { class: 'desk-grid' }, threads.map(t => {
+            const box = el('input', { type: 'text', maxlength: 1000, placeholder: 'Reply', 'aria-label': `Reply to ${t.customerName || 'them'}` });
+            return el('article', { class: 'desk-card' }, el('div', { class: 'work-top' }, el('b', { text: t.customerName || 'Someone' }), el('time', { text: ago(t.lastAt) })),
+              el('div', { class: 'thread' }, el('p', { class: t.lastDirection === 'out' ? 'me' : '', text: t.lastText })),
+              el('div', { class: 'desk-row' }, box, doBtn('Send', 'btn-primary', async () => (await act('reply', { id: t.accountId, thread: t.threadId, text: box.value })) && (toast('Sent.'), true))));
+          })) : empty('No messages here yet.')];
+        },
+      },
     },
   };
   function openAgent(s, opener) {
@@ -762,6 +1012,7 @@ main{padding:22px 0 64px}
       el('div', { class: 'dr-body' },
         s.hired ? (s.id === 'sales' ? null : el('div', { class: 'nextbox' }, icon('info', 18), el('span', { text: s.note || STATE_LABEL[cls] })))
           : el('div', { class: 'nextbox' }, icon('info', 18), el('span', null, `${s.name} is not in your team yet. `, el('a', { href: api.teamUrl, text: `Add ${s.name}` }), ' to switch this on.')),
+        s.hired ? el('button', { type: 'button', class: 'btn btn-primary', onclick: () => openDesk(s.id) }, `Open ${s.name}'s desk →`) : null,
         controls(s, d),
         el('div', { class: 'kpis', style: 'grid-template-columns:1fr 1fr;margin:0' },
           el('div', { class: 'card kpi' }, el('span', { class: 'eyebrow', text: today }), el('div', { class: 'kpi-num', text: num(s.today) })),
@@ -1013,8 +1264,9 @@ main{padding:22px 0 64px}
   });
   setInterval(tick, 15000);
   setInterval(() => { if (!document.hidden && !drawer.classList.contains('open')) load(true); }, 60000);
-  if (location.hash === '#arjun') state.desk = true;
-  load().then(() => { if (state.desk && state.data) renderDesk(); });
+  // #desk-<agent> opens that agent's desk straight away.
+  const fromHash = /^#desk-(\w+)$/.exec(location.hash);
+  load().then(() => { if (fromHash && DESKS[fromHash[1]] && state.data) openDesk(fromHash[1]); });
 })();
 </script>
 </body>
