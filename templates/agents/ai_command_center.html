@@ -103,6 +103,10 @@ main{padding:22px 0 64px}
 .state{display:inline-flex;align-items:center;gap:6px;padding:5px 8px;border-radius:999px;font:500 11px/1 var(--mono)}
 .state.working{color:#86EFAC;background:var(--run-bg)}.state.idle{color:#CBD5E1;background:rgba(148,163,184,.12)}
 .state.blocked{color:#FCA5A5;background:var(--fail-bg)}.state.locked{color:#FDE68A;background:var(--wait-bg)}
+.state.off{color:#94A3B8;background:rgba(148,163,184,.08)}.st.off{opacity:.6}
+.ctrl{display:grid;gap:12px;padding:14px;border-radius:14px;border:1px solid var(--line-2);background:rgba(15,23,42,.55)}
+.ctrl-row{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.ctrl input[type=text]{height:42px;padding:0 12px;border-radius:11px;border:1px solid var(--line-2);background:rgba(2,6,23,.6);flex:1 1 140px;min-width:0}
 .st.working{border-color:rgba(34,197,94,.3)}
 .st.blocked{border-color:rgba(248,113,113,.4)}
 .st.locked{opacity:.72}.st.locked .st-num{color:var(--muted)}
@@ -228,6 +232,22 @@ main{padding:22px 0 64px}
 .hero-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
 .skel{border-radius:var(--r);background:linear-gradient(90deg,rgba(148,163,184,.07) 25%,rgba(148,163,184,.15) 37%,rgba(148,163,184,.07) 63%);background-size:400% 100%;animation:shimmer 1.4s ease infinite}
 @keyframes shimmer{0%{background-position:100% 0}100%{background-position:0 0}}
+.st,.lane{cursor:pointer;transition:border-color .15s,transform .15s}.st:hover,.lane:hover{border-color:var(--line-2);transform:translateY(-1px)}
+.st:focus-within,.lane:focus-within{border-color:var(--info)}
+.st-more{margin-top:2px;background:none;border:0;padding:0;color:var(--info);font:600 12.5px/1.3 inherit;text-align:left;cursor:pointer}
+.st-more:focus-visible{outline:2px solid var(--info);outline-offset:3px;border-radius:4px}
+.live{display:grid;gap:10px;padding:14px 16px;border-radius:12px;background:var(--info-bg);border:1px solid rgba(96,165,250,.3);margin-bottom:12px}
+.live-top{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:14px}.live-top b{color:var(--text)}
+.live small{color:var(--muted);font-size:12.5px}
+.work{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.work li{padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.02);font-size:13.5px;display:grid;gap:5px}
+.work-top{display:flex;justify-content:space-between;gap:10px;align-items:baseline}.work-top b{color:var(--text)}
+.work time{font:400 11px/1.4 var(--mono);color:var(--muted);white-space:nowrap}
+.work p{margin:0;color:#CBD5E1}.work .muted{color:var(--muted);font-size:12.5px}
+.q{font:500 12.5px/1.5 var(--mono);color:#BFDBFE;background:rgba(96,165,250,.12);padding:2px 7px;border-radius:6px;word-break:break-word}
+.srcs{display:flex;gap:6px;flex-wrap:wrap}.srcs span{font:500 11px/1 var(--mono);padding:5px 7px;border-radius:6px;background:rgba(148,163,184,.12);color:#CBD5E1}.srcs span.bad{color:#FCA5A5;background:var(--fail-bg)}
+.how{margin:0;padding-left:20px;display:grid;gap:6px;font-size:14px;color:#CBD5E1}
+.plan{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .toast{position:fixed;left:50%;bottom:24px;z-index:70;transform:translate(-50%,24px);opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;background:#0F172A;border:1px solid var(--line-2);padding:11px 16px;border-radius:12px;font-size:14px;box-shadow:0 20px 50px rgba(0,0,0,.5);max-width:calc(100vw - 32px)}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 .toast.bad{border-color:rgba(248,113,113,.6);color:#FECACA}
@@ -247,6 +267,8 @@ main{padding:22px 0 64px}
      data-data-url="{% url 'agents:ai_pipeline_data' %}"
      data-settings-url="{% url 'agents:ai_pipeline_settings' %}"
      data-stop-url="{% url 'agents:ai_pipeline_stop' %}"
+     data-agent-url="{% url 'agents:ai_pipeline_agent' %}"
+     data-search-url="{% url 'agents:ai_pipeline_search' %}"
      data-team-url="{% url 'agents:agent_dashboard' %}#aiagents">
   <header class="top">
     <div class="wrap top-in">
@@ -295,7 +317,9 @@ main{padding:22px 0 64px}
     sales: ['found today', 'leads in all'], whatsapp: ['sent today', 'sent in all'], calling: ['calls today', 'leads called'],
     email: ['sent today', 'sent in all'], crm: ['hot leads now', 'deals opened'], social: ['posts today', 'posts this week'],
   };
-  const STATE_LABEL = { working: 'Working', idle: 'Standing by', blocked: 'Needs attention', locked: 'Not hired' };
+  const STATE_LABEL = { working: 'Working', idle: 'Standing by', blocked: 'Needs attention', locked: 'Not hired', off: 'Switched off' };
+  // Agents with their own switch: each one works or rests on its own, autopilot or not.
+  const SWITCHABLE = ['sales', 'whatsapp', 'email', 'calling', 'crm'];
   const ICONS = {
     refresh: ['M23 4v6h-6', 'M1 20v-6h6', 'M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15'],
     sliders: ['M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6'],
@@ -425,7 +449,8 @@ main{padding:22px 0 64px}
         el('div', { class: `alert ${a.level}` }, icon(a.level === 'info' ? 'info' : 'alert', 16), el('span', { text: a.text })))) : null,
       el('div', { class: 'sec-head', style: 'margin-top:8px' },
         el('div', null, el('span', { class: 'eyebrow', text: 'The pipeline' }), el('h2', { text: 'One lead, handed from agent to agent' })),
-        el('p', { text: 'Arjun finds a business, Saarthi writes on WhatsApp, Vaani calls if nobody answers, email takes over after that, and Smriti rates every answer.' })),
+        el('p', { text: 'Arjun finds a business, Saarthi writes on WhatsApp, Vaani calls if nobody answers, email takes over after that, and Smriti rates every answer. Tap any agent to see exactly what it is doing, or to run it on its own.' })),
+      liveSearch(d),
       el('section', { class: 'flow', 'aria-label': 'Your AI team' }, stations.filter(s => s.id !== 'social').map(station)),
       lane(stations.find(s => s.id === 'social')),
       kpis(d),
@@ -439,18 +464,155 @@ main{padding:22px 0 64px}
   function station(s, i) {
     const cls = !s.hired ? 'locked' : s.state;
     const [today, total] = UNITS[s.id];
-    return el('article', { class: `card st ${cls}`, 'aria-label': `${s.name}: ${s.job}. ${STATE_LABEL[cls]}.` },
+    return el('article', { class: `card st ${cls}`, 'aria-label': `${s.name}: ${s.job}. ${STATE_LABEL[cls]}.`, onclick: e => openAgent(s, e.currentTarget.querySelector('.st-more')) },
       el('div', { class: 'st-head' }, face(s), el('div', { class: 'st-who' }, el('b', { text: s.name }), el('span', { text: s.job })), el('span', { class: 'st-step', text: `0${i + 1}` })),
       el('div', { class: 'st-num', text: num(s.today) }), el('div', { class: 'st-unit', text: today }),
       el('div', { class: 'st-note', text: s.hired ? s.note : `Add ${s.name} to your team to switch this step on.` }),
+      el('button', { type: 'button', class: 'st-more', text: `What is ${s.name} doing? →` }),
       el('div', { class: 'st-foot' }, el('span', { text: `${num(s.total)} ${total}` }), el('span', { class: `state ${cls}` }, el('span', { class: `dot ${cls === 'working' ? 'run' : cls === 'blocked' ? 'fail' : cls === 'locked' ? 'wait' : ''}` }), STATE_LABEL[cls])));
   }
   function lane(s) {
     const cls = !s.hired ? 'locked' : s.state;
-    return el('section', { class: 'card lane', 'aria-label': `${s.name}: ${s.job}` },
+    return el('section', { class: 'card lane', 'aria-label': `${s.name}: ${s.job}`, onclick: e => openAgent(s, e.currentTarget.querySelector('.st-more')) },
       face(s), el('div', { class: 'st-who' }, el('b', { text: `${s.name} · always on` }), el('span', { text: s.hired ? (s.nextAt ? `Next post ${until(s.nextAt)}` : s.note) : `Add ${s.name} to keep your social pages posting while the others sell.` })),
       el('div', { class: 'lane-stats' }, el('span', null, el('b', { text: num(s.today) }), 'today'), el('span', null, el('b', { text: num(s.total) }), 'this week')),
-      el('span', { class: `state ${cls}` }, el('span', { class: `dot ${cls === 'working' ? 'run' : cls === 'locked' ? 'wait' : ''}` }), STATE_LABEL[cls]));
+      el('span', { class: `state ${cls}` }, el('span', { class: `dot ${cls === 'working' ? 'run' : cls === 'locked' ? 'wait' : ''}` }), STATE_LABEL[cls]),
+      el('button', { type: 'button', class: 'st-more', text: `What is ${s.name} doing? →` }));
+  }
+  // ── what each agent does, and what it did: the work log Artha keeps per agent ──
+  const SOURCES = { osm: 'OpenStreetMap', tomtom: 'TomTom maps', here: 'HERE maps', google: 'Google Maps', foursquare: 'Foursquare', serpapi: 'Google Maps', apify: 'Google Maps', outscraper: 'Google Maps', web: 'Web search', all: 'every map source' };
+  const MSG_STATUS = { sent: ['Sent', 'working'], pending_review: ['Waiting for approval', 'locked'], approved: ['Approved, going out soon', 'idle'], sending: ['Sending', 'idle'], failed: ['Could not send', 'blocked'], rejected: ['Not sent (rejected)', 'blocked'], cancelled: ['Cancelled', 'idle'] };
+  const CALL_STATUS = { queued: 'Waiting to call', dialing: 'Dialling', ringing: 'Ringing', in_progress: 'On the call', completed: 'Call done', no_answer: 'No answer', busy: 'Line busy', failed: 'Call failed', canceled: 'Cancelled', skipped: 'Skipped' };
+  const HOW = {
+    sales: ['Every day it takes the next kind of business and place from your plan (for example "dentist" in "Surat").', 'It searches maps and the web for businesses that match and skips ones it found before.', 'Each new business becomes a lead with its phone, email and address.', 'It stops for the day when your daily lead limit is reached.'],
+    whatsapp: ['Writes a short, personal first message to every new lead with a phone number.', 'Reads every reply and answers it, or hands the chat to you when a person is needed.', 'Follows up on its own and stops the moment a lead says no.', 'Works alone too: then it answers the people who message your WhatsApp number.'],
+    calling: ['Rings leads who did not answer on WhatsApp after the hours you set.', 'Talks like a person, answers questions and asks if they are interested.', 'Writes a short summary of every call and rates the lead hot, warm or cold.'],
+    email: ['Takes over leads that stayed quiet on WhatsApp, or have no phone number.', 'Sends from your own mailbox and reads the replies.', 'Stops after your follow-up limit or as soon as someone says no.'],
+    crm: ['Rates every lead hot, warm or cold from how it answered.', 'Opens a deal in your CRM when a lead turns hot.', 'Plans the next follow-up for each lead and stops when it says no.'],
+    social: ['Writes and schedules posts for your social pages.', 'Publishes them on time so your pages stay active while the others sell.'],
+  };
+  function liveSearch(d) {
+    const live = d.work && d.work.sales && d.work.sales.live;
+    if (!live) return null;
+    // "osm: area 1/2, word 1/3 "gym", cell 2/4" -> plain words and a share of the search done.
+    const m = /^(\w+): area (\d+)\/(\d+), word (\d+)\/(\d+) "(.*)", cell (\d+)\/(\d+)$/.exec(live.progress || '');
+    let words = 'Getting started…', pct = 4;
+    if (m) {
+      const [, src, a, as, w, ws, word, c, cs] = m;
+      words = `Searching “${word}” on ${SOURCES[src] || src}: area ${a} of ${as}, part ${c} of ${cs} of the map`;
+      pct = Math.max(4, Math.round((((a - 1) * ws * cs) + ((w - 1) * cs) + Number(c)) / (as * ws * cs) * 100));
+    }
+    return el('section', { class: 'live', 'aria-live': 'polite', 'aria-label': 'Arjun is searching now' },
+      el('div', { class: 'live-top' }, el('span', { class: 'dot run' }), el('b', { text: 'Arjun is searching now' }), el('span', { text: `${num(live.found)} found · ${num(live.added)} new leads so far` })),
+      el('div', { class: 'bar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': pct }, el('i', { class: 'run', style: `width:${pct}%` })),
+      el('small', { text: `${words} · started ${ago(live.startedAt)}` }));
+  }
+  function workItem(title, at, ...body) {
+    return el('li', null, el('div', { class: 'work-top' }, el('b', null, title), at ? el('time', { text: ago(at) }) : null), ...body);
+  }
+  function statusTag(label, tone) { return el('span', { class: `state ${tone}`, style: 'justify-self:start' }, label); }
+  function agentWork(s, d) {
+    const w = d.work || {};
+    const empty = text => el('div', { class: 'empty', text });
+    if (s.id === 'sales') {
+      const p = d.plan || { queries: [], locations: [] };
+      const searches = (w.sales && w.sales.searches) || [];
+      return [
+        el('div', null, el('span', { class: 'eyebrow', text: 'Its plan' }),
+          p.queries.length ? el('div', null,
+            el('div', { class: 'plan' }, p.queries.map(q => el('span', { class: 'q', text: q }))),
+            el('p', { class: 'kpi-sub', text: `in ${p.locations.length ? p.locations.join(', ') : 'the place in your sales setup'} · up to ${num(p.leadsPerDay)} new leads a day` }),
+            p.nextSearch ? el('div', { class: 'nextbox', style: 'margin-top:10px' }, icon('clock', 18), el('span', null, 'Next search: ', el('b', { text: [p.nextSearch.query, p.nextSearch.location].filter(Boolean).join(' in ') }))) : el('p', { class: 'kpi-sub', text: "Today's search is done. The next one starts tomorrow." }))
+            : el('p', { class: 'kpi-sub', text: 'Not told what to look for yet. Open Settings and add kinds of business and places.' })),
+        liveSearch(d),
+        el('div', null, el('span', { class: 'eyebrow', text: 'Searches it ran' }),
+          searches.length ? el('ul', { class: 'work', style: 'margin-top:12px' }, searches.map(x => workItem(
+            el('span', null, 'Searched ', el('span', { class: 'q', text: x.query || x.understood || 'businesses' })), x.at,
+            el('p', { class: 'muted', text: [x.understood && x.understood !== x.query ? `Understood as: ${x.understood}` : '', x.place && `Area: ${x.place}`, x.radiusKm ? `${x.radiusKm} km around it` : ''].filter(Boolean).join(' · ') }),
+            x.sources.length ? el('div', { class: 'srcs' }, x.sources.map(r => el('span', { class: r.failed ? 'bad' : '', text: `${SOURCES[r.source] || r.source}: ${r.failed ? 'not available' : `${num(r.found)} found, ${num(r.added)} new`}` }))) : null,
+            x.running ? statusTag('Running now', 'working') : x.failed ? statusTag('Could not finish', 'blocked') : statusTag(`${num(x.found)} found · ${num(x.added)} new leads added`, x.added ? 'working' : 'idle')))) : empty('No search yet. With autopilot on, the first one starts within 15 minutes.')),
+      ];
+    }
+    if (s.id === 'whatsapp' || s.id === 'email') {
+      const list = w[s.id] || [];
+      return [el('div', null, el('span', { class: 'eyebrow', text: s.id === 'email' ? 'Emails' : 'WhatsApp messages' }),
+        list.length ? el('ul', { class: 'work', style: 'margin-top:12px' }, list.map(m => {
+          const [label, tone] = MSG_STATUS[m.status] || [m.status, 'idle'];
+          return workItem(`${m.kind === 'reply' ? 'Replied to' : m.kind === 'follow-up' ? 'Follow-up to' : 'First message to'} ${m.to}`, m.at,
+            m.subject ? el('p', { class: 'muted', text: `Subject: ${m.subject}` }) : null,
+            m.text ? el('p', { text: m.text }) : null, statusTag(label, tone));
+        })) : empty(s.id === 'email' ? 'No email yet. Email starts after WhatsApp stays quiet, once a mailbox is connected.' : 'No message yet. Saarthi writes as soon as Arjun finds leads with a phone number.'))];
+    }
+    if (s.id === 'calling') {
+      const list = w.calling || [];
+      return [el('div', null, el('span', { class: 'eyebrow', text: 'Calls' }),
+        list.length ? el('ul', { class: 'work', style: 'margin-top:12px' }, list.map(c => workItem(`Called ${c.to}`, c.at,
+          c.summary ? el('p', { text: c.summary }) : null,
+          el('div', { class: 'srcs' }, c.outcome ? el('span', { text: c.outcome.replace(/_/g, ' ') }) : null, c.temperature ? el('span', { text: `rated ${c.temperature}` }) : null),
+          statusTag(c.waiting ? 'On hold, goes out by itself' : CALL_STATUS[c.status] || c.status, c.status === 'completed' ? 'working' : ['failed', 'busy', 'no_answer'].includes(c.status) ? 'blocked' : 'idle')))) : empty('No call yet. Vaani rings leads who stay silent on WhatsApp.'))];
+    }
+    if (s.id === 'social') {
+      const list = w.social || [];
+      return [el('div', null, el('span', { class: 'eyebrow', text: 'Posts' }),
+        list.length ? el('ul', { class: 'work', style: 'margin-top:12px' }, list.map(p => workItem(`${p.status === 'published' ? 'Posted' : p.status === 'scheduled' ? 'Will post' : 'Post'} on ${p.platform}`, p.at,
+          p.text ? el('p', { text: p.text }) : null, statusTag(p.status, p.status === 'published' ? 'working' : p.status === 'failed' ? 'blocked' : 'idle')))) : empty('No post yet. Our team connects your pages, then Meera starts posting.'))];
+    }
+    const list = w.crm || [];
+    return [el('div', null, el('span', { class: 'eyebrow', text: 'Hot leads and deals' }),
+      list.length ? el('ul', { class: 'work', style: 'margin-top:12px' }, list.map(r => workItem(r.name || 'A lead', r.at,
+        el('div', { class: 'srcs' }, el('span', { class: '', text: `rated ${r.temperature}` }), r.deal ? el('span', { text: 'deal opened' }) : el('span', { text: 'deal opens when it turns hot' }))))) : empty('No hot lead yet. Smriti opens a deal the moment a lead turns hot.'))];
+  }
+  // ── handling one agent by hand: its own switch, and Arjun's search on demand ──
+  function controls(s, d) {
+    if (!s.hired || !SWITCHABLE.includes(s.id)) return null;
+    const on = s.on !== false;
+    const sw = el('button', { type: 'button', class: 'switch', role: 'switch', 'aria-checked': String(on), onclick: async () => {
+      sw.disabled = true;
+      if (await post(api.agentUrl, { agent: s.id, on: !on })) {
+        toast(on ? `${s.name} is switched off. The rest of your team keeps working.` : `${s.name} is back on.`);
+        closeDrawer();
+        await load(true);
+      } else sw.disabled = false;
+    } }, el('i', { 'aria-hidden': 'true' }), el('span', { text: on ? `${s.name} is on` : `${s.name} is off` }));
+    const box = el('section', { class: 'ctrl', 'aria-label': `Control ${s.name}` },
+      el('div', { class: 'ctrl-row' }, el('div', null, el('b', { text: 'Use on its own' }),
+        el('p', { class: 'kpi-sub', text: on ? 'Switch off to stop only this agent. The others keep working.' : 'Switched off: it does nothing until you switch it back on.' })), sw));
+    if (s.id !== 'sales' || !on) return box;
+    const p = d.plan || { queries: [], locations: [] };
+    const what = el('input', { type: 'text', maxlength: 100, 'aria-label': 'Kind of business', placeholder: p.queries[0] || 'e.g. dentist' });
+    const where = el('input', { type: 'text', maxlength: 100, 'aria-label': 'Place', placeholder: p.locations[0] || 'e.g. Surat' });
+    const go = el('button', { type: 'submit', class: 'btn btn-primary' }, icon('search', 16), 'Search now');
+    box.append(el('form', { class: 'ctrl-row', onsubmit: async e => {
+      e.preventDefault();
+      go.disabled = true;
+      if (await post(api.searchUrl, { query: what.value, location: where.value })) {
+        toast(`Arjun started searching for ${what.value.trim() || p.queries[0] || 'leads'}. Watch the progress here.`);
+        closeDrawer();
+        await load(true);
+      } else go.disabled = false;
+    } }, what, where, go), el('small', { class: 'kpi-sub', text: 'Runs one search right now, even with autopilot off. Leave empty to use your plan.' }));
+    return box;
+  }
+  function openAgent(s, opener) {
+    const d = state.data;
+    const cls = !s.hired ? 'locked' : s.state;
+    const [today, total] = UNITS[s.id];
+    openDrawer([
+      el('div', { class: 'dr-head' },
+        el('div', { style: 'display:flex;gap:12px;align-items:center' }, face(s, 48),
+          el('div', null, el('span', { class: `state ${cls}` }, el('span', { class: `dot ${cls === 'working' ? 'run' : cls === 'blocked' ? 'fail' : cls === 'locked' ? 'wait' : ''}` }), STATE_LABEL[cls]),
+            el('h2', { id: 'ccDrawerTitle', text: `${s.name} · ${s.job}` }))),
+        closeBtn()),
+      el('div', { class: 'dr-body' },
+        s.hired ? (s.id === 'sales' ? null : el('div', { class: 'nextbox' }, icon('info', 18), el('span', { text: s.note || STATE_LABEL[cls] })))
+          : el('div', { class: 'nextbox' }, icon('info', 18), el('span', null, `${s.name} is not in your team yet. `, el('a', { href: api.teamUrl, text: `Add ${s.name}` }), ' to switch this on.')),
+        controls(s, d),
+        el('div', { class: 'kpis', style: 'grid-template-columns:1fr 1fr;margin:0' },
+          el('div', { class: 'card kpi' }, el('span', { class: 'eyebrow', text: today }), el('div', { class: 'kpi-num', text: num(s.today) })),
+          el('div', { class: 'card kpi' }, el('span', { class: 'eyebrow', text: total }), el('div', { class: 'kpi-num', text: num(s.total) }))),
+        el('div', null, el('span', { class: 'eyebrow', text: `How ${s.name} works` }), el('ol', { class: 'how', style: 'margin-top:10px' }, HOW[s.id].map(t => el('li', { text: t })))),
+        ...agentWork(s, d)),
+    ], opener);
   }
   function kpis(d) {
     const rate = d.funnel.reached ? Math.round((d.funnel.replied / d.funnel.reached) * 100) : 0;

@@ -35,6 +35,8 @@ NUMBER_SETTINGS = (
     ("maxFollowUps", 0, 10),
 )
 FOLLOW_UP_DAYS = (("hot", 1, 30), ("warm", 1, 60))
+# Agents with their own on/off switch; Meera's posts are run from her own page.
+SWITCHABLE = ("sales", "whatsapp", "email", "calling", "crm")
 
 # The six stations of the page, in the order a lead moves through them.
 TEAM = [
@@ -129,6 +131,22 @@ def _too_many(agent):
     return None
 
 
+def _action_customer(request):
+    """(agent, Artha customer id, None) for a change the logged-in agent may make, or (.., .., error)."""
+    agent, error = _agent_or_error(request)
+    if error:
+        return None, None, error
+    limited = _too_many(agent)
+    if limited:
+        return agent, None, limited
+    customer_id = _customer_id(agent)
+    if not customer_id:
+        return agent, None, JsonResponse(
+            {"success": False, "message": "Hire your AI team first."}, status=400
+        )
+    return agent, customer_id, None
+
+
 def _artha_failure(exc, action):
     """Artha's own 4xx messages are written for people; anything else gets the generic line."""
     logger.warning("[Artha] pipeline %s failed: %s (HTTP %s)", action, exc, exc.status)
@@ -166,17 +184,9 @@ def ai_pipeline_data(request):
 
 @require_POST
 def ai_pipeline_settings(request):
-    agent, error = _agent_or_error(request)
+    agent, customer_id, error = _action_customer(request)
     if error:
         return error
-    limited = _too_many(agent)
-    if limited:
-        return limited
-    customer_id = _customer_id(agent)
-    if not customer_id:
-        return JsonResponse(
-            {"success": False, "message": "Hire your AI team first."}, status=400
-        )
     body = clean_settings(_body(request))
     if not body:
         return JsonResponse(
@@ -192,15 +202,11 @@ def ai_pipeline_settings(request):
 
 @require_POST
 def ai_pipeline_stop(request):
-    agent, error = _agent_or_error(request)
+    agent, customer_id, error = _action_customer(request)
     if error:
         return error
-    limited = _too_many(agent)
-    if limited:
-        return limited
-    customer_id = _customer_id(agent)
     lead_id = str(_body(request).get("lead") or "").lower()
-    if not customer_id or not UUID_RE.match(lead_id):
+    if not UUID_RE.match(lead_id):
         return JsonResponse(
             {"success": False, "message": "Lead not found."}, status=404
         )
@@ -212,5 +218,45 @@ def ai_pipeline_stop(request):
                 {"success": False, "message": "Lead not found."}, status=404
             )
         return _artha_failure(exc, "stop")
+    cache.delete(_cache_key(agent))
+    return JsonResponse({"success": True})
+
+
+@require_POST
+def ai_pipeline_agent(request):
+    """Switches one AI agent on or off; the rest of the team keeps working."""
+    agent, customer_id, error = _action_customer(request)
+    if error:
+        return error
+    data = _body(request)
+    name, on = data.get("agent"), data.get("on")
+    if name not in SWITCHABLE or not isinstance(on, bool):
+        return JsonResponse(
+            {"success": False, "message": "Unknown agent."}, status=400
+        )
+    try:
+        artha_client.switch_pipeline_agent(customer_id, name, on)
+    except ArthaError as exc:
+        return _artha_failure(exc, "switch")
+    cache.delete(_cache_key(agent))
+    return JsonResponse({"success": True})
+
+
+@require_POST
+def ai_pipeline_search(request):
+    """Arjun's lead search right now; an empty query uses the autopilot's first one."""
+    agent, customer_id, error = _action_customer(request)
+    if error:
+        return error
+    data = _body(request)
+    body = {
+        k: str(data[k]).strip()[:100]
+        for k in ("query", "location")
+        if isinstance(data.get(k), str) and data[k].strip()
+    }
+    try:
+        artha_client.search_pipeline_now(customer_id, body)
+    except ArthaError as exc:
+        return _artha_failure(exc, "search")
     cache.delete(_cache_key(agent))
     return JsonResponse({"success": True})

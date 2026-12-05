@@ -261,6 +261,18 @@ def stop_pipeline_lead(customer_id, lead_id):
     return _request("POST", f"partner/customers/{customer_id}/pipeline/leads/{lead_id}/stop")
 
 
+def switch_pipeline_agent(customer_id, agent, on):
+    """Switch one agent (sales, whatsapp, email, calling, crm) on or off; the others keep working."""
+    return _request(
+        "PUT", f"partner/customers/{customer_id}/pipeline/agents/{agent}", json={"on": on}
+    )
+
+
+def search_pipeline_now(customer_id, body):
+    """Start the sales agent's lead search now ({query?, location?})."""
+    return _request("POST", f"partner/customers/{customer_id}/pipeline/search", json=body)
+
+
 # ── hires ──
 
 

@@ -152,6 +152,42 @@ class StopLeadTests(_Base):
             self.assertEqual(self.post("ai_pipeline_stop", {"lead": LEAD}).status_code, 404)
 
 
+class AgentSwitchTests(_Base):
+    def test_switches_one_agent_of_the_agents_own_customer(self):
+        cache.set(f"artha:pipeline:{self.agent.pk}", PIPELINE, 60)
+        with patch(f"{CLIENT}.switch_pipeline_agent", return_value={"on": False}) as switch:
+            res = self.post("ai_pipeline_agent", {"agent": "calling", "on": False, "customer": OTHER_CUSTOMER})
+        self.assertEqual(res.json(), {"success": True})
+        switch.assert_called_once_with(CUSTOMER, "calling", False)
+        self.assertIsNone(cache.get(f"artha:pipeline:{self.agent.pk}"))
+
+    def test_rejects_unknown_agents_and_non_boolean_switches(self):
+        with patch(f"{CLIENT}.switch_pipeline_agent") as switch:
+            for body in ({"agent": "social", "on": True}, {"agent": "../hires", "on": True}, {"agent": "sales", "on": "no"}):
+                self.assertEqual(self.post("ai_pipeline_agent", body).status_code, 400)
+        switch.assert_not_called()
+
+    def test_agent_without_a_team_cannot_switch(self):
+        ArthaCustomerLink.objects.filter(agent=self.agent).delete()
+        with patch(f"{CLIENT}.switch_pipeline_agent") as switch:
+            self.assertEqual(self.post("ai_pipeline_agent", {"agent": "sales", "on": True}).status_code, 400)
+        switch.assert_not_called()
+
+
+class SearchNowTests(_Base):
+    def test_starts_a_cleaned_search_for_the_agents_own_customer(self):
+        with patch(f"{CLIENT}.search_pipeline_now", return_value={"running": True}) as search:
+            res = self.post("ai_pipeline_search", {"query": "  gym ", "location": "", "limit": 9999, "customer": OTHER_CUSTOMER})
+        self.assertEqual(res.json(), {"success": True})
+        search.assert_called_once_with(CUSTOMER, {"query": "gym"})
+
+    def test_passes_on_arthas_reason(self):
+        error = ArthaError("A search is already running", status=400)
+        with patch(f"{CLIENT}.search_pipeline_now", side_effect=error):
+            res = self.post("ai_pipeline_search", {})
+        self.assertEqual(res.json()["message"], "A search is already running")
+
+
 class CleanSettingsTests(TestCase):
     def test_keeps_zero_and_clamps_the_rest(self):
         self.assertEqual(
