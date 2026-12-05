@@ -318,6 +318,8 @@ main{padding:22px 0 64px}
   const api = root.dataset;
   const csrf = document.querySelector('meta[name="cc-csrf"]').content;
   const TEAM = JSON.parse(document.getElementById('cc-team').textContent);
+  // Autopilot, search and the lead board are Arjun's work: without him only the hired agents show.
+  const HAS_SALES = TEAM.some(t => t.id === 'sales');
   const $ = id => document.getElementById(id);
   const view = $('ccView'), drawer = $('ccDrawer'), scrim = $('ccScrim');
   const state = { data: null, category: 'All', search: '', heat: 'hot', loadedAt: 0, opener: null, desk: false, deskAgent: 'sales', deskTab: 'find', deskFilter: '', deskTiles: null };
@@ -440,7 +442,7 @@ main{padding:22px 0 64px}
   function tick() {
     if (!state.data) return;
     const d = state.data;
-    const live = d.autopilot;
+    const live = d.autopilot || !HAS_SALES;
     root.classList.toggle('is-live', !!live);
     setStatus(`${live ? (d.quietNow ? 'Quiet hours' : 'Live') : 'Autopilot off'} · updated ${ago(state.loadedAt)}`, live && !d.quietNow ? 'run' : 'wait');
   }
@@ -448,12 +450,15 @@ main{padding:22px 0 64px}
   // ── page ──
   function render() {
     const d = state.data;
-    $('ccAuto').disabled = false;
-    $('ccSettings').disabled = false;
+    $('ccAuto').disabled = $('ccAuto').hidden = !HAS_SALES;
+    $('ccSettings').disabled = $('ccSettings').hidden = !HAS_SALES;
     $('ccAuto').setAttribute('aria-checked', String(!!d.settings.enabled));
     tick();
     if (state.desk) return;
-    const stations = TEAM.map(member => ({ ...member, ...(d.agents.find(a => a.id === member.id) || { hired: false, state: 'idle', today: 0, total: 0, note: '' }) }));
+    // TEAM is the hired agents only (checked on our server), so every station here is hired.
+    const stations = TEAM.map(member => ({ ...member, ...(d.agents.find(a => a.id === member.id) || { state: 'idle', today: 0, total: 0, note: '' }), hired: true }));
+    const social = stations.find(s => s.id === 'social');
+    const flow = stations.filter(s => s.id !== 'social');
     const alerts = [...d.alerts];
     if (d.approvalMode) alerts.push({ level: 'info', text: 'Approval mode is on: our team checks every message before it goes out.' });
     if (d.totalLeads > d.leads.length) alerts.push({ level: 'info', text: `Showing your ${num(d.leads.length)} most important leads out of ${num(d.totalLeads)}.` });
@@ -462,16 +467,18 @@ main{padding:22px 0 64px}
       alerts.length ? el('div', { class: 'alerts', role: 'region', 'aria-label': 'Needs attention' }, alerts.map(a =>
         el('div', { class: `alert ${a.level}` }, icon(a.level === 'info' ? 'info' : 'alert', 16), el('span', { text: a.text })))) : null,
       el('div', { class: 'sec-head', style: 'margin-top:8px' },
-        el('div', null, el('span', { class: 'eyebrow', text: 'The pipeline' }), el('h2', { text: 'One lead, handed from agent to agent' })),
-        el('p', { text: 'Arjun finds a business, Saarthi writes on WhatsApp, Vaani calls if nobody answers, email takes over after that, and Smriti rates every answer. Tap any agent to see exactly what it is doing, or to run it on its own.' })),
-      liveSearch(d),
-      el('section', { class: 'flow', 'aria-label': 'Your AI team' }, stations.filter(s => s.id !== 'social').map(station)),
-      lane(stations.find(s => s.id === 'social')),
-      kpis(d),
-      el('div', { class: 'sec-head' },
-        el('div', null, el('span', { class: 'eyebrow', text: 'CRM' }), el('h2', { text: 'Lead lifecycle' })),
-        el('p', { text: 'Every lead is rated by how it answered and followed up until it says no.' })),
-      el('div', { class: 'grid' }, el('section', { id: 'ccBoard', 'aria-label': 'Leads by rating' }), side(d)),
+        el('div', null, el('span', { class: 'eyebrow', text: 'Your AI team' }), el('h2', { text: HAS_SALES && flow.length > 1 ? 'One lead, handed from agent to agent' : 'Your hired agents at work' })),
+        el('p', { text: `${stations.map(s => `${s.name} ${s.job.toLowerCase()}`).join(', ')}. Tap an agent to see exactly what it is doing, or to run it yourself.` })),
+      HAS_SALES ? liveSearch(d) : null,
+      flow.length ? el('section', { class: 'flow', 'aria-label': 'Your AI team' }, flow.map(station)) : null,
+      social ? lane(social) : null,
+      ...(HAS_SALES ? [
+        kpis(d),
+        el('div', { class: 'sec-head' },
+          el('div', null, el('span', { class: 'eyebrow', text: 'CRM' }), el('h2', { text: 'Lead lifecycle' })),
+          el('p', { text: 'Every lead is rated by how it answered and followed up until it says no.' })),
+        el('div', { class: 'grid' }, el('section', { id: 'ccBoard', 'aria-label': 'Leads by rating' }), side(d)),
+      ] : []),
     ].filter(Boolean));
     board();
   }

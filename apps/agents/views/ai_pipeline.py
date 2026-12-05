@@ -16,7 +16,8 @@ from django.views.decorators.http import require_GET, require_POST
 
 from apps.agents.models import Agent, ArthaCustomerLink
 from apps.agents.services import artha_client
-from apps.agents.services.artha_client import ArthaError
+from apps.agents.services.artha_client import ARTHA_AGENT_IDS, ArthaError
+from apps.agents.services.artha_keys import running_hires
 
 from .ai_agents import _agent_or_error, _body
 
@@ -51,6 +52,15 @@ SEARCH_SOURCES = (
 )
 # Agents with their own on/off switch; Meera's posts are run from her own page.
 SWITCHABLE = ("sales", "whatsapp", "email", "calling", "crm")
+# The running Artha hires that unlock each station; email is a channel of the sales agent.
+HIRES = {
+    "sales": ("sales", "team"),
+    "email": ("sales", "team"),
+    "whatsapp": ("whatsapp", "team"),
+    "calling": ("calling", "team"),
+    "crm": ("crm", "team"),
+    "social": ("social", "team"),
+}
 
 
 # The six stations of the page, in the order a lead moves through them.
@@ -99,6 +109,14 @@ def _customer_id(agent):
         .values_list("artha_customer_id", flat=True)
         .first()
     )
+
+
+def hired_stations(agent):
+    """Stations the agent hired and may see and run; nothing else is shown or accepted."""
+    running = set(
+        running_hires(agent, ARTHA_AGENT_IDS).values_list("artha_agent_id", flat=True)
+    )
+    return {station for station, ids in HIRES.items() if running.intersection(ids)}
 
 
 def _number(value, low, high):
@@ -176,11 +194,24 @@ def _too_many(agent, kind="actions", limit=ACTIONS_PER_MINUTE):
     return None
 
 
-def _action_customer(request):
-    """(agent, Artha customer id, None) for a change the logged-in agent may make, or (.., .., error)."""
+def _action_customer(request, station=None):
+    """(agent, Artha customer id, None) for a change the logged-in agent may make, or (.., .., error).
+
+    With a station, the agent must have hired it: a page or script cannot run an agent not paid for.
+    """
     agent, error = _agent_or_error(request)
     if error:
         return None, None, error
+    if station and station not in hired_stations(agent):
+        name = next((t["name"] for t in TEAM if t["id"] == station), "This agent")
+        return (
+            agent,
+            None,
+            JsonResponse(
+                {"success": False, "message": f"Add {name} to your team first."},
+                status=403,
+            ),
+        )
     limited = _too_many(agent)
     if limited:
         return agent, None, limited
@@ -215,7 +246,14 @@ def _artha_failure(exc, action):
 def ai_command_center(request):
     if not Agent.objects.filter(user=request.user).exists():
         return redirect("agents:agent_dashboard")
-    team = [{**t, "photo": static(t["photo"]) if t["photo"] else ""} for t in TEAM]
+    agent = Agent.objects.filter(user=request.user).first()
+    hired = hired_stations(agent)
+    # Only the hired agents; with none hired yet, the whole team is shown as an offer.
+    team = [
+        {**t, "photo": static(t["photo"]) if t["photo"] else ""}
+        for t in TEAM
+        if t["id"] in hired or not hired
+    ]
     return render(request, "agents/ai_command_center.html", {"team": team})
 
 
@@ -234,12 +272,19 @@ def ai_pipeline_data(request):
         except ArthaError as exc:
             return _artha_failure(exc, "read")
         cache.set(_cache_key(agent), pipeline, CACHE_SECONDS)
+    hired = hired_stations(agent)
+    if not hired:
+        return JsonResponse({"success": True, "linked": False})
+    pipeline = {
+        **pipeline,
+        "agents": [a for a in pipeline.get("agents") or [] if a.get("id") in hired],
+    }
     return JsonResponse({"success": True, "linked": True, "pipeline": pipeline})
 
 
 @require_POST
 def ai_pipeline_settings(request):
-    agent, customer_id, error = _action_customer(request)
+    agent, customer_id, error = _action_customer(request, "sales")
     if error:
         return error
     body = clean_settings(_body(request))
@@ -257,7 +302,7 @@ def ai_pipeline_settings(request):
 
 @require_POST
 def ai_pipeline_stop(request):
-    agent, customer_id, error = _action_customer(request)
+    agent, customer_id, error = _action_customer(request, "sales")
     if error:
         return error
     lead_id = str(_body(request).get("lead") or "").lower()
@@ -280,13 +325,13 @@ def ai_pipeline_stop(request):
 @require_POST
 def ai_pipeline_agent(request):
     """Switches one AI agent on or off; the rest of the team keeps working."""
-    agent, customer_id, error = _action_customer(request)
-    if error:
-        return error
     data = _body(request)
     name, on = data.get("agent"), data.get("on")
     if name not in SWITCHABLE or not isinstance(on, bool):
         return JsonResponse({"success": False, "message": "Unknown agent."}, status=400)
+    agent, customer_id, error = _action_customer(request, name)
+    if error:
+        return error
     try:
         artha_client.switch_pipeline_agent(customer_id, name, on)
     except ArthaError as exc:
@@ -298,7 +343,7 @@ def ai_pipeline_agent(request):
 @require_POST
 def ai_pipeline_search(request):
     """Arjun's lead search right now; an empty query uses the autopilot's first one."""
-    agent, customer_id, error = _action_customer(request)
+    agent, customer_id, error = _action_customer(request, "sales")
     if error:
         return error
     try:

@@ -23,11 +23,14 @@ CUSTOMER = "11111111-1111-1111-1111-111111111111"
 OTHER_CUSTOMER = "22222222-2222-2222-2222-222222222222"
 LEAD = "33333333-3333-3333-3333-333333333333"
 HIRE_ID = "44444444-4444-4444-4444-444444444444"
-PIPELINE = {"autopilot": True, "leads": [], "totalLeads": 0}
+PIPELINE = {"autopilot": True, "leads": [], "totalLeads": 0, "agents": []}
 
 
 @override_settings(ALLOWED_HOSTS=["testserver", "localhost"])
 class _Base(TestCase):
+    # Running hires made for the logged-in agent: the whole team unless a test class says otherwise.
+    hired = ("team",)
+
     def setUp(self):
         cache.clear()
         self.user, self.agent = _make_agent()
@@ -39,6 +42,22 @@ class _Base(TestCase):
             patcher = patch(target, return_value=value)
             patcher.start()
             self.addCleanup(patcher.stop)
+        for agent_id in self.hired:
+            self.hire(agent_id)
+
+    def hire(self, agent_id="sales", key="", **kw):
+        return ArthaAgentHire.objects.create(
+            agent=self.agent,
+            artha_agent_id=agent_id,
+            artha_hire_id=kw.pop("artha_hire_id", "44444444-4444-4444-4444-444444444444"),
+            days=30,
+            source="admin",
+            request_id=kw.pop("request_id", f"r-{agent_id}"),
+            status=kw.pop("status", "active"),
+            ends_at=kw.pop("ends_at", datetime.datetime.now() + datetime.timedelta(days=5)),
+            api_key_enc=seal(key) if key else "",
+            **kw,
+        )
 
     def post(self, name, body):
         return self.client.post(reverse(f"agents:{name}"), json.dumps(body), content_type="application/json")
@@ -221,19 +240,7 @@ class ArthaFailureTests(_Base):
 
 
 class _ArjunBase(_Base):
-    def hire(self, agent_id="sales", key="", **kw):
-        return ArthaAgentHire.objects.create(
-            agent=self.agent,
-            artha_agent_id=agent_id,
-            artha_hire_id=kw.pop("artha_hire_id", "44444444-4444-4444-4444-444444444444"),
-            days=30,
-            source="admin",
-            request_id=kw.pop("request_id", f"r-{agent_id}"),
-            status=kw.pop("status", "active"),
-            ends_at=kw.pop("ends_at", datetime.datetime.now() + datetime.timedelta(days=5)),
-            api_key_enc=seal(key) if key else "",
-            **kw,
-        )
+    hired = ()
 
 
 class AgentKeyTests(_ArjunBase):
@@ -479,3 +486,49 @@ class CleanSettingsTests(TestCase):
 
     def test_drops_wrong_types(self):
         self.assertEqual(clean_settings({"enabled": 1, "leadsPerDay": True, "locations": "Surat", "followUpDays": []}), {})
+
+
+class OnlyHiredAgentsTests(_Base):
+    """An agent sees and runs only the AI agents it hired; the server refuses the rest."""
+
+    hired = ("calling",)
+    ALL = [{"id": i, "hired": True} for i in ("sales", "whatsapp", "email", "calling", "social", "crm")]
+
+    def test_page_shows_only_the_hired_agents(self):
+        res = self.client.get(reverse("agents:ai_command_center"))
+        self.assertEqual([t["id"] for t in res.context["team"]], ["calling"])
+
+    def test_without_any_hire_the_page_offers_the_whole_team(self):
+        ArthaAgentHire.objects.update(status="expired")
+        res = self.client.get(reverse("agents:ai_command_center"))
+        self.assertEqual(len(res.context["team"]), 6)
+        with patch(f"{CLIENT}.get_pipeline", return_value={**PIPELINE, "agents": self.ALL}):
+            data = self.client.get(reverse("agents:ai_pipeline_data"))
+        self.assertEqual(data.json(), {"success": True, "linked": False})
+
+    def test_data_holds_only_the_hired_agents(self):
+        with patch(f"{CLIENT}.get_pipeline", return_value={**PIPELINE, "agents": self.ALL}):
+            res = self.client.get(reverse("agents:ai_pipeline_data"))
+        self.assertEqual([a["id"] for a in res.json()["pipeline"]["agents"]], ["calling"])
+
+    def test_arjun_hire_brings_email_with_it(self):
+        self.hire("sales")
+        res = self.client.get(reverse("agents:ai_command_center"))
+        self.assertEqual({t["id"] for t in res.context["team"]}, {"sales", "calling", "email"})
+
+    def test_refuses_to_run_an_agent_not_hired(self):
+        with patch(f"{CLIENT}.search_pipeline_now") as search, patch(f"{CLIENT}.update_pipeline") as settings,                 patch(f"{CLIENT}.stop_pipeline_lead") as stop, patch(f"{CLIENT}.switch_pipeline_agent") as switch:
+            for name, body in (
+                ("ai_pipeline_search", {"query": "gym"}),
+                ("ai_pipeline_settings", {"enabled": True}),
+                ("ai_pipeline_stop", {"lead": LEAD}),
+                ("ai_pipeline_agent", {"agent": "sales", "on": True}),
+                ("ai_pipeline_agent", {"agent": "crm", "on": False}),
+            ):
+                res = self.post(name, body)
+                self.assertEqual(res.status_code, 403, name)
+                self.assertIn("to your team first", res.json()["message"])
+            self.assertEqual(self.post("ai_pipeline_agent", {"agent": "calling", "on": False}).json(), {"success": True})
+        for refused in (search, settings, stop):
+            refused.assert_not_called()
+        switch.assert_called_once_with(CUSTOMER, "calling", False)

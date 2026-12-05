@@ -37,7 +37,8 @@ def unseal(sealed):
         return ""
 
 
-def _running_hires(agent, artha_agent_ids):
+def running_hires(agent, artha_agent_ids):
+    """The agent's hires of these Artha agents that are live on Artha right now, longest-running first."""
     from apps.agents.models import ArthaAgentHire
 
     return ArthaAgentHire.objects.filter(
@@ -53,7 +54,7 @@ def agent_key(agent, artha_agent_ids, fresh=False):
     """The key of the agent's running hire of one of these Artha agents, or None without one."""
     from apps.agents.models import ArthaAgentHire
 
-    hires = _running_hires(agent, artha_agent_ids)
+    hires = running_hires(agent, artha_agent_ids)
     if not fresh:
         for hire in hires.exclude(api_key_enc=""):
             raw = unseal(hire.api_key_enc)
