@@ -497,7 +497,8 @@ def mdrt_desk(request):
 
     if not _get_admin_from_session(request):
         return redirect("admin_login")
-    plans = growth_plans.all_plans()
+    # The same plans and partial as /chooseplan/ (active plans, even while the public switch is off).
+    plans = growth_plans.add_highlights([p for p in growth_plans.all_plans() if p["active"]])
     rows = growth_plans.comparison_rows(plans)
     data = rep.report_input_links()
     return render(request, "admin/whatsapp/mdrt2027_desk.html", {
@@ -507,6 +508,9 @@ def mdrt_desk(request):
         "categories": [r for r in rows if r["first_in_category"]],
         "ai_team": [r for r in rows if r["avatar"]],
         "plan_count": len(plans),
+        "growth_plans": plans,
+        "growth_rows": rows,
+        "growth_money_back_note": growth_plans.get_config()["money_back_note"] if any(p["money_back"] for p in plans) else "",
         "reg_url": data["regUrl"],
         "sales_url": data["salesQrUrl"],
     })

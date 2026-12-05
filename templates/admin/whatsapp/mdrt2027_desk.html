@@ -39,6 +39,11 @@
   .deck .nav-dots button.on { background: #f6d78f; width: 26px; border-radius: 9px; }
   .deck .arrows { position: absolute; right: 16px; bottom: 10px; display: flex; gap: 6px; }
   .deck .arrows button { border: 1px solid rgba(255,255,255,.35); background: none; color: #fff; border-radius: 10px; padding: 4px 12px; }
+  /* The /chooseplan/ plan cards and table, shown as-is on a white panel (no buying from the desk). */
+  .gp-panel { background: #fff; color: #0d1a30; border-radius: 18px; padding: 16px; max-height: 68vh; overflow: auto; }
+  .deck:fullscreen .gp-panel { max-height: 78vh; }
+  .gp-panel .gp-wrap { width: auto; left: auto; transform: none; }
+  .gp-panel .gp-choose, .gp-panel .gp-choose-row, .gp-panel .gp-trial { display: none !important; }
   .qr-box { background: #fff; border-radius: 16px; padding: 14px; display: inline-block; }
   .deck-progress { position: absolute; top: 0; left: 0; right: 0; padding: 10px 40px; background: rgba(0,0,0,.18); display: none; font-size: 14px; }
   .deck-progress.show { display: block; }
@@ -95,22 +100,7 @@
   <div class="slide" data-s="2">
     <div class="kick">Digital Growth Plans</div>
     <h2>{{ plan_count }} plans for every stage of your mission</h2>
-    <p class="lead">Prices before GST · GST 18% extra</p>
-    <div class="row g-3">
-      {% for p in plans %}
-      <div class="col-6 col-lg"><div class="plan">
-        {% if p.badge %}<span class="badge bg-warning text-dark">{{ p.badge }}</span>{% endif %}
-        <div class="fw-bold mt-1">{{ p.name }}</div>
-        <div class="price">₹{{ p.price_inr }}</div>
-        <small class="text-muted d-block">₹{{ p.total_inr }} with GST</small>
-        <p class="small mb-1 mt-2">{{ p.tagline }}</p>
-        {% if p.money_back %}<span class="badge bg-success">Money-back</span>{% endif %}
-      </div></div>
-      {% endfor %}
-    </div>
-    <div class="d-flex flex-wrap gap-2 mt-3">
-      {% for c in categories %}<span class="badge rounded-pill" style="background:rgba(255,255,255,.14);font-weight:600"><i class="{{ c.category.icon }} me-1"></i>{{ c.category.label }}</span>{% endfor %}
-    </div>
+    <div class="gp-panel">{% include "agents/partials/growth_plans.html" %}</div>
   </div>
 
   <div class="slide" data-s="3">
