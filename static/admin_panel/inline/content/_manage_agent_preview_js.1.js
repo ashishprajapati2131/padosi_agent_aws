@@ -301,14 +301,17 @@
             } else if (overlayEl) {
                 overlayEl.remove();
             }
-            if (el.querySelector(':scope > .manage-agent-lock-btn')) return;
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'manage-agent-lock-btn' + (locked ? ' is-locked' : '');
-            btn.setAttribute('data-manage-feature', feature);
+            let btn = el.querySelector(':scope > .manage-agent-lock-btn');
+            if (!btn) {
+                btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'manage-agent-lock-btn';
+                btn.setAttribute('data-manage-feature', feature);
+                btn.innerHTML = '<i class="fas fa-lock"></i>';
+                el.appendChild(btn);
+            }
+            btn.classList.toggle('is-locked', locked);
             btn.title = locked ? 'Unlock this feature' : 'Lock this feature';
-            btn.innerHTML = '<i class="fas fa-lock"></i>';
-            el.appendChild(btn);
         });
     }
 
@@ -421,8 +424,11 @@
                     alert((data && data.error) || 'Could not update this feature.');
                     return;
                 }
+                // Update the locks in place: reloading re-rendered the whole sample dashboard on every save.
+                enabled.clear();
+                (data.enabled_features || []).forEach(function(f) { enabled.add(f); });
                 hideModal();
-                window.location.reload();
+                attachButtons();
             }).catch(function() {
                 alert('Could not update this feature.');
             });

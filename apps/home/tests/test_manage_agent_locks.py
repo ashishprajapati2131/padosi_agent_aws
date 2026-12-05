@@ -133,6 +133,15 @@ class ManageAgentPreviewRenderTests(SimpleTestCase):
         text = source.read_text(encoding='utf-8')
         self.assertIn('not admin_lock_preview and agent_plan and agent_plan.premium_priority_support', text)
 
+    def test_dashboard_preview_skips_push_signup(self):
+        from pathlib import Path
+        from django.conf import settings
+        text = (Path(settings.BASE_DIR) / 'templates' / 'agents' / 'dashboard.html').read_text(encoding='utf-8')
+        js = text[text.index('{% block extra_js %}'):]
+        guarded = js[js.index('{% if not admin_lock_preview %}'):js.index('{% endif %}')]
+        self.assertIn('firebase-messaging-compat.js', guarded)
+        self.assertIn('agent_push_token', guarded)
+
     def test_other_features_preview_renders(self):
         html = render_to_string(
             'admin/content/manage_agent_other.html',

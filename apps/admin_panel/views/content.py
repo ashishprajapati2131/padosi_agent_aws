@@ -6,6 +6,7 @@ from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from types import SimpleNamespace
 from datetime import datetime, timedelta
 import json
+import logging
 import re
 from apps.home.models.site_setting import SiteSetting
 from apps.home.models.faq import Faq
@@ -42,6 +43,8 @@ from apps.agents.services.review_growth import (
     sanitize_qr_config,
     sanitize_review_growth_config,
 )
+
+logger = logging.getLogger(__name__)
 
 
 # ─── ABOUT ───────────────────────────────────────────────────────────────────
@@ -1375,7 +1378,7 @@ def manage_agent_toggle(request, plan_slug):
             request=request,
         )
     except Exception:
-        pass
+        logger.exception('Could not log plan feature toggle')
     return JsonResponse({
         'ok': True,
         'plan_slug': slug,
