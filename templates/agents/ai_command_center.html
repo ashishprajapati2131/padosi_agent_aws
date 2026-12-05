@@ -318,7 +318,7 @@ main{padding:22px 0 64px}
   const TEAM = JSON.parse(document.getElementById('cc-team').textContent);
   const $ = id => document.getElementById(id);
   const view = $('ccView'), drawer = $('ccDrawer'), scrim = $('ccScrim');
-  const state = { data: null, category: 'All', search: '', heat: 'hot', loadedAt: 0, opener: null, desk: false, deskAgent: 'sales', deskTab: 'find', deskFilter: '' };
+  const state = { data: null, category: 'All', search: '', heat: 'hot', loadedAt: 0, opener: null, desk: false, deskAgent: 'sales', deskTab: 'find', deskFilter: '', deskTiles: null };
   const HEATS = [
     { id: 'hot', label: 'Hot', icon: 'flame', hint: s => `Interested. Followed up ${every(s.followUpDays.hot)}.` },
     { id: 'warm', label: 'Warm', icon: 'sun', hint: s => `Answered. Followed up ${every(s.followUpDays.warm)}.` },
@@ -616,6 +616,7 @@ main{padding:22px 0 64px}
   const HELD = 'held for your review: ';
   const deskBase = api.deskUrl.replace(/sales\/overview\/$/, '');
   let deskPoll;
+  let deskSeq = 0;
   async function read(part, params) {
     const query = params ? `?${new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== ''))}` : '';
     const res = await fetch(`${deskBase}${state.deskAgent}/${part}/${query}`, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
@@ -635,7 +636,7 @@ main{padding:22px 0 64px}
   const doBtn = (label, cls, run) => el('button', { type: 'button', class: `btn ${cls || ''}`, onclick: async e => {
     const b = e.currentTarget;
     b.disabled = true;
-    if (await run()) renderDesk(); else b.disabled = false;
+    if (await run()) renderDesk(true); else b.disabled = false;
   } }, label);
   // A form whose named fields are sent to one action.
   function deskForm(title, fields, submit, send, note) {
@@ -644,7 +645,7 @@ main{padding:22px 0 64px}
       e.preventDefault();
       go.disabled = true;
       const body = Object.fromEntries([...form.elements].filter(i => i.name).map(i => [i.name, i.type === 'checkbox' ? i.checked : i.value]));
-      if (await send(body)) renderDesk(); else go.disabled = false;
+      if (await send(body)) renderDesk(true); else go.disabled = false;
     } }, el('b', { text: title }), el('div', { class: 'desk-row' }, fields), note ? el('small', { class: 'kpi-sub', text: note }) : null, el('div', null, go));
     return form;
   }
@@ -654,8 +655,9 @@ main{padding:22px 0 64px}
     state.deskAgent = id;
     state.deskTab = DESKS[id].tabs[0][0];
     state.deskFilter = '';
+    state.deskTiles = null;
     history.replaceState(null, '', `#desk-${id}`);
-    renderDesk();
+    renderDesk(true);
   }
   function closeDesk() {
     state.desk = false;
@@ -663,8 +665,10 @@ main{padding:22px 0 64px}
     history.replaceState(null, '', location.pathname);
     render();
   }
-  async function renderDesk() {
+  // fresh: the numbers on top are read again (after a change); a tab switch reuses them.
+  async function renderDesk(fresh) {
     clearTimeout(deskPoll);
+    const seq = ++deskSeq;
     const id = state.deskAgent;
     const desk = DESKS[id];
     const member = TEAM.find(t => t.id === id);
@@ -680,11 +684,13 @@ main{padding:22px 0 64px}
         el('button', { type: 'button', class: 'cat', 'aria-pressed': String(state.deskTab === tab), onclick: () => { state.deskTab = tab; state.deskFilter = ''; renderDesk(); } }, label))),
       body);
     try {
-      const [tiles, part] = await Promise.all([desk.stats(), desk.parts[state.deskTab]()]);
+      const [tiles, part] = await Promise.all([(!fresh && state.deskTiles) || desk.stats(), desk.parts[state.deskTab]()]);
+      if (seq !== deskSeq) return; // a newer tab or change was drawn meanwhile
+      state.deskTiles = tiles;
       stats.replaceChildren(...tiles);
       body.replaceChildren(...part.filter(Boolean));
     } catch (err) {
-      body.replaceChildren(empty(err.message));
+      if (seq === deskSeq) body.replaceChildren(empty(err.message));
     }
   }
 
@@ -694,7 +700,7 @@ main{padding:22px 0 64px}
     const head = el('div', { class: 'desk-row' }, el('b', { text: `${plural(items.length, channel === 'email' ? 'email' : 'message')} waiting for you` }),
       items.length && !channel ? el('button', { type: 'button', class: 'btn btn-primary', onclick: async () => {
         const res = await act('approve_all');
-        if (res) { toast(`${plural(res.data.approved, 'message')} approved.${res.data.held ? ` ${res.data.held} held ones need their own look.` : ''}`); renderDesk(); }
+        if (res) { toast(`${plural(res.data.approved, 'message')} approved.${res.data.held ? ` ${res.data.held} held ones need their own look.` : ''}`); renderDesk(true); }
       } }, 'Approve all') : null);
     return [head, items.length ? el('div', { class: 'desk-grid' }, items.map(m => {
       const text = el('textarea', { 'aria-label': `Message to ${who(m.prospect)}`, maxlength: 4000 });
@@ -846,7 +852,6 @@ main{padding:22px 0 64px}
       tabs: [['calls', 'Calls'], ['call', 'Call someone'], ['lists', 'Call lists']],
       async stats() {
         const [s, setup] = await Promise.all([read('stats'), read('setup')]);
-        state.deskReady = setup.readyForPhoneCalls;
         return [
           tile('Calls done', s.completed, `${num(s.no_answer)} not answered · ${num(s.busy)} busy`),
           tile('Interested', s.verified, 'Leads Vaani rated worth your time'),
@@ -919,7 +924,7 @@ main{padding:22px 0 64px}
               async body => (await act('deal', body)) && (toast('Deal added.'), true)),
             rows.length ? el('ul', { class: 'work desk-card' }, rows.map(d => {
               const stage = choose('stage', `Stage of ${d.title}`, stages, d.stage);
-              stage.addEventListener('change', async () => { if (await act('move', { id: d.id, stage: stage.value })) { toast('Stage changed.'); renderDesk(); } });
+              stage.addEventListener('change', async () => { if (await act('move', { id: d.id, stage: stage.value })) { toast('Stage changed.'); renderDesk(true); } });
               return workItem(d.title, d.updatedAt, el('p', { class: 'muted', text: [d.contactName, d.contactPhone, d.amount ? `₹${num(d.amount)}` : ''].filter(Boolean).join(' · ') }),
                 d.notes ? el('p', { text: d.notes }) : null, el('div', { class: 'desk-row' }, stage));
             })) : empty('No deal yet. Smriti opens one when a lead turns hot, or add one yourself.'),
@@ -1263,7 +1268,7 @@ main{padding:22px 0 64px}
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   });
   setInterval(tick, 15000);
-  setInterval(() => { if (!document.hidden && !drawer.classList.contains('open')) load(true); }, 60000);
+  setInterval(() => { if (!document.hidden && !state.desk && !drawer.classList.contains('open')) load(true); }, 60000);
   // #desk-<agent> opens that agent's desk straight away.
   const fromHash = /^#desk-(\w+)$/.exec(location.hash);
   load().then(() => { if (fromHash && DESKS[fromHash[1]] && state.data) openDesk(fromHash[1]); });

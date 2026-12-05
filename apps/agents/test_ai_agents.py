@@ -502,7 +502,7 @@ class ArthaClientTests(TestCase):
         res = MagicMock(status_code=409)
         res.json.return_value = {"message": "already active", "hireId": "h1"}
         with patch(
-            "apps.agents.services.artha_client.requests.request", return_value=res
+            "apps.agents.services.artha_client._http.request", return_value=res
         ) as request:
             with self.assertRaises(ArthaError) as ctx:
                 artha_client.create_hire("c1", "sales", 30, "order-1")
@@ -520,7 +520,7 @@ class ArthaClientTests(TestCase):
     def test_renew_sends_days_only_when_given(self):
         res = MagicMock(status_code=201)
         res.json.return_value = HIRE_VIEW
-        with patch("apps.agents.services.artha_client.requests.request", return_value=res) as request:
+        with patch("apps.agents.services.artha_client._http.request", return_value=res) as request:
             artha_client.renew_hire("h1", days=365)
             artha_client.renew_hire("h1")
         first, second = request.call_args_list
@@ -533,14 +533,27 @@ class ArthaClientTests(TestCase):
         # Artha validates source as purchase|growth_plan|admin; 'trial' made every free trial a 400.
         res = MagicMock(status_code=201)
         res.json.return_value = {"hire": HIRE_VIEW}
-        with patch("apps.agents.services.artha_client.requests.request", return_value=res) as request:
+        with patch("apps.agents.services.artha_client._http.request", return_value=res) as request:
             artha_client.create_hire("c1", "team", 15, "grant-x", source="trial")
             artha_client.create_hire("c1", "team", 15, "gp-1-team", source="growth_plan")
         self.assertEqual([c.kwargs["json"]["source"] for c in request.call_args_list], ["admin", "growth_plan"])
 
+    @patch.dict("os.environ", {"ARTHA_BASE_URL": "http://artha.test", "ARTHA_PARTNER_KEY": "pk_test"})
+    def test_repeated_timeouts_pause_calls_instead_of_holding_workers(self):
+        from django.core.cache import cache
+        from requests.exceptions import ConnectTimeout
+
+        cache.clear()
+        with patch("apps.agents.services.artha_client._http.request", side_effect=ConnectTimeout()) as request:
+            for _ in range(4):
+                with self.assertRaises(ArthaError):
+                    artha_client.me()
+        cache.clear()
+        self.assertEqual(request.call_count, artha_client.OUTAGE_AFTER)
+
     @patch.dict("os.environ", {"ARTHA_PARTNER_KEY": ""})
     def test_no_key_no_call(self):
-        with patch("apps.agents.services.artha_client.requests.request") as request:
+        with patch("apps.agents.services.artha_client._http.request") as request:
             with self.assertRaises(ArthaError):
                 artha_client.me()
         request.assert_not_called()

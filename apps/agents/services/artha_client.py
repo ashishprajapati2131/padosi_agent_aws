@@ -1,8 +1,8 @@
 """Artha (AI workforce) partner API client.
 
 PadosiAgent is an Artha partner: it creates one Artha customer per insurance agent and hires
-AI agents for them, paid from Padosi's Artha wallet. Every call uses the partner key, so the
-per-hire customer keys Artha returns are never stored here.
+AI agents for them, paid from Padosi's Artha wallet. Partner calls use the partner key; each
+hire's own key is kept encrypted by artha_keys.py and used only for that agent's desk.
 
 Config from the environment only (the key is a wallet credential, never put it in SiteSetting):
   ARTHA_BASE_URL     default http://localhost:2785
@@ -15,12 +15,21 @@ import os
 from pathlib import Path
 
 import requests
+from django.core.cache import cache
 from dotenv.parser import parse_stream
 from requests.exceptions import RequestException
 
 logger = logging.getLogger(__name__)
 
 TIMEOUT = 15
+# One pooled HTTPS connection per worker instead of a new TLS handshake on every call.
+_http = requests.Session()
+# A few timeouts in a minute mean Artha is down: answer at once for a while instead of holding a
+# web worker for TIMEOUT on every request (few workers on this host; they would all be stuck).
+OUTAGE_KEY = "artha:outage"
+FAILURES_KEY = "artha:failures"
+OUTAGE_AFTER = 3
+OUTAGE_SECONDS = 30
 
 # Padosi AI agent name -> Artha agent id.
 AGENT_MAP = {
@@ -154,11 +163,14 @@ def _request(method, path, params=None, json=None, auth=True, agent_key=None):
         headers["X-API-Key"] = cfg["partner_key"]
     base = cfg["base_url"] if agent_key else f"{cfg['base_url']}/ai-workforce"
     url = f"{base}/{path.lstrip('/')}"
+    if cache.get(OUTAGE_KEY):
+        raise ArthaError("Artha is not reachable: paused after repeated failures")
     try:
-        res = requests.request(
+        res = _http.request(
             method, url, headers=headers, params=params, json=json, timeout=TIMEOUT
         )
     except RequestException as exc:
+        _note_failure()
         raise ArthaError(f"Artha is not reachable: {type(exc).__name__}") from exc
     try:
         body = res.json()
@@ -175,6 +187,16 @@ def _request(method, path, params=None, json=None, auth=True, agent_key=None):
             body=body,
         )
     return body
+
+
+def _note_failure():
+    failures = cache.get(FAILURES_KEY, 0) + 1
+    if failures >= OUTAGE_AFTER:
+        logger.error("[Artha] unreachable %s times in a minute: pausing calls for %ss", failures, OUTAGE_SECONDS)
+        cache.set(OUTAGE_KEY, True, OUTAGE_SECONDS)
+        cache.delete(FAILURES_KEY)
+    else:
+        cache.set(FAILURES_KEY, failures, 60)
 
 
 def _items(body):

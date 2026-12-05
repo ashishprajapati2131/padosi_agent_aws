@@ -9,7 +9,10 @@ Routes Artha keeps for its own admins (deletes, settings) are deliberately not h
 """
 
 import re
+import uuid
+from urllib.parse import urlencode
 
+from django.core.cache import cache
 from django.http import JsonResponse
 from django.views.decorators.http import require_GET, require_POST
 
@@ -29,6 +32,10 @@ PHONE_RE = re.compile(r"^\+?[0-9 ()-]{8,20}$")
 WHEN_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}")
 THREAD_RE = re.compile(r"^[A-Za-z0-9_.:@-]{1,200}$")
 MAX_CONTACTS = 500
+# Reads are kept briefly per agent, so tab switches and repeat views cost Artha nothing. Any desk
+# change starts a new version, so the agent sees it at once. Parts polled live are never kept.
+READ_CACHE_SECONDS = 15
+LIVE_PARTS = frozenset({"status"})
 
 
 # Field rules: ("text", longest) · ("choice", values) · ("int", lowest, highest) · ("bool",) · ("phone",)
@@ -440,7 +447,16 @@ def keep_fields(data, fields):
     return _pick(data, fields)
 
 
-def _call(agent, desk, method, path, params=None, json=None, keep=None):
+def _version_key(agent):
+    return f"artha:desk-version:{agent.pk}"
+
+
+def _read_key(agent, path, params):
+    version = cache.get(_version_key(agent), "")
+    return f"artha:desk:{agent.pk}:{version}:{path}?{urlencode(sorted((params or {}).items()))}"
+
+
+def _call(agent, desk, method, path, params=None, json=None, keep=None, cache_key=None):
     try:
         data = agent_call(agent, desk["hires"], method, path, params=params, json=json)
     except LookupError:
@@ -452,7 +468,10 @@ def _call(agent, desk, method, path, params=None, json=None, keep=None):
         if exc.status == 404:
             return _not_found()
         return _artha_failure(exc, f"desk {method} {path.split('/')[0]}")
-    return JsonResponse({"success": True, "data": keep_fields(data, keep)})
+    data = keep_fields(data, keep)
+    if cache_key:
+        cache.set(cache_key, data, READ_CACHE_SECONDS)
+    return JsonResponse({"success": True, "data": data})
 
 
 def _not_found():
@@ -494,8 +513,14 @@ def desk_data(request, name, part):
         value = _clean(rule, request.GET.get(key))
         if value is not None:
             params[key] = value
+    params = params or None
+    cache_key = None if part in LIVE_PARTS else _read_key(agent, path, params)
+    if cache_key:
+        kept = cache.get(cache_key)
+        if kept is not None:
+            return JsonResponse({"success": True, "data": kept})
     keep = desk.get("keep", {}).get(part)
-    return _call(agent, desk, "GET", path, params=params or None, keep=keep)
+    return _call(agent, desk, "GET", path, params=params, keep=keep, cache_key=cache_key)
 
 
 @require_POST
@@ -519,4 +544,7 @@ def desk_action(request, name, action):
         body, problem = clean_body(spec, data)
         if problem:
             return JsonResponse({"success": False, "message": problem}, status=400)
-    return _call(agent, desk, spec["method"], path, json=body, keep=spec.get("keep"))
+    response = _call(agent, desk, spec["method"], path, json=body, keep=spec.get("keep"))
+    # Even a refused change may have half-applied on Artha's side: show fresh data either way.
+    cache.set(_version_key(agent), uuid.uuid4().hex, 86400)
+    return response

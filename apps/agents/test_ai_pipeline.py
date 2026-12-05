@@ -348,6 +348,21 @@ class OtherDeskTests(_ArjunBase):
         )
         self.assertEqual(empty.status_code, 400)
 
+    def test_reads_are_kept_until_a_change_but_live_status_never(self):
+        self.hire(agent_id="team", key="team", request_id="t")
+        deals = reverse("agents:desk_data", args=["crm", "deals"])
+        with patch(f"{CLIENT}.agent_call", return_value=[]) as call:
+            self.client.get(deals)
+            self.client.get(deals)
+            self.assertEqual(call.call_count, 1)
+            self.desk_post("crm", "move", {"id": LEAD, "stage": "won"})
+            self.client.get(deals)
+            self.assertEqual(call.call_count, 3)
+            status = reverse("agents:desk_data", args=["sales", "status"])
+            self.client.get(status)
+            self.client.get(status)
+            self.assertEqual(call.call_count, 5)
+
     def test_reminder_done_sends_a_fixed_body_and_posts_need_https_media(self):
         self.hire(agent_id="team", key="team", request_id="t")
         with patch(f"{CLIENT}.agent_call", return_value={}) as call:
