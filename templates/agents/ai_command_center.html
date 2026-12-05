@@ -516,7 +516,7 @@ main{padding:22px 0 64px}
       pct = Math.max(4, Math.round((((a - 1) * ws * cs) + ((w - 1) * cs) + Number(c)) / (as * ws * cs) * 100));
     }
     return el('section', { class: 'live', 'aria-live': 'polite', 'aria-label': 'Arjun is searching now' },
-      el('div', { class: 'live-top' }, el('span', { class: 'dot run' }), el('b', { text: 'Arjun is searching now' }), el('span', { text: `${num(live.found)} found · ${num(live.added)} new leads so far` })),
+      el('div', { class: 'live-top' }, el('span', { class: 'dot run' }), el('b', { text: 'Arjun is searching now' }), el('span', { text: `${num(live.found)} with a phone number · ${num(live.added)} new leads so far` })),
       el('div', { class: 'bar', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': pct }, el('i', { class: 'run', style: `width:${pct}%` })),
       el('small', { text: `${words} · started ${ago(live.startedAt)}` }));
   }
@@ -736,7 +736,7 @@ main{padding:22px 0 64px}
     const p = ov.prospects || {};
     const sent = ov.sentToday || {};
     return [
-      tile('Businesses found', ov.companies, `${num(p.new)} new leads waiting`),
+      tile('Leads found', Object.values(p).reduce((a, n) => a + (Number(n) || 0), 0), `${num(p.new)} new, not contacted yet`),
       tile('Contacted', (p.contacted || 0) + (p.replied || 0), `${num(p.replied)} replied`),
       tile('To approve', (ov.outbox || {}).pending_review, ov.requireApproval ? 'Every message waits for you' : 'Only held messages wait'),
       tile('Need you', ov.needsHuman, `${num(sent.whatsapp)} WhatsApp · ${num(sent.email)} email today`),
@@ -756,7 +756,17 @@ main{padding:22px 0 64px}
           const [job, searches] = await Promise.all([read('status'), read('searches')]);
           const p = (state.data && state.data.plan) || { queries: [], locations: [] };
           const running = job && job.running;
-          if (running) deskPoll = setTimeout(() => state.desk && state.deskTab === 'find' && renderDesk(), 5000);
+          // Only the progress card follows the search; the desk is redrawn once, when it ends.
+          const live = el('div', { class: 'desk-card' });
+          const paint = j => live.replaceChildren(liveSearch({ work: { sales: { live: j } } }),
+            el('div', null, doBtn('Stop this search', 'btn-danger', async () => (await act('stop')) && (toast('Stopping. What it found so far is kept.'), true))));
+          const follow = async () => {
+            if (!live.isConnected) return;
+            const now = await read('status').catch(() => job);
+            if (!live.isConnected) return;
+            if (now && now.running) { paint(now); deskPoll = setTimeout(follow, 3000); } else renderDesk(true);
+          };
+          if (running) { paint(job); deskPoll = setTimeout(follow, 3000); }
           return [
             deskForm('What should Arjun look for?', [input('query', p.queries[0] || 'Kind of business, e.g. dentist', { maxlength: 100, required: true }), input('location', p.locations[0] || 'Place, e.g. Surat', { maxlength: 100 }),
               choose('source', 'Where to search', SEARCH_SOURCES, 'all'),
@@ -764,17 +774,18 @@ main{padding:22px 0 64px}
               input('areas', 'More areas or pincodes, comma separated', { maxlength: 2000 }),
               check('expand', 'Also similar words', true), check('grid', 'Search block by block (finds more, slower)')], 'Search now',
               async body => (await post(api.searchUrl, body)) && (toast('Arjun started searching.'), true), 'Each new business becomes a lead. Ones found before are skipped.'),
-            running ? el('div', { class: 'desk-card' }, liveSearch({ work: { sales: { live: job } } }),
-              el('div', null, doBtn('Stop this search', 'btn-danger', async () => (await act('stop')) && (toast('Stopping. What it found so far is kept.'), true)))) : null,
+            // A search that fails at the start (place not found) leaves no row in the list: say why here.
+            !running && job && job.error ? el('div', { class: 'alert error', role: 'alert' }, icon('alert', 16), el('span', { text: `Last search stopped: ${job.error}` })) : null,
+            running ? live : null,
             el('div', { class: 'desk-card' }, el('span', { class: 'eyebrow', text: 'Searches it ran' }),
               searches.length ? el('ul', { class: 'work' }, searches.slice(0, 30).map(x => searchItem({
                 at: x.createdAt, query: x.query, understood: x.business, place: x.place, radiusKm: x.radiusKm, found: x.found, added: x.added, running: x.running, failed: !!x.error,
                 sources: (x.sources || []).map(s => ({ source: s.source, found: s.found, added: s.added, failed: !!s.error })) }))) : empty('No search yet.')),
           ];
         },
-        // Every business any search found, also the ones without a phone or email (those never become leads).
+        // Businesses with a phone number: only they become leads, so the rest is left out.
         async found() {
-          const rows = await read('companies');
+          const rows = (await read('companies')).filter(c => c.phone);
           const q = el('input', { type: 'search', placeholder: 'Search name, phone or place', 'aria-label': 'Search businesses' });
           const list = el('ul', { class: 'work' });
           const paint = () => {
@@ -786,7 +797,7 @@ main{padding:22px 0 64px}
           };
           q.addEventListener('input', paint);
           paint();
-          return [el('div', { class: 'desk-card' }, el('div', { class: 'desk-row' }, el('b', { text: `${num(rows.length)} found so far` }), el('div', { class: 'search' }, icon('search', 16), q)), list)];
+          return [el('div', { class: 'desk-card' }, el('div', { class: 'desk-row' }, el('b', { text: `${num(rows.length)} with a phone number` }), el('div', { class: 'search' }, icon('search', 16), q)), list)];
         },
         approve: () => approveTab(null),
         async leads() {
