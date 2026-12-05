@@ -106,7 +106,17 @@ main{padding:22px 0 64px}
 .state.off{color:#94A3B8;background:rgba(148,163,184,.08)}.st.off{opacity:.6}
 .ctrl{display:grid;gap:12px;padding:14px;border-radius:14px;border:1px solid var(--line-2);background:rgba(15,23,42,.55)}
 .ctrl-row{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
-.ctrl input[type=text]{height:42px;padding:0 12px;border-radius:11px;border:1px solid var(--line-2);background:rgba(2,6,23,.6);flex:1 1 140px;min-width:0}
+.desk-head{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:8px 0 16px}
+.desk-head h2{margin:2px 0 0}
+.desk-body{display:grid;gap:14px;margin-top:14px}
+.desk-card{padding:14px;border-radius:14px;border:1px solid var(--line-2);background:rgba(15,23,42,.55);display:grid;gap:10px}
+.desk-card textarea{width:100%;min-height:96px;padding:10px 12px;border-radius:11px;border:1px solid var(--line-2);background:rgba(2,6,23,.6);font:inherit;resize:vertical}
+.desk-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.desk-grid{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+.thread{display:grid;gap:6px;max-height:220px;overflow:auto}
+.thread p{margin:0;padding:8px 10px;border-radius:10px;background:rgba(148,163,184,.1);font-size:14px}
+.thread p.me{background:var(--run-bg);justify-self:end}
+.ctrl input[type=text],.desk-card input[type=text],.desk-card input[type=email],.desk-card input[type=tel]{height:42px;padding:0 12px;border-radius:11px;border:1px solid var(--line-2);background:rgba(2,6,23,.6);flex:1 1 140px;min-width:0}
 .st.working{border-color:rgba(34,197,94,.3)}
 .st.blocked{border-color:rgba(248,113,113,.4)}
 .st.locked{opacity:.72}.st.locked .st-num{color:var(--muted)}
@@ -269,6 +279,8 @@ main{padding:22px 0 64px}
      data-stop-url="{% url 'agents:ai_pipeline_stop' %}"
      data-agent-url="{% url 'agents:ai_pipeline_agent' %}"
      data-search-url="{% url 'agents:ai_pipeline_search' %}"
+     data-arjun-url="{% url 'agents:arjun_data' 'overview' %}"
+     data-arjun-do-url="{% url 'agents:arjun_action' 'stop' %}"
      data-team-url="{% url 'agents:agent_dashboard' %}#aiagents">
   <header class="top">
     <div class="wrap top-in">
@@ -307,7 +319,7 @@ main{padding:22px 0 64px}
   const TEAM = JSON.parse(document.getElementById('cc-team').textContent);
   const $ = id => document.getElementById(id);
   const view = $('ccView'), drawer = $('ccDrawer'), scrim = $('ccScrim');
-  const state = { data: null, category: 'All', search: '', heat: 'hot', loadedAt: 0, opener: null };
+  const state = { data: null, category: 'All', search: '', heat: 'hot', loadedAt: 0, opener: null, desk: false, deskTab: 'find' };
   const HEATS = [
     { id: 'hot', label: 'Hot', icon: 'flame', hint: s => `Interested. Followed up ${every(s.followUpDays.hot)}.` },
     { id: 'warm', label: 'Warm', icon: 'sun', hint: s => `Answered. Followed up ${every(s.followUpDays.warm)}.` },
@@ -439,6 +451,7 @@ main{padding:22px 0 64px}
     $('ccSettings').disabled = false;
     $('ccAuto').setAttribute('aria-checked', String(!!d.settings.enabled));
     tick();
+    if (state.desk) return;
     const stations = TEAM.map(member => ({ ...member, ...(d.agents.find(a => a.id === member.id) || { hired: false, state: 'idle', today: 0, total: 0, note: '' }) }));
     const alerts = [...d.alerts];
     if (d.approvalMode) alerts.push({ level: 'info', text: 'Approval mode is on: our team checks every message before it goes out.' });
@@ -510,6 +523,13 @@ main{padding:22px 0 64px}
   function workItem(title, at, ...body) {
     return el('li', null, el('div', { class: 'work-top' }, el('b', null, title), at ? el('time', { text: ago(at) }) : null), ...body);
   }
+  function searchItem(x) {
+    return workItem(
+      el('span', null, 'Searched ', el('span', { class: 'q', text: x.query || x.understood || 'businesses' })), x.at,
+      el('p', { class: 'muted', text: [x.understood && x.understood !== x.query ? `Understood as: ${x.understood}` : '', x.place && `Area: ${x.place}`, x.radiusKm ? `${x.radiusKm} km around it` : ''].filter(Boolean).join(' · ') }),
+      x.sources.length ? el('div', { class: 'srcs' }, x.sources.map(r => el('span', { class: r.failed ? 'bad' : '', text: `${SOURCES[r.source] || r.source}: ${r.failed ? 'not available' : `${num(r.found)} found, ${num(r.added)} new`}` }))) : null,
+      x.running ? statusTag('Running now', 'working') : x.failed ? statusTag('Could not finish', 'blocked') : statusTag(`${num(x.found)} found · ${num(x.added)} new leads added`, x.added ? 'working' : 'idle'));
+  }
   function statusTag(label, tone) { return el('span', { class: `state ${tone}`, style: 'justify-self:start' }, label); }
   function agentWork(s, d) {
     const w = d.work || {};
@@ -526,11 +546,7 @@ main{padding:22px 0 64px}
             : el('p', { class: 'kpi-sub', text: 'Not told what to look for yet. Open Settings and add kinds of business and places.' })),
         liveSearch(d),
         el('div', null, el('span', { class: 'eyebrow', text: 'Searches it ran' }),
-          searches.length ? el('ul', { class: 'work', style: 'margin-top:12px' }, searches.map(x => workItem(
-            el('span', null, 'Searched ', el('span', { class: 'q', text: x.query || x.understood || 'businesses' })), x.at,
-            el('p', { class: 'muted', text: [x.understood && x.understood !== x.query ? `Understood as: ${x.understood}` : '', x.place && `Area: ${x.place}`, x.radiusKm ? `${x.radiusKm} km around it` : ''].filter(Boolean).join(' · ') }),
-            x.sources.length ? el('div', { class: 'srcs' }, x.sources.map(r => el('span', { class: r.failed ? 'bad' : '', text: `${SOURCES[r.source] || r.source}: ${r.failed ? 'not available' : `${num(r.found)} found, ${num(r.added)} new`}` }))) : null,
-            x.running ? statusTag('Running now', 'working') : x.failed ? statusTag('Could not finish', 'blocked') : statusTag(`${num(x.found)} found · ${num(x.added)} new leads added`, x.added ? 'working' : 'idle')))) : empty('No search yet. With autopilot on, the first one starts within 15 minutes.')),
+          searches.length ? el('ul', { class: 'work', style: 'margin-top:12px' }, searches.map(searchItem)) : empty('No search yet. With autopilot on, the first one starts within 15 minutes.')),
       ];
     }
     if (s.id === 'whatsapp' || s.id === 'email') {
@@ -590,9 +606,149 @@ main{padding:22px 0 64px}
         closeDrawer();
         await load(true);
       } else go.disabled = false;
-    } }, what, where, go), el('small', { class: 'kpi-sub', text: 'Runs one search right now, even with autopilot off. Leave empty to use your plan.' }));
+    } }, what, where, go), el('small', { class: 'kpi-sub', text: 'Runs one search right now, even with autopilot off. Leave empty to use your plan.' }),
+      el('button', { type: 'button', class: 'btn', onclick: openDesk }, "Open Arjun's desk: leads, messages, chats →"));
     return box;
   }
+  // ── Arjun's desk: everything Arjun does, run by hand with his own Artha key (via our server) ──
+  const DESK_TABS = [['find', 'Find leads'], ['approve', 'Messages to approve'], ['leads', 'Leads'], ['chats', 'Conversations']];
+  const LEAD_STATUS = { new: 'New', queued: 'Queued', contacted: 'Contacted', replied: 'Replied', lost: 'Said no', opted_out: 'Opted out', write_failed: 'Could not write' };
+  const CHAT_STATUS = { open: ['Arjun replies', 'working'], needs_human: ['Needs you', 'blocked'], closed: ['Closed', 'idle'] };
+  const HELD = 'held for your review: ';
+  let deskPoll;
+  async function read(part, params) {
+    const url = api.arjunUrl.replace(/overview\/$/, `${part}/`) + (params ? `?${new URLSearchParams(params)}` : '');
+    const res = await fetch(url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+    if (res.status === 401) return location.reload();
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success) throw new Error(data.message || 'Could not load this. Please try again.');
+    return data.data;
+  }
+  const act = (action, body) => post(api.arjunDoUrl.replace(/stop\/$/, `${action}/`), body || {});
+  const who = p => (p ? [p.name, p.companyName].filter(Boolean).join(' · ') || p.phone || p.email : 'A lead');
+  function openDesk() {
+    closeDrawer();
+    state.desk = true;
+    history.replaceState(null, '', '#arjun');
+    renderDesk();
+  }
+  function closeDesk() {
+    state.desk = false;
+    clearTimeout(deskPoll);
+    history.replaceState(null, '', location.pathname);
+    render();
+  }
+  async function renderDesk() {
+    clearTimeout(deskPoll);
+    const body = el('section', { class: 'desk-body', 'aria-live': 'polite' }, el('div', { class: 'skel', style: 'height:160px' }));
+    const stats = el('section', { class: 'kpis', 'aria-label': "Arjun's numbers" });
+    view.replaceChildren(
+      el('div', { class: 'desk-head' },
+        el('button', { type: 'button', class: 'btn', onclick: closeDesk }, '← Pipeline'),
+        face(TEAM.find(t => t.id === 'sales'), 44),
+        el('div', null, el('span', { class: 'eyebrow', text: "Arjun's desk" }), el('h2', { text: 'Run Arjun yourself' }))),
+      stats,
+      el('div', { class: 'cats', role: 'group', 'aria-label': "Arjun's desk" }, DESK_TABS.map(([id, label]) =>
+        el('button', { type: 'button', class: 'cat', 'aria-pressed': String(state.deskTab === id), onclick: () => { state.deskTab = id; renderDesk(); } }, label))),
+      body);
+    try {
+      const [ov, part] = await Promise.all([read('overview'), DESK_PARTS[state.deskTab]()]);
+      const tile = (label, value, sub) => el('div', { class: 'card kpi' }, el('span', { class: 'eyebrow', text: label }), el('div', { class: 'kpi-num', text: num(value) }), el('div', { class: 'kpi-sub', text: sub }));
+      const p = ov.prospects || {};
+      stats.replaceChildren(
+        tile('Businesses found', ov.companies, `${num(p.new)} new leads waiting`),
+        tile('Contacted', (p.contacted || 0) + (p.replied || 0), `${num(p.replied)} replied`),
+        tile('To approve', (ov.outbox || {}).pending_review, ov.requireApproval ? 'Every message waits for you' : 'Only held messages wait'),
+        tile('Need you', ov.needsHuman, `${num((ov.sentToday || {}).whatsapp)} WhatsApp · ${num((ov.sentToday || {}).email)} email today`));
+      body.replaceChildren(...part);
+    } catch (err) {
+      body.replaceChildren(el('div', { class: 'empty', text: err.message }));
+    }
+  }
+  const DESK_PARTS = {
+    async find() {
+      const [job, searches] = await Promise.all([read('status'), read('searches')]);
+      const p = (state.data && state.data.plan) || { queries: [], locations: [] };
+      const what = el('input', { type: 'text', maxlength: 100, required: true, 'aria-label': 'Kind of business', placeholder: p.queries[0] || 'e.g. dentist' });
+      const where = el('input', { type: 'text', maxlength: 100, 'aria-label': 'Place', placeholder: p.locations[0] || 'e.g. Surat' });
+      const go = el('button', { type: 'submit', class: 'btn btn-primary' }, icon('search', 16), 'Search now');
+      const running = job && job.running;
+      if (running) deskPoll = setTimeout(() => state.desk && state.deskTab === 'find' && renderDesk(), 5000);
+      return [
+        el('form', { class: 'desk-card', onsubmit: async e => {
+          e.preventDefault();
+          go.disabled = true;
+          if (await post(api.searchUrl, { query: what.value, location: where.value })) { toast('Arjun started searching.'); renderDesk(); } else go.disabled = false;
+        } }, el('b', { text: 'What should Arjun look for?' }), el('div', { class: 'desk-row' }, what, where, go),
+          el('small', { class: 'kpi-sub', text: 'Each new business becomes a lead. Ones found before are skipped.' })),
+        running ? el('div', { class: 'desk-card' },
+          liveSearch({ work: { sales: { live: job } } }),
+          el('div', null, el('button', { type: 'button', class: 'btn btn-danger', onclick: async () => { if (await act('stop')) { toast('Stopping. What it found so far is kept.'); renderDesk(); } } }, 'Stop this search'))) : null,
+        el('div', { class: 'desk-card' }, el('span', { class: 'eyebrow', text: 'Searches it ran' }),
+          searches.length ? el('ul', { class: 'work' }, searches.slice(0, 30).map(x => searchItem({
+            at: x.createdAt, query: x.query, understood: x.business, place: x.place, radiusKm: x.radiusKm, found: x.found, added: x.added, running: x.running, failed: !!x.error,
+            sources: (x.sources || []).map(s => ({ source: s.source, found: s.found, added: s.added, failed: !!s.error })) }))) : el('div', { class: 'empty', text: 'No search yet.' })),
+      ].filter(Boolean);
+    },
+    async approve() {
+      const items = await read('outbox', { status: 'pending_review' });
+      const head = el('div', { class: 'desk-row' }, el('b', { text: `${plural(items.length, 'message')} waiting for you` }),
+        items.length ? el('button', { type: 'button', class: 'btn btn-primary', onclick: async () => {
+          const res = await act('approve_all');
+          if (res) { toast(`${plural(res.data.approved, 'message')} approved.${res.data.held ? ` ${res.data.held} held ones need their own look.` : ''}`); renderDesk(); }
+        } }, 'Approve all') : null);
+      return [head, items.length ? el('div', { class: 'desk-grid' }, items.map(m => {
+        const text = el('textarea', { 'aria-label': `Message to ${who(m.prospect)}`, maxlength: 4000 });
+        text.value = m.body;
+        const button = (label, cls, run) => el('button', { type: 'button', class: `btn ${cls}`, onclick: async e => { e.currentTarget.disabled = true; if (await run()) renderDesk(); else e.currentTarget.disabled = false; } }, label);
+        return el('article', { class: 'desk-card' },
+          el('div', { class: 'work-top' }, el('b', { text: `${m.channel === 'email' ? 'Email' : 'WhatsApp'} to ${who(m.prospect)}` }), el('span', { class: 'kpi-sub', text: m.kind === 'reply' ? 'Reply' : `Step ${m.step + 1}` })),
+          m.error && m.error.startsWith(HELD) ? el('div', { class: 'alert warn' }, icon('alert', 16), el('span', { text: `Held: ${m.error.slice(HELD.length)}` })) : null,
+          m.subject ? el('p', { class: 'muted', text: `Subject: ${m.subject}` }) : null, text,
+          el('div', { class: 'desk-row' },
+            button('Approve', 'btn-primary', async () => (text.value.trim() === m.body.trim() || await act('edit', { id: m.id, body: text.value, subject: m.subject })) && act('approve', { id: m.id })),
+            button('Save edit', '', () => act('edit', { id: m.id, body: text.value, subject: m.subject })),
+            button('Reject', 'btn-danger', () => act('reject', { id: m.id }))));
+      })) : el('div', { class: 'empty', text: 'Nothing to approve. New messages appear here before they go out.' })];
+    },
+    async leads() {
+      const rows = await read('prospects');
+      const f = name => el('input', { type: name === 'email' ? 'email' : name === 'phone' ? 'tel' : 'text', name, maxlength: name === 'notes' ? 1000 : 200, placeholder: { name: 'Name', companyName: 'Business', phone: 'Phone with country code', email: 'Email', notes: 'Notes for Arjun' }[name], 'aria-label': name });
+      const fields = ['name', 'companyName', 'phone', 'email', 'notes'].map(f);
+      const add = el('form', { class: 'desk-card', onsubmit: async e => {
+        e.preventDefault();
+        const body = Object.fromEntries(fields.map(i => [i.name, i.value]));
+        const res = await act('add', body);
+        if (res) { toast(res.data.added ? 'Lead added. Arjun will write to it.' : 'Already in your leads, so it was skipped.'); renderDesk(); }
+      } }, el('b', { text: 'Add a lead yourself' }), el('div', { class: 'desk-row' }, fields), el('div', null, el('button', { type: 'submit', class: 'btn btn-primary' }, 'Add lead')));
+      const q = el('input', { type: 'search', placeholder: 'Search name, business or phone', 'aria-label': 'Search leads' });
+      const list = el('ul', { class: 'work' });
+      const paint = () => {
+        const term = q.value.trim().toLowerCase();
+        const shown = rows.filter(p => !term || `${p.name} ${p.companyName} ${p.phone} ${p.email}`.toLowerCase().includes(term)).slice(0, 200);
+        list.replaceChildren(...(shown.length ? shown.map(p => workItem(who(p), p.createdAt,
+          el('p', { class: 'muted', text: [p.phone, p.email].filter(Boolean).join(' · ') }),
+          el('div', { class: 'desk-row' }, statusTag(LEAD_STATUS[p.status] || p.status, p.status === 'replied' ? 'working' : ['lost', 'opted_out', 'write_failed'].includes(p.status) ? 'blocked' : 'idle'),
+            el('button', { type: 'button', class: 'btn btn-danger', onclick: async () => {
+              if (window.confirm(`Remove ${who(p)} from your leads? Arjun stops writing to it.`) && await act('remove', { id: p.id })) renderDesk();
+            } }, 'Remove')))) : [el('div', { class: 'empty', text: 'No leads yet.' })]));
+      };
+      q.addEventListener('input', paint);
+      paint();
+      return [add, el('div', { class: 'desk-card' }, el('div', { class: 'desk-row' }, el('b', { text: `${plural(rows.length, 'lead')}` }), el('div', { class: 'search' }, icon('search', 16), q)), list)];
+    },
+    async chats() {
+      const rows = await read('conversations');
+      return [rows.length ? el('div', { class: 'desk-grid' }, rows.map(c => {
+        const [label, tone] = CHAT_STATUS[c.status] || [c.status, 'idle'];
+        const set = (status, text) => c.status === status ? null : el('button', { type: 'button', class: 'btn', onclick: async () => { if (await act('conversation', { id: c.id, status })) renderDesk(); } }, text);
+        return el('article', { class: 'desk-card' },
+          el('div', { class: 'work-top' }, el('b', { text: who(c.prospect) }), statusTag(label, tone)),
+          el('div', { class: 'thread' }, (c.thread || []).slice(-6).map(e => el('p', { class: e.from === 'agent' ? 'me' : '', text: e.text }))),
+          el('div', { class: 'desk-row' }, set('open', 'Let Arjun reply'), set('needs_human', "I'll handle it"), set('closed', 'Close')));
+      })) : el('div', { class: 'empty', text: 'No conversation yet. They start when a lead replies.' })];
+    },
+  };
   function openAgent(s, opener) {
     const d = state.data;
     const cls = !s.hired ? 'locked' : s.state;
@@ -857,7 +1013,8 @@ main{padding:22px 0 64px}
   });
   setInterval(tick, 15000);
   setInterval(() => { if (!document.hidden && !drawer.classList.contains('open')) load(true); }, 60000);
-  load();
+  if (location.hash === '#arjun') state.desk = true;
+  load().then(() => { if (state.desk && state.data) renderDesk(); });
 })();
 </script>
 </body>

@@ -22,6 +22,7 @@ from apps.agents.models import (
 from apps.agents.services import ai_agents, artha_client
 from apps.agents.services import growth_plans as gp
 from apps.agents.services.artha_client import ArthaError
+from apps.agents.services.artha_keys import unseal
 from apps.home.models import SiteSetting
 
 CLIENT = "apps.agents.services.artha_client"
@@ -165,6 +166,9 @@ class SelfHirePurchaseTests(_Base):
         hire.refresh_from_db()
         self.assertEqual((hire.status, hire.artha_hire_id), ("active", HIRE_VIEW["id"]))
         self.assertEqual(hire.ends_at.year, 2027)
+        # The agent's own key is kept, but never in plain text.
+        self.assertNotEqual(hire.api_key_enc, "k")
+        self.assertEqual(unseal(hire.api_key_enc), "k")
         self.assertEqual(
             ArthaCustomerLink.objects.get(agent=self.agent).artha_customer_id, "cust-1"
         )

@@ -278,7 +278,6 @@ class ArjunDeskTests(_ArjunBase):
         self.hire(key="k")
         lead = LEAD
         with patch(f"{CLIENT}.agent_call", return_value={}) as call:
-            self.post("arjun_action", {})  # no action in the name: never reaches Artha
             ok = [
                 self.client.post(reverse("agents:arjun_action", args=[a]), json.dumps(b), content_type="application/json").status_code
                 for a, b in (

@@ -19,6 +19,7 @@ from django.db import close_old_connections, transaction
 
 from apps.agents.services import artha_client
 from apps.agents.services.artha_client import ArthaError
+from apps.agents.services.artha_keys import seal
 
 logger = logging.getLogger(__name__)
 
@@ -301,7 +302,10 @@ def process_hire(hire):
                 hire.limits or None,
                 hire.source,
             )
-            return _apply_view(hire, (result or {}).get("hire") or {})
+            result = result or {}
+            if result.get("apiKey"):
+                hire.api_key_enc = seal(result["apiKey"])
+            return _apply_view(hire, result.get("hire") or {})
         except ArthaError as exc:
             running_id = exc.body.get("hireId") if exc.status == 409 else None
             if not running_id:

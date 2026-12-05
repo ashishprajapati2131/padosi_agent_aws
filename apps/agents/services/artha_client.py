@@ -142,14 +142,18 @@ def is_configured():
     return bool(get_config()["partner_key"])
 
 
-def _request(method, path, params=None, json=None, auth=True):
+def _request(method, path, params=None, json=None, auth=True, agent_key=None):
+    """Partner API call, or with agent_key a call to that hired agent's own API (outside ai-workforce/)."""
     cfg = get_config()
     headers = {"Accept": "application/json"}
-    if auth:
+    if agent_key:
+        headers["X-API-Key"] = agent_key
+    elif auth:
         if not cfg["partner_key"]:
             raise ArthaError("ARTHA_PARTNER_KEY is not set")
         headers["X-API-Key"] = cfg["partner_key"]
-    url = f"{cfg['base_url']}/ai-workforce/{path.lstrip('/')}"
+    base = cfg["base_url"] if agent_key else f"{cfg['base_url']}/ai-workforce"
+    url = f"{base}/{path.lstrip('/')}"
     try:
         res = requests.request(
             method, url, headers=headers, params=params, json=json, timeout=TIMEOUT
@@ -273,6 +277,11 @@ def search_pipeline_now(customer_id, body):
     return _request("POST", f"partner/customers/{customer_id}/pipeline/search", json=body)
 
 
+def agent_call(agent_key, method, path, params=None, json=None):
+    """One call to a hired agent's own Artha API; its key reaches only that agent and customer."""
+    return _request(method, path, params=params, json=json, agent_key=agent_key)
+
+
 # ── hires ──
 
 
@@ -295,6 +304,11 @@ def create_hire(customer_id, agent_id, days, request_id, limits=None, source=Non
 def renew_hire(hire_id, days=None):
     """Extend a hire by `days` (charged for those days); None = by the hire's own length."""
     return _request("POST", f"partner/hires/{hire_id}/renew", json={"days": int(days)} if days else None)
+
+
+def new_hire_key(hire_id):
+    """A new API key for a running hire; the old key stops working. Returns {hireId, apiKey}."""
+    return _request("POST", f"hires/{hire_id}/key")
 
 
 def stop_hire(hire_id):

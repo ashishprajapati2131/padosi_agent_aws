@@ -2843,6 +2843,8 @@ class ArthaAgentHire(models.Model):
     next_attempt_at = models.DateTimeField(null=True, blank=True)
     order = models.ForeignKey(AiAgentOrder, on_delete=models.SET_NULL, null=True, blank=True, related_name='hires')
     assigned_by_admin_id = models.IntegerField(null=True, blank=True)
+    # The hired agent's own Artha API key, encrypted (services/artha_keys.py); never shown or logged.
+    api_key_enc = models.TextField(blank=True, default='')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
