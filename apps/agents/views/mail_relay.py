@@ -182,19 +182,34 @@ def deliver(smtp, mail=None):
         raise RelayError(f"Could not connect to {host}:{port}: {exc.strerror or exc}")
 
 
+def _token_problem(token, given):
+    """Why the caller's token is refused, in words that say which side to fix; None when it matches.
+    Only the caller's own token is described (it already has it), never ours."""
+    if not token:
+        return (
+            f"{TOKEN_NAME} is not set on PadosiAgent's server. Add it to the .env there and restart the app "
+            "(Admin → AI Agents → Settings shows what the server sees)."
+        )
+    if not given:
+        return "Artha sent no token: set SMTP_RELAY_TOKEN in Artha's environment (Render) and redeploy."
+    if not hmac.compare_digest(given.encode(), token.encode()):
+        return (
+            f"The tokens do not match: Artha's SMTP_RELAY_TOKEN ends …{given[-4:]} ({len(given)} characters), "
+            f"compare it with {TOKEN_NAME} in Admin → AI Agents → Settings. Use exactly the same value on both, "
+            "with no quotes or spaces."
+        )
+    return None
+
+
 @csrf_exempt
 @require_POST
 def artha_mail_relay(request):
-    token = _setting(TOKEN_NAME)
-    given = request.headers.get("X-Relay-Token", "")
-    if not token or not hmac.compare_digest(given.encode(), token.encode()):
-        return JsonResponse(
-            {
-                "success": False,
-                "message": f"Mail relay refused the token: set the same {TOKEN_NAME} on PadosiAgent and SMTP_RELAY_TOKEN on Artha.",
-            },
-            status=403,
-        )
+    refused = _token_problem(
+        _setting(TOKEN_NAME), request.headers.get("X-Relay-Token", "").strip()
+    )
+    if refused:
+        logger.warning("[MailRelay] token refused: %s", refused)
+        return JsonResponse({"success": False, "message": refused}, status=403)
     try:
         data = json.loads(request.body or b"{}")
         if not isinstance(data, dict):
