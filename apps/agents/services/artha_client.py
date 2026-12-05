@@ -229,6 +229,20 @@ def whatsapp_connect(customer_id):
     return _request("POST", f"partner/customers/{customer_id}/whatsapp")
 
 
+def get_whatsapp_assistant(customer_id):
+    return _request("GET", f"partner/customers/{customer_id}/whatsapp-assistant")
+
+
+def update_whatsapp_assistant(customer_id, body):
+    """Saarthi on her own: AI replies on the agent's WhatsApp. Body: {enabled, instructions}."""
+    return _request("PUT", f"partner/customers/{customer_id}/whatsapp-assistant", json=body)
+
+
+def connect_mailbox(customer_id, body):
+    """Artha tests the SMTP login before saving it; the password is kept only in Artha."""
+    return _request("POST", f"partner/customers/{customer_id}/mailbox", json=body)
+
+
 # ── lead autopilot (the hired agents working one pipeline) ──
 
 

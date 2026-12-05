@@ -190,6 +190,8 @@ ROUTE_PERMISSIONS = {
     "admin_ai_agents_action": "ai_agents",
     "admin_ai_agents_sales_config": "ai_agents",
     "admin_ai_agents_whatsapp": "ai_agents",
+    "admin_ai_agents_mailbox": "ai_agents",
+    "admin_ai_agents_whatsapp_assistant": "ai_agents",
     "admin_ai_agents_sync": "ai_agents",
     "admin_ai_agents_settings_save": "ai_agents",
     "admin_ai_agents_order_verify": "ai_agents",

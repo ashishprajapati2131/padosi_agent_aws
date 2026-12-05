@@ -315,11 +315,23 @@
   ],
   "name": "admin_ai_agents_action"
  },
+ "admin/ai-agents/<int:hire_id>/mailbox/": {
+  "access": [
+   "ai_agents"
+  ],
+  "name": "admin_ai_agents_mailbox"
+ },
  "admin/ai-agents/<int:hire_id>/sales-config/": {
   "access": [
    "ai_agents"
   ],
   "name": "admin_ai_agents_sales_config"
+ },
+ "admin/ai-agents/<int:hire_id>/whatsapp-assistant/": {
+  "access": [
+   "ai_agents"
+  ],
+  "name": "admin_ai_agents_whatsapp_assistant"
  },
  "admin/ai-agents/<int:hire_id>/whatsapp/": {
   "access": [

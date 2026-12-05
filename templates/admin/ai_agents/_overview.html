@@ -1,25 +1,34 @@
+<div class="aia-head">Needs your action</div>
+{% if by_status.failed or by_status.pending or expiring_count or open_requests or orders_waiting or connection.wallet_low %}
 <div class="aia-kpis">
-    <div class="aia-kpi"><b>{{ by_status.active }}</b><span>Active AI agents</span></div>
-    <div class="aia-kpi"><b>{{ agents_served }}</b><span>Insurance agents served</span></div>
-    <div class="aia-kpi {% if expiring_count %}warn{% endif %}"><b>{{ expiring_count }}</b><span>Expiring in 7 days</span></div>
-    <div class="aia-kpi {% if by_status.pending %}warn{% endif %}"><b>{{ by_status.pending }}</b><span>Waiting to send</span></div>
-    <div class="aia-kpi {% if by_status.failed %}bad{% endif %}"><b>{{ by_status.failed }}</b><span>Failed (need a look)</span></div>
-    <div class="aia-kpi"><b>{{ by_status.expired }} / {{ by_status.stopped }}</b><span>Expired / stopped</span></div>
+    {% if connection.wallet_low %}<div class="aia-kpi bad"><b>₹{{ connection.me.walletBalance }}</b><span>Artha wallet below ₹{{ wallet_alert }}. Top up so new hires don't fail.</span></div>{% endif %}
+    {% if by_status.failed %}<a class="aia-kpi bad" href="?tab=hires&status=failed"><b>{{ by_status.failed }}</b><span>Failed hires: open and retry</span></a>{% endif %}
+    {% if by_status.pending %}<a class="aia-kpi warn" href="?tab=hires&status=pending"><b>{{ by_status.pending }}</b><span>Waiting to send to Artha</span></a>{% endif %}
+    {% if open_requests %}<a class="aia-kpi warn" href="?tab=requests"><b>{{ open_requests }}</b><span>Sales requests to answer</span></a>{% endif %}
+    {% if expiring_count %}<a class="aia-kpi warn" href="?tab=hires&expiring=1"><b>{{ expiring_count }}</b><span>Ending in 7 days: renew?</span></a>{% endif %}
+    {% if orders_waiting %}<a class="aia-kpi warn" href="?tab=orders&status=pending"><b>{{ orders_waiting }}</b><span>Unpaid orders over 1 hour old</span></a>{% endif %}
+</div>
+{% else %}
+<div class="alert alert-success py-2 mb-3" style="font-size:14px;"><i class="fa-solid fa-circle-check me-1"></i> All clear: nothing failed, waiting or ending soon.</div>
+{% endif %}
+
+<div class="aia-head">Business</div>
+<div class="aia-kpis">
+    <a class="aia-kpi" href="?tab=hires&status=active"><b>{{ by_status.active }}</b><span>AI agents working now</span></a>
+    <div class="aia-kpi"><b>{{ agents_served }}</b><span>Insurance agents using them</span></div>
     <div class="aia-kpi"><b>{{ new_this_month }}</b><span>New hires, last 30 days</span></div>
-    <div class="aia-kpi"><b>₹{{ revenue_30|floatformat:0 }}</b><span>Online sales, 30 days (₹{{ revenue_all|floatformat:0 }} all time, {{ orders_paid }} orders)</span></div>
-    <div class="aia-kpi {% if open_requests %}warn{% endif %}"><b>{{ open_requests }}</b><span><a href="?tab=requests">Open requests</a></span></div>
-    <div class="aia-kpi {% if orders_waiting %}warn{% endif %}"><b>{{ orders_waiting }}</b><span><a href="?tab=orders&status=pending">Unpaid orders over 1 h old</a></span></div>
-    {% if connection.wallet_low %}<div class="aia-kpi bad"><b>₹{{ connection.me.walletBalance }}</b><span>Artha wallet below ₹{{ wallet_alert }}: top up so hires don't fail</span></div>{% endif %}
+    <a class="aia-kpi" href="?tab=orders&status=paid"><b>₹{{ revenue_30|floatformat:0 }}</b><span>Online sales, 30 days · ₹{{ revenue_all|floatformat:0 }} all time ({{ orders_paid }} orders)</span></a>
+    <div class="aia-kpi"><b>{{ by_status.expired }} / {{ by_status.stopped }}</b><span>Ended / stopped</span></div>
 </div>
 
 <div class="row g-3">
     <div class="col-lg-4">
         <div class="card"><div class="card-body">
-            <h6 class="fw-bold">Active by AI agent</h6>
+            <h6 class="fw-bold">Working now, by AI agent</h6>
             <table class="table table-sm mb-3" style="font-size:13px;">
                 {% for key, label, n in by_agent %}<tr><td>{{ label }}</td><td class="text-end"><a href="?tab=hires&status=active&agent={{ key }}">{{ n }}</a></td></tr>{% endfor %}
             </table>
-            <h6 class="fw-bold">Active by source</h6>
+            <h6 class="fw-bold">How they got it</h6>
             <table class="table table-sm mb-0" style="font-size:13px;">
                 {% for label, n in by_source %}<tr><td>{{ label }}</td><td class="text-end">{{ n }}</td></tr>{% endfor %}
             </table>
@@ -42,7 +51,7 @@
             </table>
         </div></div>
         <div class="card"><div class="card-body">
-            <h6 class="fw-bold">Needs attention (failed / waiting)</h6>
+            <h6 class="fw-bold">Failed or waiting to send</h6>
             <table class="table table-sm mb-0" style="font-size:13px;">
                 <thead><tr><th>Insurance agent</th><th>AI agent</th><th>Status</th><th>Why</th><th></th></tr></thead>
                 {% for h in problems %}

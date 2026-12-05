@@ -13,8 +13,8 @@
     <div class="card mb-3"><div class="card-body">
         <h6 class="fw-bold">Artha connection</h6>
         <table class="table table-sm" style="font-size:13px;">
-            <tr><th>Server</th><td><code>{{ base_url }}</code> <span class="aia-small">(ARTHA_BASE_URL)</span></td></tr>
-            <tr><th>Partner key</th><td>{% if key_set %}<span class="badge bg-success">set</span>{% else %}<span class="badge bg-danger">missing</span>{% endif %} <span class="aia-small">(ARTHA_PARTNER_KEY in the server .env; never stored in the database)</span></td></tr>
+            <tr><th>Server</th><td><code>{{ connection.base_url }}</code> <span class="aia-small">(ARTHA_BASE_URL)</span></td></tr>
+            <tr><th>Partner key</th><td>{% if connection.configured %}<span class="badge bg-success">set</span>{% else %}<span class="badge bg-danger">missing</span>{% endif %} <span class="aia-small">(ARTHA_PARTNER_KEY in the server .env; never stored in the database)</span></td></tr>
         </table>
         <div class="d-flex gap-2 flex-wrap">
             <form method="post" action="{% url 'admin_ai_agents_settings_save' %}">{% csrf_token %}<input type="hidden" name="section" value="test">
@@ -25,7 +25,7 @@
                 <button class="btn btn-outline-danger btn-sm" type="submit">Retry all failed</button></form>
         </div>
         <p class="aia-small mt-2 mb-0">Sync also runs on its own every 10 minutes: it sends waiting hires and pulls status and expiry changes from Artha.</p>
-        <details class="mt-3" {% if not key_set or env_check.restart_needed %}open{% endif %}>
+        <details class="mt-3" {% if not connection.configured or env_check.restart_needed %}open{% endif %}>
             <summary class="fw-bold" style="font-size:13px;">Where this server finds the Artha settings</summary>
             <table class="table table-sm mt-2" style="font-size:12px;">
                 <tr><th>Setting</th><th>Running server</th><th>.env files now</th></tr>

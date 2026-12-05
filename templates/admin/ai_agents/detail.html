@@ -72,6 +72,23 @@
         {% endif %}
     </div></div>
 
+    {% if is_whatsapp and link %}
+    <div class="card mb-3"><div class="card-body">
+        <h6 class="fw-bold">Saarthi: AI replies on this WhatsApp
+            {% if assistant.enabled %}<span class="badge bg-success">On</span>{% else %}<span class="badge bg-secondary">Off</span>{% endif %}</h6>
+        <p style="font-size:12px;color:#64748b;">Works without Arjun: Saarthi answers the customers who message the agent's own number. Chats a person has taken over, and Arjun's leads, are left alone.</p>
+        {% if assistant_error %}<p class="text-danger" style="font-size:13px;">Could not load: {{ assistant_error }}</p>
+        {% else %}
+        <form method="post" action="{% url 'admin_ai_agents_whatsapp_assistant' hire_id=hire.pk %}" style="font-size:13px;">{% csrf_token %}
+            <label class="d-block mb-2"><input type="checkbox" name="enabled" {% if assistant.enabled %}checked{% endif %}> Saarthi answers WhatsApp chats</label>
+            <label class="form-label" for="sa-ins">How Saarthi talks and what she knows about {{ agent.fullname }}</label>
+            <textarea id="sa-ins" name="instructions" rows="6" maxlength="8000" class="form-control form-control-sm">{{ assistant.instructions }}</textarea>
+            <button class="btn btn-primary btn-sm mt-2" type="submit">Save in Artha</button>
+        </form>
+        {% endif %}
+    </div></div>
+    {% endif %}
+
     <div class="card mb-3"><div class="card-body">
         <h6 class="fw-bold">{{ agent.fullname }}'s other AI agents</h6>
         <table class="table table-sm mb-0" style="font-size:13px;">
@@ -122,8 +139,26 @@
         </form>
         {% endif %}
     </div></div>
+    {% if link %}
+    <div class="card mt-3"><div class="card-body">
+        <h6 class="fw-bold"><i class="fa-solid fa-envelope"></i> Agent's mailbox (Email agent)
+            {% if sales.mailbox_on %}<span class="badge bg-success">Connected</span>{% else %}<span class="badge bg-secondary">Not connected</span>{% endif %}</h6>
+        <p class="aia-small mb-2" style="font-size:12px;color:#64748b;">The sales agent emails leads from the agent's own mailbox. For Gmail, turn on 2-step verification and use an
+            <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">app password</a> (server smtp.gmail.com, port 587).
+            The login is tested before it is saved, and the password is kept only in Artha.</p>
+        <form method="post" action="{% url 'admin_ai_agents_mailbox' hire_id=hire.pk %}" class="row g-2" autocomplete="off">{% csrf_token %}
+            <div class="col-md-8"><label class="form-label" for="m-host">Mail server (SMTP)</label><input id="m-host" class="form-control form-control-sm" name="host" placeholder="smtp.gmail.com" maxlength="200" required></div>
+            <div class="col-md-4"><label class="form-label" for="m-port">Port</label><input id="m-port" type="number" min="1" max="65535" class="form-control form-control-sm" name="port" value="587"></div>
+            <div class="col-md-6"><label class="form-label" for="m-user">Login</label><input id="m-user" class="form-control form-control-sm" name="username" maxlength="200" required></div>
+            <div class="col-md-6"><label class="form-label" for="m-pass">Password / app password</label><input id="m-pass" type="password" class="form-control form-control-sm" name="password" maxlength="200" autocomplete="new-password" required></div>
+            <div class="col-md-6"><label class="form-label" for="m-from">From address</label><input id="m-from" type="email" class="form-control form-control-sm" name="fromAddress" value="{{ agent.email }}" maxlength="200" required></div>
+            <div class="col-md-6"><label class="form-label" for="m-name">From name</label><input id="m-name" class="form-control form-control-sm" name="fromName" value="{{ agent.fullname }}" maxlength="100"></div>
+            <div class="col-12 mt-2"><button class="btn btn-primary btn-sm" type="submit">{% if sales.mailbox_on %}Replace mailbox{% else %}Test and connect{% endif %}</button></div>
+        </form>
+    </div></div>
+    {% endif %}
     {% else %}
-    <div class="card"><div class="card-body text-muted" style="font-size:13px;">This AI agent is set up in Artha by our team; only Arjun (sales) has settings here.</div></div>
+    <div class="card"><div class="card-body text-muted" style="font-size:13px;">{% if is_whatsapp %}Saarthi's settings are on the left: connect the WhatsApp number, then switch her replies on.{% else %}This AI agent works on its own once our team connects its account in Artha (Google profile, social pages or calling number).{% endif %}</div></div>
     {% endif %}
 </div>
 </div>

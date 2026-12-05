@@ -7,11 +7,13 @@ from ..views.ai_agents import (
     ai_agents_detail,
     ai_agents_grant,
     ai_agents_index,
+    ai_agents_mailbox,
     ai_agents_order_verify,
     ai_agents_sales_config,
     ai_agents_settings_save,
     ai_agents_sync,
     ai_agents_whatsapp,
+    ai_agents_whatsapp_assistant,
 )
 
 urlpatterns = [
@@ -25,4 +27,6 @@ urlpatterns = [
     path("admin/ai-agents/<int:hire_id>/action/",       ai_agents_action,        name="admin_ai_agents_action"),
     path("admin/ai-agents/<int:hire_id>/sales-config/", ai_agents_sales_config,  name="admin_ai_agents_sales_config"),
     path("admin/ai-agents/<int:hire_id>/whatsapp/",     ai_agents_whatsapp,      name="admin_ai_agents_whatsapp"),
+    path("admin/ai-agents/<int:hire_id>/whatsapp-assistant/", ai_agents_whatsapp_assistant, name="admin_ai_agents_whatsapp_assistant"),
+    path("admin/ai-agents/<int:hire_id>/mailbox/",      ai_agents_mailbox,       name="admin_ai_agents_mailbox"),
 ]

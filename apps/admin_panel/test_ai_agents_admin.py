@@ -13,6 +13,7 @@ from apps.admin_panel.models.admin_auth import Admin
 from apps.admin_panel.models.user_session import UserSession, UserSessionData
 from apps.admin_panel.models import ContactSubmission
 from apps.agents.models import Agent, AiAgentOrder, ArthaAgentHire, ArthaCustomerLink
+from apps.agents.services.artha_client import ArthaError
 from apps.home.models import SiteSetting
 
 CLIENT = "apps.agents.services.artha_client"
@@ -145,7 +146,11 @@ class AiAgentsAdminTests(_AdminBase):
             ]),
             patch(
                 f"{CLIENT}.get_sales_config",
-                return_value={"enabled": True, "persona": {"name": "Ravi"}},
+                return_value={  # Artha's real answer: {config, channels}
+                    "config": {"enabled": True, "persona": {"name": "Ravi Saved"},
+                               "email": {"enabled": True, "integrationId": "int-1"}},
+                    "channels": ["whatsapp", "email"],
+                },
             ),
         ):
             resp = self.client.get(f"/admin/ai-agents/{hire.pk}/")
@@ -155,6 +160,47 @@ class AiAgentsAdminTests(_AdminBase):
         self.assertNotContains(resp, "javascript:alert")
         self.assertContains(resp, 'value="s-1"')  # Arjun's WhatsApp session pre-filled
         self.assertContains(resp, "Set up Arjun")
+        self.assertContains(resp, 'name="enabled" checked')  # saved switch shown, so a re-save keeps Arjun on
+        self.assertContains(resp, 'value="Ravi Saved"')
+        self.assertContains(resp, "Replace mailbox")
+
+    def test_saarthi_alone_switches_whatsapp_replies(self):
+        ArthaCustomerLink.objects.create(agent=self.agent, artha_customer_id="cust-1")
+        hire = ArthaAgentHire.objects.create(agent=self.agent, artha_agent_id="whatsapp", days=30, source="admin",
+                                             request_id="admin-w", status="active", artha_hire_id="h-4")
+        self._login(self.sales)
+        with patch(f"{CLIENT}.hire_usage", return_value={}), patch(f"{CLIENT}.whatsapp_status", return_value=[]),              patch(f"{CLIENT}.get_whatsapp_assistant", return_value={"enabled": True, "instructions": "Be kind."}),              patch(f"{CLIENT}.get_sales_config") as sales_config:
+            resp = self.client.get(f"/admin/ai-agents/{hire.pk}/")
+        sales_config.assert_not_called()  # a WhatsApp-only hire has no Arjun settings
+        self.assertContains(resp, "Saarthi: AI replies on this WhatsApp")
+        self.assertContains(resp, "Be kind.")
+        self.assertNotContains(resp, "Set up Arjun")
+        with patch(f"{CLIENT}.update_whatsapp_assistant", return_value={}) as update:
+            self.client.post(f"/admin/ai-agents/{hire.pk}/whatsapp-assistant/", {"enabled": "on", "instructions": " Hi "})
+            self.client.post(f"/admin/ai-agents/{hire.pk}/whatsapp-assistant/", {"instructions": "Hi"})
+        self.assertEqual(update.call_args_list[0].args, ("cust-1", {"enabled": True, "instructions": "Hi"}))
+        self.assertEqual(update.call_args_list[1].args[1]["enabled"], False)
+
+    def test_mailbox_is_sent_to_artha_and_password_never_logged(self):
+        ArthaCustomerLink.objects.create(agent=self.agent, artha_customer_id="cust-1")
+        hire = ArthaAgentHire.objects.create(agent=self.agent, artha_agent_id="team", days=30, source="admin",
+                                             request_id="admin-m", status="active", artha_hire_id="h-3")
+        self._login(self.sales)
+        url = f"/admin/ai-agents/{hire.pk}/mailbox/"
+        box = {"host": "smtp.gmail.com", "port": "587", "username": "a@b.com", "password": "s3cret-pass",
+               "fromAddress": "a@b.com", "fromName": "Ravi"}
+        with patch(f"{CLIENT}.connect_mailbox", return_value={"connected": True}) as connect:
+            self.client.post(url, dict(box, password=""))
+            connect.assert_not_called()  # incomplete form never reaches Artha
+            self.client.post(url, box)
+        customer_id, body = connect.call_args.args
+        self.assertEqual(customer_id, "cust-1")
+        self.assertEqual((body["port"], body["password"]), (587, "s3cret-pass"))
+        log = AdminActivityLog.objects.filter(model_type="ArthaAgentHire", model_id=hire.pk).get()
+        self.assertNotIn("s3cret", str(log.details) + log.action)
+        with patch(f"{CLIENT}.connect_mailbox", side_effect=ArthaError("SMTP login failed: bad")):
+            resp = self.client.post(url, box, follow=True)
+        self.assertContains(resp, "SMTP login failed")
 
     def test_sales_config_is_sent_to_artha(self):
         ArthaCustomerLink.objects.create(agent=self.agent, artha_customer_id="cust-1")
@@ -205,7 +251,7 @@ class AiAgentsAdminTabsTests(_AdminBase):
                                     days=30, amount_paise=354000, status="paid", fulfilled_at=now)
         self._login(self.sales)
         resp = self.client.get("/admin/ai-agents/")
-        self.assertContains(resp, "Expiring in 7 days")
+        self.assertContains(resp, "Ending in 7 days")
         self.assertContains(resp, "wallet too low")
         self.assertContains(resp, "₹3540")
         self.assertEqual(resp.context["expiring_count"], 1)
@@ -215,7 +261,7 @@ class AiAgentsAdminTabsTests(_AdminBase):
         self._login(self.sales)
         with patch(f"{CLIENT}.activity", return_value={"items": [{"method": "POST", "path": "/api/x", "statusCode": 402, "error": "Low balance"}]}), \
              patch(f"{CLIENT}.ledger", return_value={"items": [{"type": "debit", "amountPaise": -299900, "balanceAfterPaise": 100, "description": "hire"}]}), \
-             patch.dict("os.environ", {"ARTHA_PARTNER_KEY": "pk"}), patch(f"{CLIENT}.me", return_value={}), \
+             patch.dict("os.environ", {"ARTHA_PARTNER_KEY": "pk"}), patch(f"{CLIENT}.me", return_value={}) as me, \
              patch(f"{CLIENT}.public_catalog", return_value={"effective": {"agents": [{"id": "sales", "monthlyPrice": 3000}],
                                                                          "plans": [{"label": "Monthly", "days": 30, "discountPct": 0}]}}):
             for tab in ("overview", "hires", "orders", "requests", "activity", "settings"):
@@ -225,6 +271,7 @@ class AiAgentsAdminTabsTests(_AdminBase):
             self.assertContains(resp, "₹-2999.00")
             resp = self.client.get("/admin/ai-agents/?tab=settings")
             self.assertContains(resp, "₹3540")  # 3000 + 18% GST
+        self.assertEqual(me.call_count, 1)  # the header reuses the cached Artha status
 
     @patch("apps.agents.services.ai_agents._start")
     def test_assign_from_request_ticket(self, _start):
