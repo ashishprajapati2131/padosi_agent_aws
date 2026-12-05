@@ -241,6 +241,7 @@ main{padding:22px 0 64px}
 .faces .face{width:56px;height:56px;border-radius:16px;margin-left:-10px;box-shadow:0 0 0 3px var(--panel)}
 .faces .face:first-child{margin-left:0}
 .hero-actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.desk-body[aria-busy=true]{opacity:.55;pointer-events:none;transition:opacity .15s}.btn[aria-busy=true]{cursor:progress;opacity:.6}
 .skel{border-radius:var(--r);background:linear-gradient(90deg,rgba(148,163,184,.07) 25%,rgba(148,163,184,.15) 37%,rgba(148,163,184,.07) 63%);background-size:400% 100%;animation:shimmer 1.4s ease infinite}
 @keyframes shimmer{0%{background-position:100% 0}100%{background-position:0 0}}
 .st,.lane{cursor:pointer;transition:border-color .15s,transform .15s}.st:hover,.lane:hover{border-color:var(--line-2);transform:translateY(-1px)}
@@ -373,7 +374,7 @@ main{padding:22px 0 64px}
     }
     return svg;
   }
-  const plural = (n, word) => `${n} ${word}${Number(n) === 1 ? '' : 's'}`;
+  const plural = (n, word, many = `${word}s`) => `${n} ${Number(n) === 1 ? word : many}`;
   const every = days => (Number(days) === 1 ? 'every day' : `every ${days} days`);
   const num = n => Number(n || 0).toLocaleString('en-IN');
   function ago(value) {
@@ -616,13 +617,20 @@ main{padding:22px 0 64px}
   const deskBase = api.deskUrl.replace(/sales\/overview\/$/, '');
   let deskPoll;
   let deskSeq = 0;
+  // Reads of the last few seconds, so going back to a tab is instant; any change clears them (renderDesk(true)).
+  const readCache = new Map();
+  const READ_TTL_MS = 15000;
   async function read(part, params) {
     const query = params ? `?${new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== ''))}` : '';
-    const res = await fetch(`${deskBase}${via(part)}/${part}/${query}`, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+    const url = `${deskBase}${via(part)}/${part}/${query}`;
+    const hit = part !== 'status' && readCache.get(url);
+    if (hit && Date.now() - hit.at < READ_TTL_MS) return structuredClone(hit.data);
+    const res = await fetch(url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } });
     if (res.status === 401) return location.reload();
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.success) throw new Error(data.message || 'Could not load this. Please try again.');
-    return data.data;
+    readCache.set(url, { at: Date.now(), data: data.data });
+    return structuredClone(data.data);
   }
   // Saarthi's desk shows Arjun's leads, chats and first-message template: those parts are read through Arjun's desk.
   const via = name => (DESKS[state.deskAgent].via || []).includes(name) ? 'sales' : state.deskAgent;
@@ -640,7 +648,8 @@ main{padding:22px 0 64px}
   const doBtn = (label, cls, run) => el('button', { type: 'button', class: `btn ${cls || ''}`, onclick: async e => {
     const b = e.currentTarget;
     b.disabled = true;
-    if (await run()) renderDesk(true); else b.disabled = false;
+    b.setAttribute('aria-busy', 'true');
+    if (await run()) renderDesk(true); else { b.disabled = false; b.removeAttribute('aria-busy'); }
   } }, label);
   // A form whose named fields are sent to one action.
   function deskForm(title, fields, submit, send, note) {
@@ -648,8 +657,9 @@ main{padding:22px 0 64px}
     const form = el('form', { class: 'desk-card', onsubmit: async e => {
       e.preventDefault();
       go.disabled = true;
+      go.setAttribute('aria-busy', 'true');
       const body = Object.fromEntries([...form.elements].filter(i => i.name).map(i => [i.name, i.type === 'checkbox' ? i.checked : i.value]));
-      if (await send(body)) renderDesk(true); else go.disabled = false;
+      if (await send(body)) renderDesk(true); else { go.disabled = false; go.removeAttribute('aria-busy'); }
     } }, el('b', { text: title }), el('div', { class: 'desk-row' }, fields), note ? el('small', { class: 'kpi-sub', text: note }) : null, el('div', null, go));
     return form;
   }
@@ -669,32 +679,52 @@ main{padding:22px 0 64px}
     history.replaceState(null, '', location.pathname);
     render();
   }
-  // fresh: the numbers on top are read again (after a change); a tab switch reuses them.
-  async function renderDesk(fresh) {
-    clearTimeout(deskPoll);
-    const seq = ++deskSeq;
-    const id = state.deskAgent;
+  // The desk's head and tabs are drawn once per desk; after that only the numbers and the open tab change,
+  // in place: what is on screen stays (dimmed) until the new content is ready, so nothing jumps or flashes.
+  let deskShell = null;
+  function deskFrame(id) {
+    if (deskShell && deskShell.id === id && deskShell.body.isConnected) return deskShell;
     const desk = DESKS[id];
     const member = TEAM.find(t => t.id === id);
-    const body = el('section', { class: 'desk-body', 'aria-live': 'polite' }, el('div', { class: 'skel', style: 'height:160px' }));
+    const body = el('section', { class: 'desk-body', 'aria-live': 'polite' });
     const stats = el('section', { class: 'kpis', 'aria-label': `${member.name}'s numbers` });
+    const tabs = desk.tabs.map(([tab, label]) => el('button', { type: 'button', class: 'cat', 'data-tab': tab,
+      onclick: () => { if (state.deskTab !== tab) { state.deskTab = tab; state.deskFilter = ''; renderDesk(); } } }, label));
     view.replaceChildren(
       el('div', { class: 'desk-head' },
         el('button', { type: 'button', class: 'btn', onclick: closeDesk }, '← Pipeline'),
         face(member, 44),
         el('div', null, el('span', { class: 'eyebrow', text: `${member.name}'s desk` }), el('h2', { text: desk.title }))),
       stats,
-      el('div', { class: 'cats', role: 'group', 'aria-label': `${member.name}'s desk` }, desk.tabs.map(([tab, label]) =>
-        el('button', { type: 'button', class: 'cat', 'aria-pressed': String(state.deskTab === tab), onclick: () => { state.deskTab = tab; state.deskFilter = ''; renderDesk(); } }, label))),
+      el('div', { class: 'cats', role: 'group', 'aria-label': `${member.name}'s desk` }, tabs),
       body);
+    deskShell = { id, body, stats, tabs };
+    return deskShell;
+  }
+  // fresh: after a change, so nothing read before is reused and the numbers on top are read again.
+  async function renderDesk(fresh) {
+    clearTimeout(deskPoll);
+    if (fresh) readCache.clear();
+    const seq = ++deskSeq;
+    const desk = DESKS[state.deskAgent];
+    const { body, stats, tabs } = deskFrame(state.deskAgent);
+    tabs.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tab === state.deskTab)));
+    const tab = state.deskTab;
+    body.setAttribute('aria-busy', 'true');
+    // Another tab's content is replaced by a placeholder only if the new one takes a moment.
+    const slow = body.dataset.tab === tab ? 0 : setTimeout(() => { if (seq === deskSeq) body.replaceChildren(el('div', { class: 'skel', style: 'height:160px' })); }, 150);
     try {
-      const [tiles, part] = await Promise.all([(!fresh && state.deskTiles) || desk.stats(), desk.parts[state.deskTab]()]);
+      const [tiles, part] = await Promise.all([(!fresh && state.deskTiles) || desk.stats(), desk.parts[tab]()]);
       if (seq !== deskSeq) return; // a newer tab or change was drawn meanwhile
       state.deskTiles = tiles;
       stats.replaceChildren(...tiles);
       body.replaceChildren(...part.filter(Boolean));
+      body.dataset.tab = tab;
     } catch (err) {
-      if (seq === deskSeq) body.replaceChildren(empty(err.message));
+      if (seq === deskSeq) { body.replaceChildren(empty(err.message)); body.dataset.tab = ''; }
+    } finally {
+      clearTimeout(slow);
+      if (seq === deskSeq) body.removeAttribute('aria-busy');
     }
   }
 
@@ -843,7 +873,7 @@ main{padding:22px 0 64px}
                 paint();
               } }, list.every(r => pick.has(r.p.id)) ? 'Untick all' : 'Tick all');
               return el('section', { class: 'desk-card' },
-                el('div', { class: 'work-top' }, el('b', { text: searchName.get(id) || 'Other businesses' }), el('span', { class: 'kpi-sub', text: plural(list.length, 'business') }), all),
+                el('div', { class: 'work-top' }, el('b', { text: searchName.get(id) || 'Other businesses' }), el('span', { class: 'kpi-sub', text: plural(list.length, 'business', 'businesses') }), all),
                 el('ul', { class: 'work' }, list.slice(0, 200).map(({ p, c }) => el('li', null, el('label', { class: 'check' },
                   el('input', { type: 'checkbox', checked: pick.has(p.id), onchange: e => { if (e.target.checked) pick.add(p.id); else pick.delete(p.id); paint(); } }),
                   el('span', null, el('b', { text: who(p) }),
@@ -860,7 +890,7 @@ main{padding:22px 0 64px}
               if (!res) break;
               started += res.data.started || 0;
             }
-            if (started) toast(`Arjun will write to ${plural(started, 'business')}. They are on the Leads tab now.`);
+            if (started) toast(`Arjun will write to ${plural(started, 'business', 'businesses')}. They are on the Leads tab now.`);
             renderDesk(true);
           });
           q.addEventListener('input', paint);
