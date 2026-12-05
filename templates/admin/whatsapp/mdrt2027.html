@@ -25,7 +25,7 @@
     <div>
         <h5 class="fw-bold mb-1"><i class="fa-solid fa-trophy text-warning me-2"></i>Mission MDRT 2027</h5>
         <p class="text-muted mb-0" style="font-size:13.5px">
-            Every visitor of <a href="{{ page_url }}" target="_blank" rel="noopener">{{ page_url }}</a>: what they answered, how far they got and the plan they chose.
+            Every visitor of <a href="{{ page_url }}" target="_blank" rel="noopener">{{ page_url }}</a>: what they answered, and how far they got.
             Visitors from the LIAFI WhatsApp button are linked to their chat.
         </p>
     </div>
@@ -52,7 +52,7 @@
                     </div>
                 </div>
                 <div class="col-md-4">
-                    <label class="form-label small fw-semibold mb-1">Stall location (shown after Generate and on the PDF)</label>
+                    <label class="form-label small fw-semibold mb-1">Stall location (printed in the playbook)</label>
                     <input class="form-control form-control-sm" name="stall" value="{{ cfg.stall }}" placeholder="Empty = Visit PadosiAgent Stall" maxlength="120">
                 </div>
                 <div class="col-md-4">
@@ -60,25 +60,6 @@
                     <input class="form-control form-control-sm" name="callback_number" value="{{ cfg.callback_number }}" placeholder="Empty = LIAFI sales number ({{ callback_default }})" maxlength="15">
                 </div>
             </div>
-            <div class="table-responsive">
-                <table class="table table-sm align-middle mb-2">
-                    <thead><tr class="small text-muted"><th>Plan</th><th>Price (₹, before GST)</th><th>Digital marketing %</th><th>Social + AI</th><th>AI tools</th><th>No back-office</th><th>“Popular with” text</th></tr></thead>
-                    <tbody>
-                    {% for p in cfg.plans %}
-                        <tr>
-                            <td><input class="form-control form-control-sm" name="{{ p.key }}_name" value="{{ p.name }}" maxlength="40" required></td>
-                            <td><input class="form-control form-control-sm" type="number" min="0" name="{{ p.key }}_price" value="{{ p.price }}" required></td>
-                            <td><input class="form-control form-control-sm" type="number" min="0" max="100" name="{{ p.key }}_dm" value="{{ p.dm }}"></td>
-                            <td class="text-center"><input class="form-check-input" type="checkbox" name="{{ p.key }}_ai" {% if p.ai %}checked{% endif %}></td>
-                            <td class="text-center"><input class="form-check-input" type="checkbox" name="{{ p.key }}_at" {% if p.at %}checked{% endif %}></td>
-                            <td class="text-center"><input class="form-check-input" type="checkbox" name="{{ p.key }}_bo" {% if p.bo %}checked{% endif %}></td>
-                            <td><input class="form-control form-control-sm" name="{{ p.key }}_by" value="{{ p.by }}" maxlength="80"></td>
-                        </tr>
-                    {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-            <p class="small text-muted mb-3">The recommendation picks plan 1–4 by the target club (BM/DM → 1, ZM/Chairman’s → 2, Galaxy/MDRT → 3, Corporate and above → 4). Plan 4 asks for a CEO call instead of booking.</p>
             <button class="btn btn-sm btn-success fw-bold"><i class="fa-solid fa-floppy-disk me-1"></i> Save settings</button>
         </div>
     </form>
@@ -119,8 +100,6 @@
                 <select class="form-select form-select-sm" name="step"><option value="">Any</option>{% for k, l in steps %}<option value="{{ k }}" {% if g.step == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
             <div class="col-6 col-lg-2"><label class="form-label small mb-1">Target club</label>
                 <select class="form-select form-select-sm" name="target"><option value="">Any</option>{% for t in targets %}<option {% if g.target == t %}selected{% endif %}>{{ t }}</option>{% endfor %}</select></div>
-            <div class="col-6 col-lg-1" style="min-width:110px"><label class="form-label small mb-1">Plan</label>
-                <select class="form-select form-select-sm" name="plan"><option value="">Any</option>{% for k, n in plans.items %}<option value="{{ k }}" {% if g.plan == k %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></div>
             <div class="col-6 col-lg-1" style="min-width:110px"><label class="form-label small mb-1">Status</label>
                 <select class="form-select form-select-sm" name="status"><option value="">Any</option>{% for k, l in statuses %}<option value="{{ k }}" {% if g.status == k %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
             <div class="col-6 col-lg-1" style="min-width:110px"><label class="form-label small mb-1">From</label><input type="date" class="form-control form-control-sm" name="from" value="{{ g.from }}"></div>
@@ -144,7 +123,6 @@
     <div class="col-6 col-md"><div class="m-kpi shadow-sm"><small>Submitted details</small><b class="text-success">{{ submitted|intcomma }}</b></div></div>
     <div class="col-6 col-md"><div class="m-kpi shadow-sm"><small>Sent WhatsApp request</small><b class="text-success">{{ wa_received|intcomma }}</b></div></div>
     <div class="col-6 col-md"><div class="m-kpi shadow-sm"><small>Conversion</small><b>{{ conv }}%</b></div></div>
-    <div class="col-12 col-md"><div class="m-kpi shadow-sm"><small>Pipeline (submitted plans, before GST)</small><b>₹{{ pipeline|intcomma }}</b></div></div>
 </div>
 
 <div class="row g-3 mb-3">
@@ -183,7 +161,6 @@
 <div class="row g-3 mb-4">
     {% include "admin/whatsapp/_mdrt_breakdown.html" with title="Target club (2027)" rows=by_target %}
     {% include "admin/whatsapp/_mdrt_breakdown.html" with title="Current club (2026)" rows=by_current %}
-    {% include "admin/whatsapp/_mdrt_breakdown.html" with title="Recommended plan" rows=by_plan %}
     {% include "admin/whatsapp/_mdrt_breakdown.html" with title="What's missing" rows=missing %}
     {% include "admin/whatsapp/_mdrt_breakdown.html" with title="Where non-submitters stopped" rows=by_drop %}
     {% include "admin/whatsapp/_mdrt_breakdown.html" with title="Source" rows=by_source %}
@@ -195,7 +172,7 @@
     <div class="card-body p-0">
         <div class="table-responsive">
             <table class="table table-hover align-middle mb-0 m-list">
-                <thead class="table-light"><tr><th>#</th><th>Started</th><th>Who</th><th>2026 → 2027</th><th>Avg FYP</th><th>Customers</th><th>Recommended</th><th>Reached</th><th>Status</th><th></th></tr></thead>
+                <thead class="table-light"><tr><th>#</th><th>Started</th><th>Who</th><th>2026 → 2027</th><th>Avg FYP</th><th>Customers</th><th>Reached</th><th>Status</th><th></th></tr></thead>
                 <tbody>
                 {% for j in page %}
                     <tr>
@@ -205,13 +182,12 @@
                         <td>{{ j.current_club|default:"—" }} → <b>{{ j.target_club|default:"—" }}</b>{% if j.intl_target %} + {{ j.intl_target }}{% endif %}</td>
                         <td>{% if j.avg_fyp %}₹{{ j.avg_fyp|intcomma }}{% else %}—{% endif %}</td>
                         <td>{{ j.customers_needed|default:"—" }}</td>
-                        <td>{{ j.plan_name|default:"—" }}</td>
                         <td><span class="badge {% if j.submitted_at %}bg-success{% elif j.furthest_step == 'landing' %}bg-light text-dark border{% else %}bg-warning text-dark{% endif %}">{{ j.step_label }}</span></td>
                         <td>{{ j.get_status_display }}</td>
                         <td><a class="btn btn-sm btn-outline-primary" href="{% url 'admin_wa_mdrt2027_detail' j.pk %}">Open</a></td>
                     </tr>
                 {% empty %}
-                    <tr><td colspan="10" class="text-center text-muted py-5">No visitors yet. Share <a href="{{ page_url }}" target="_blank" rel="noopener">{{ page_url }}</a> or tap “Mission MDRT 2027” in the LIAFI WhatsApp flow.</td></tr>
+                    <tr><td colspan="9" class="text-center text-muted py-5">No visitors yet. Share <a href="{{ page_url }}" target="_blank" rel="noopener">{{ page_url }}</a> or tap “Mission MDRT 2027” in the LIAFI WhatsApp flow.</td></tr>
                 {% endfor %}
                 </tbody>
             </table>

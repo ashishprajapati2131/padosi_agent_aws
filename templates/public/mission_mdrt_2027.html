@@ -302,7 +302,7 @@ let saved={};try{saved=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(e){
 if(saved.done||!saved.t||!/^[A-Za-z0-9]{16,40}$/.test(saved.t)||Date.now()-(saved.at||0)>30*864e5){const a=new Uint8Array(16);crypto.getRandomValues(a);saved={t:[...a].map(b=>b.toString(36).padStart(2,'0')).join('').slice(0,28),at:Date.now()}}
 const TOKEN=saved.t;
 const gapNames=()=>S.gaps.map(i=>GAPS[i][0]);
-const ans=()=>({current:S.cur?S.cur.n:'',target:S.tgt?S.tgt.n:'',intl:S.intl,avg:S.avg||0,missing:gapNames(),customers:need(),recommended:''});
+const ans=()=>({current:S.cur?S.cur.n:'',target:S.tgt?S.tgt.n:'',intl:S.intl,avg:S.avg||0,missing:gapNames(),customers:need()});
 let SCREEN='landing';
 function persist(){try{localStorage.setItem(KEY,JSON.stringify({t:TOKEN,at:saved.at||Date.now(),done:S.done||0,s:{cur:S.cur&&S.cur.n,tgt:S.tgt&&S.tgt.n,intl:S.intl,q5done:S.q5done||0,avg:S.avg,gaps:gapNames(),q:S.q,screen:SCREEN}}))}catch(e){}}
 function trk(step,action,data,keep){persist();const body=JSON.stringify({t:TOKEN,r:PAGE.ref,src:PAGE.src,step,action,data:{...ans(),...(data||{})}});
@@ -403,7 +403,7 @@ $('waNote').textContent='Opens WhatsApp to '+(WA.length===12&&WA.startsWith('91'
 const LANGS={English:'en',Hindi:'hi',Marathi:'mr',Gujarati:'gu',Bengali:'bn',Tamil:'ta',Telugu:'te',Kannada:'kn',Malayalam:'ml',Punjabi:'pa',Odia:'or'};
 const langCode=v=>LANGS[String(v||'English').split(' ').pop()]||'en';
 const readForm=()=>({name:$('kNm').value.trim(),email:$('kEm').value.trim(),branch:$('kBr').value.trim().toUpperCase(),lang:$('kLg').value});
-/* the last line "Ref: MDRT-0042" lets the bot link the sender's number to this journey */
+/* the last line "Ref: MDRT-0042-<code>" (from the server) lets the bot link the sender's number to this journey */
 function waText(){const a=S.agent,lg=String(a.lang||'English').split(' ').pop();return `Hi, I am ${a.name}, LIAFI Registered member. I had completed my MissionMDRT2027 Assessment.\nGenerate my Summary Report for the Assessment in ${lg}.\n\nEmail: ${a.email}\nBranch code: ${a.branch}`+(S.ref?`\nRef: ${S.ref}`:'')}
 const waUrl=()=>'https://wa.me/'+WA+'?text='+encodeURIComponent(waText());
 function syncWa(){if(!S.claimed)S.agent=Object.assign({},S.agent,readForm());const u=waUrl();$('waBtn').href=u;$('waAgain').href=u}

@@ -162,7 +162,7 @@
   $('fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('deck').requestFullscreen && $('deck').requestFullscreen();
   go(0); tick();
   const qr = (el, text) => { const q = qrcode(0, 'M'); q.addData(text); q.make(); el.innerHTML = q.createSvgTag({cellSize: 4, margin: 2}); };
-  qr($('qrReg'), {{ reg_url|safe_json }}); qr($('qrSales'), {{ sales_url|safe_json }});
+  MdrtSender.lib('qrcode').then(() => { qr($('qrReg'), {{ reg_url|safe_json }}); qr($('qrSales'), {{ sales_url|safe_json }}); }).catch(() => {});
 
   /* ── search ── */
   let t = null;

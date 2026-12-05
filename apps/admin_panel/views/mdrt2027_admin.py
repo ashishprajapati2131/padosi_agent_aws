@@ -2,30 +2,33 @@
 
 import datetime
 import json
+import logging
+import re
 
 from django.contrib import messages
 from django.core.paginator import Paginator
-from django.db.models import Count, Q, Sum
+from django.db.models import Count, Exists, OuterRef, Q
 from django.db.models.functions import TruncDate
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from apps.admin_panel.models import AdminActivityLog
-from apps.admin_panel.parsing import parse_int
 from apps.admin_panel.services.spreadsheet_safety import streaming_csv_response
 from apps.admin_panel.views.dashboard import _get_admin_from_session
 from apps.home.models.site_setting import SiteSetting
 from apps.home.services.message_languages import LANGUAGE_NAMES, LANGUAGES
-from apps.wa_agent_bot.models import MdrtJourney
+from apps.wa_agent_bot.models import MdrtEvent, MdrtJourney
 from apps.wa_agent_bot.services import mdrt2027
 
 STEP_KEYS = MdrtJourney.STEP_KEYS
+logger = logging.getLogger(__name__)
 
 
 def _reached(step):
-    """Journeys that got at least as far as `step`."""
-    return Q(furthest_step__in=STEP_KEYS[STEP_KEYS.index(step) :])
+    """Journeys that got at least as far as `step`. Old rows may say "plans" (a removed step after "report")."""
+    keys = STEP_KEYS[STEP_KEYS.index(step) :]
+    return Q(furthest_step__in=keys + ["plans"] * ("report" in keys))
 
 
 def _day_start(d):
@@ -45,8 +48,6 @@ def _filtered(request):
         qs = qs.filter(furthest_step=g["step"])
     if g.get("status") in dict(MdrtJourney.STATUS_CHOICES):
         qs = qs.filter(status=g["status"])
-    if g.get("plan"):
-        qs = qs.filter(chosen_plan=g["plan"][:40])
     if g.get("target"):
         qs = qs.filter(target_club=g["target"][:60])
     if g.get("source"):
@@ -79,13 +80,11 @@ def mdrt_dashboard(request):
     if not _get_admin_from_session(request):
         return redirect("admin_login")
     qs = _filtered(request)
-    # One query for every headline number, the funnel and the "missing" tally.
+    # One query for every headline number, the funnel and the "missing" tally (no join: it would multiply them).
     stats = qs.aggregate(
         total=Count("id"),
         submitted=Count("submitted_at"),
-        pipeline=Sum("plan_price", filter=Q(submitted_at__isnull=False)),
         whatsapp=Count("id", filter=Q(source="whatsapp")),
-        wa_received=Count("id", filter=Q(events__action="whatsapp_received"), distinct=True),
         **{f"step_{key}": Count("id", filter=_reached(key)) for key in STEP_KEYS},
         # missing is a JSON list of names from mdrt2027.MISSING; the quotes stop one name matching inside another
         **{f"gap_{i}": Count("id", filter=Q(missing__icontains=json.dumps(m))) for i, m in enumerate(mdrt2027.MISSING)},
@@ -104,10 +103,6 @@ def mdrt_dashboard(request):
             }
         )
         prev = n
-    plans = {p["key"]: p["name"] for p in mdrt2027.get_config()["plans"]}
-    chosen = _counts(qs, "recommended_plan")
-    for row in chosen:
-        row["label"] = plans.get(row["label"], row["label"])
     by_drop = _counts(qs.filter(submitted_at=None), "last_step")
     for row in by_drop:
         row["label"] = dict(MdrtJourney.STEPS).get(row["label"], row["label"])
@@ -139,22 +134,20 @@ def mdrt_dashboard(request):
     page = Paginator(qs.select_related("wa_session"), 50).get_page(
         request.GET.get("page")
     )
-    for j in page:
-        j.plan_name = plans.get(j.recommended_plan, j.recommended_plan)
     params = request.GET.copy()
     params.pop("page", None)
     ctx = {
         "total": total,
         "submitted": stats["submitted"],
-        "pipeline": stats["pipeline"] or 0,
         "whatsapp": stats["whatsapp"],
-        "wa_received": stats["wa_received"],
+        "wa_received": qs.filter(
+            Exists(MdrtEvent.objects.filter(journey=OuterRef("pk"), action="whatsapp_received"))
+        ).count(),
         "by_language": [{**r, "label": LANGUAGE_NAMES.get(r["label"], r["label"])} for r in _counts(qs, "language")],
         "conv": round(stats["submitted"] * 100 / total, 1) if total else 0,
         "funnel": funnel,
         "by_target": _counts(qs, "target_club"),
         "by_current": _counts(qs, "current_club"),
-        "by_plan": chosen,
         "by_source": _counts(qs, "source"),
         "by_drop": by_drop,
         "missing": sorted(
@@ -171,7 +164,6 @@ def mdrt_dashboard(request):
         "report_langs": LANGUAGES,
         "report_lang_names": LANGUAGE_NAMES,
         "statuses": MdrtJourney.STATUS_CHOICES,
-        "plans": plans,
         "targets": mdrt2027.CLUBS[1:],
         "g": request.GET,
         "cfg": mdrt2027.get_config(),
@@ -203,8 +195,8 @@ def mdrt_detail(request, journey_id):
         )
         messages.success(request, "Saved.")
         return redirect("admin_wa_mdrt2027_detail", journey_id=journey.pk)
-    plans = {p["key"]: p["name"] for p in mdrt2027.get_config()["plans"]}
     step_labels = dict(MdrtJourney.STEPS)
+    reached = {"plans": "report"}.get(journey.furthest_step, journey.furthest_step)  # "plans": removed step
     events = list(journey.events.all()[: mdrt2027.MAX_EVENTS])
     for e in events:
         e.step_label = step_labels.get(e.step, e.step)
@@ -215,13 +207,7 @@ def mdrt_detail(request, journey_id):
             "j": journey,
             "events": events,
             "statuses": MdrtJourney.STATUS_CHOICES,
-            "recommended_name": plans.get(
-                journey.recommended_plan, journey.recommended_plan
-            ),
-            "chosen_name": plans.get(journey.chosen_plan, journey.chosen_plan),
-            "reached": STEP_KEYS.index(journey.furthest_step)
-            if journey.furthest_step in STEP_KEYS
-            else 0,
+            "reached": STEP_KEYS.index(reached) if reached in STEP_KEYS else 0,
             "steps": MdrtJourney.STEPS,
             "report_langs": LANGUAGES,
             "report_lang_names": LANGUAGE_NAMES,
@@ -232,7 +218,6 @@ def mdrt_detail(request, journey_id):
 def mdrt_export(request):
     if not _get_admin_from_session(request):
         return redirect("admin_login")
-    plans = {p["key"]: p["name"] for p in mdrt2027.get_config()["plans"]}
     steps = dict(MdrtJourney.STEPS)
     header = [
         "ID",
@@ -250,9 +235,6 @@ def mdrt_export(request):
         "Avg FYP",
         "Customers needed",
         "What's missing",
-        "Recommended plan",
-        "Chosen plan",
-        "Plan price",
         "Reached",
         "Last seen at",
         "Submitted",
@@ -277,9 +259,6 @@ def mdrt_export(request):
             j.avg_fyp,
             j.customers_needed,
             ", ".join(j.missing or []),
-            plans.get(j.recommended_plan, j.recommended_plan),
-            plans.get(j.chosen_plan, j.chosen_plan),
-            j.plan_price,
             steps.get(j.furthest_step, j.furthest_step),
             steps.get(j.last_step, j.last_step),
             j.submitted_at or "",
@@ -298,25 +277,8 @@ def mdrt_settings(request):
     if not _get_admin_from_session(request):
         return redirect("admin_login")
     p = request.POST
-    plans = []
-    for plan in mdrt2027.get_config()["plans"]:
-        k = plan["key"]
-        plans.append(
-            {
-                "key": k,
-                "name": (p.get(f"{k}_name") or plan["name"]).strip()[:40],
-                "price": max(
-                    0, min(parse_int(p.get(f"{k}_price"), plan["price"]), 100_000_000)
-                ),
-                "dm": max(0, min(parse_int(p.get(f"{k}_dm"), plan["dm"]), 100)),
-                "ai": p.get(f"{k}_ai") == "on",
-                "at": p.get(f"{k}_at") == "on",
-                "bo": p.get(f"{k}_bo") == "on",
-                "by": (p.get(f"{k}_by") or "").strip()[:80],
-            }
-        )
     number = "".join(c for c in p.get("callback_number", "") if c.isdigit())[:15]
-    mdrt2027.save_config(p.get("enabled") == "on", number, plans, p.get("stall", "").strip()[:120])
+    mdrt2027.save_config(p.get("enabled") == "on", number, p.get("stall", "").strip()[:120])
     AdminActivityLog.log("mdrt2027_settings", "SiteSetting", 0, request=request)
     messages.success(request, "MDRT 2027 page settings saved.")
     return redirect("admin_wa_mdrt2027")
@@ -475,14 +437,20 @@ def mdrt_stall_image(request):
 
 def mdrt_one_pager(request, journey_id):
     """Opens the visitor's "Goals & Achievements" 1-pager in the browser, ready to print."""
-    from django.http import HttpResponse
-
     from apps.wa_agent_bot.services import mdrt2027_report as rep
 
     if not _get_admin_from_session(request):
         return redirect("admin_login")
     journey = get_object_or_404(MdrtJourney, pk=journey_id)
-    pdf = rep.one_pager_pdf(journey)
+    if not journey.target_club or not journey.avg_fyp:
+        return HttpResponse("This visitor did not finish the questions, so there is no 1-pager.", status=404,
+                            content_type="text/plain; charset=utf-8")
+    try:
+        pdf = rep.one_pager_pdf(journey)
+    except ValueError:
+        logger.exception("MDRT 1-pager PDF failed for journey %s", journey.pk)
+        return HttpResponse("Could not build the 1-pager PDF. Try again.", status=500,
+                            content_type="text/plain; charset=utf-8")
     mdrt2027.record(journey, journey.last_step or "done", "one_pager_opened", {}, admin=True)
     response = HttpResponse(pdf, content_type="application/pdf")
     response["Content-Disposition"] = f'inline; filename="Goals-Achievements-MDRT-{journey.pk:04d}.pdf"'
@@ -505,7 +473,6 @@ def mdrt_desk(request):
         "report_langs": LANGUAGES,
         "report_lang_names": LANGUAGE_NAMES,
         "plans": plans,
-        "categories": [r for r in rows if r["first_in_category"]],
         "ai_team": [r for r in rows if r["avatar"]],
         "plan_count": len(plans),
         "growth_plans": plans,
@@ -518,15 +485,15 @@ def mdrt_desk(request):
 
 def mdrt_desk_search(request):
     """Submitted visitors matching ?q= (name, mobile, email, branch, MDRT-0042); no event logs."""
-    import re
-
-    from django.http import JsonResponse
-
     denied = _json_admin(request)
     if denied:
         return denied
     q = request.GET.get("q", "").strip()[:60]
-    qs = MdrtJourney.objects.exclude(submitted_at=None).order_by("-submitted_at")
+    qs = (
+        MdrtJourney.objects.exclude(submitted_at=None)
+        .annotate(sent=Exists(MdrtEvent.objects.filter(journey=OuterRef("pk"), action="report_sent")))
+        .order_by("-submitted_at")
+    )
     if q:
         match = Q(name__icontains=q) | Q(mobile__icontains=q) | Q(email__icontains=q) | Q(branch_code__icontains=q)
         ref = re.fullmatch(r"(?i)(?:mdrt-)?0*(\d{1,8})", q)
@@ -543,7 +510,7 @@ def mdrt_desk_search(request):
             "ready": bool(ctx), "need": ctx.get("need"), "peak_month": ctx.get("peak_month"),
             "regular_month": ctx.get("regular_month"), "goal": ctx.get("goal_fyp"), "seasons": ctx.get("seasons", []),
             "missing": ctx.get("missing", []),
-            "sent": j.events.filter(action="report_sent").exists(),
+            "sent": j.sent,
         })
     return JsonResponse({"ok": True, "rows": rows})
 
@@ -551,8 +518,6 @@ def mdrt_desk_search(request):
 @require_POST
 def mdrt_desk_mobile(request, journey_id):
     """Save a WhatsApp number typed at the desk for a visitor whose number did not arrive by WhatsApp."""
-    from django.http import JsonResponse
-
     denied = _json_admin(request)
     if denied:
         return denied

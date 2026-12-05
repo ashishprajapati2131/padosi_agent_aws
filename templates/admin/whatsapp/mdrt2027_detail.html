@@ -55,8 +55,6 @@
             <div class="m-row"><span>Average FYP</span><b>{% if j.avg_fyp %}₹{{ j.avg_fyp|intcomma }}{% else %}—{% endif %}</b></div>
             <div class="m-row"><span>Customers needed</span><b>{{ j.customers_needed|default:"—" }}</b></div>
             <div class="m-row"><span>What's missing</span><b class="text-end">{{ j.missing|join:", "|default:"—" }}</b></div>
-            <div class="m-row"><span>Recommended plan</span><b>{{ recommended_name|default:"—" }}</b></div>
-            <div class="m-row"><span>Chosen plan</span><b>{{ chosen_name|default:"—" }}{% if j.plan_price %} · ₹{{ j.plan_price|intcomma }}{% endif %}</b></div>
         </div></div>
 
         <form method="post" class="card border-0 shadow-sm rounded-4"><div class="card-body p-3">

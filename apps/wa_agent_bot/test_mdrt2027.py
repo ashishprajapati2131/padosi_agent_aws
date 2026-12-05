@@ -46,7 +46,7 @@ class MdrtPageTests(TestCase):
             self.assertContains(r, "Mission MDRT 2027")
 
     def test_page_off_returns_404(self):
-        mdrt2027.save_config(False, "", mdrt2027.DEFAULTS["plans"])
+        mdrt2027.save_config(False, "")
         self.assertEqual(self.c.get("/LIC/MissionMDRT2027").status_code, 404)
 
     def test_journey_records_every_step(self):
@@ -58,19 +58,14 @@ class MdrtPageTests(TestCase):
             "answer",
             {"current": "BM Club", "target": "MDRT", "avg": 30000, "customers": 174},
         )
-        self.track(
-            "plans",
-            "pick",
-            {"target": "MDRT", "plan": "legacy", "recommended": "legacy"},
-        )
+        self.track("report", "view", {"target": "MDRT"})
         self.track("q2", "view")  # going back never lowers furthest_step
         j = MdrtJourney.objects.get(token=TOKEN)
         self.assertEqual(
             (j.current_club, j.target_club, j.avg_fyp, j.customers_needed),
             ("BM Club", "MDRT", 30000, 174),
         )
-        self.assertEqual((j.chosen_plan, j.plan_price), ("legacy", 99999))
-        self.assertEqual((j.furthest_step, j.last_step), ("plans", "q2"))
+        self.assertEqual((j.furthest_step, j.last_step), ("report", "q2"))
         self.assertEqual(MdrtEvent.objects.filter(journey=j).count(), 6)
         # events keep only what changed
         self.assertEqual(
@@ -80,10 +75,10 @@ class MdrtPageTests(TestCase):
 
     def test_unknown_values_ignored(self):
         self.track(
-            "q1", "answer", {"current": "<script>", "plan": "free", "avg": "abc"}
+            "q1", "answer", {"current": "<script>", "avg": "abc"}
         )
         j = MdrtJourney.objects.get(token=TOKEN)
-        self.assertEqual((j.current_club, j.chosen_plan, j.avg_fyp), ("", "", 0))
+        self.assertEqual((j.current_club, j.avg_fyp), ("", 0))
 
     def test_bad_token_rejected(self):
         self.assertEqual(self.track("landing", token="x").status_code, 400)
@@ -101,17 +96,17 @@ class MdrtPageTests(TestCase):
                 "mobile": "9825012345",
                 "email": "ravi@example.com",
                 "branch": "8xa",
-                "plan": "growth",
             },
         )
         self.assertEqual(r.status_code, 200)
         j = MdrtJourney.objects.get(token=TOKEN)
         self.assertEqual(
-            (j.name, j.mobile, j.furthest_step, j.chosen_plan),
-            ("Ravi Shah", "9825012345", "done", "growth"),
+            (j.name, j.mobile, j.branch_code, j.furthest_step),
+            ("Ravi Shah", "9825012345", "8XA", "done"),
         )
         self.assertIsNotNone(j.submitted_at)
-        self.assertNotIn("mobile", j.events.last().data)
+        # contact details stay on the journey row, out of the event log
+        self.assertFalse({"name", "mobile", "email", "branch"} & set(j.events.last().data))
 
     def test_whatsapp_link_is_signed_and_prefills(self):
         s = WaBotSession.objects.create(
@@ -141,6 +136,7 @@ class MdrtPageTests(TestCase):
 class MdrtAdminTests(TestCase):
     def setUp(self):
         self.rf = RequestFactory()
+        # an old row: "plans" was a step (after "report") before the plan picker was removed
         j = MdrtJourney.objects.create(
             token=TOKEN, target_club="MDRT", chosen_plan="legacy", furthest_step="plans"
         )
@@ -180,24 +176,41 @@ class MdrtAdminTests(TestCase):
             "utf-8"
         )
         self.assertIn("MDRT", body)
+        self.assertNotIn("Recommended plan", body)
         v.mdrt_settings(
             self.req(
                 "/x/",
                 "post",
                 {
                     "enabled": "on",
-                    "legacy_name": "Legacy+",
-                    "legacy_price": "88888",
+                    "stall": "Stall 12",
                     "callback_number": "+91 98250 00000",
                 },
             )
         )
         cfg = mdrt2027.get_config()
-        self.assertEqual(mdrt2027.plan_by_key("legacy")["price"], 88888)
-        self.assertEqual(cfg["callback_number"], "919825000000")
+        self.assertEqual((cfg["callback_number"], cfg["stall"]), ("919825000000", "Stall 12"))
+        self.assertNotIn("plans", cfg)
+
+    @patch(
+        "apps.admin_panel.views.mdrt2027_admin._get_admin_from_session", return_value=1
+    )
+    def test_dashboard_counts_journeys_not_events(self, _):
+        from apps.admin_panel.views import mdrt2027_admin as v
+
+        done = MdrtJourney.objects.create(
+            token="d" + TOKEN, furthest_step="done", submitted_at="2026-12-01 10:00:00", source="whatsapp"
+        )
+        for action in ("whatsapp_received", "whatsapp_received", "report_sent", "view"):
+            MdrtEvent.objects.create(journey=done, step="done", action=action)
+        with patch.object(v, "render", return_value=None) as render:
+            v.mdrt_dashboard(self.req("/x/"))
+        ctx = render.call_args[0][2]
         self.assertEqual(
-            cfg["plans"][0]["price"], 14999
-        )  # untouched plan keeps its price
+            (ctx["total"], ctx["submitted"], ctx["whatsapp"], ctx["wa_received"]), (2, 1, 1, 1)
+        )
+        funnel = {f["key"]: f["n"] for f in ctx["funnel"]}
+        self.assertEqual((funnel["landing"], funnel["report"], funnel["details"], funnel["done"]), (2, 2, 1, 1))
 
     def test_admin_pages_need_login(self):
         from apps.admin_panel.views import mdrt2027_admin as v
@@ -258,9 +271,18 @@ class MdrtReportTests(TestCase):
         self.assertEqual([m["peak"] for m in ctx["months"]].count(True), 5)  # Jan–Mar and Nov–Dec
         self.assertEqual(ctx["missing"], ["Regular Training"])
 
-    def test_page_shows_stall(self):
-        mdrt2027.save_config(True, "", mdrt2027.DEFAULTS["plans"], "Stall 12, Hall B")
-        self.assertContains(self.c.get("/LIC/MissionMDRT2027"), "Stall 12, Hall B")
+    @patch("apps.admin_panel.views.mdrt2027_admin._get_admin_from_session", return_value=1)
+    def test_one_pager_needs_answers_and_survives_pdf_errors(self, _):
+        from apps.admin_panel.views import mdrt2027_admin as v
+
+        j = MdrtJourney.objects.create(token=TOKEN, name="Asha")
+        req = RequestFactory().get("/x/")
+        req.session = {"admin_id": 1}
+        self.assertEqual(v.mdrt_one_pager(req, j.pk).status_code, 404)
+        j.target_club, j.avg_fyp = "MDRT", 30000
+        j.save()
+        with patch("apps.wa_agent_bot.services.mdrt2027_report.one_pager_pdf", side_effect=ValueError("x")):
+            self.assertEqual(v.mdrt_one_pager(req, j.pk).status_code, 500)
 
 
 class MdrtPartialDetailsTests(TestCase):
@@ -296,11 +318,6 @@ class MdrtPartialDetailsTests(TestCase):
 
 class MdrtFullReportTests(TestCase):
     def setUp(self):
-        from apps.agents.models import SubscriptionPlan
-
-        SubscriptionPlan.objects.create(
-            name="Starter", actual_price=4999, discounted_price=2999, sort_order=1
-        )
         self.j = MdrtJourney.objects.create(
             token=TOKEN,
             name="Asha Rao",
@@ -323,14 +340,21 @@ class MdrtFullReportTests(TestCase):
         r._messages = FallbackStorage(r)
         return r
 
-    def test_report_input_has_live_plans_links_and_one_sales_qr(self):
+    def test_report_input_has_growth_plans_links_and_one_sales_qr(self):
         from apps.admin_panel.models.qr_link import QrLink
+        from apps.agents.services import growth_plans
         from apps.wa_agent_bot.services import mdrt2027_report as rep
 
+        mdrt2027.save_config(True, "", "Stall 12, Hall B")
         a = rep.report_input(self.j)
         b = rep.report_input(self.j)
-        self.assertEqual(a["plans"][0]["name"], "Starter")
-        self.assertEqual(a["plans"][0]["price"], 2999.0)
+        # the same Digital Growth Plans as /chooseplan/ and the Stall Desk
+        gp = [p for p in growth_plans.all_plans() if p["active"]]
+        self.assertEqual([(p["name"], p["price"]) for p in a["plans"]], [(p["name"], float(p["price"])) for p in gp])
+        self.assertEqual(list(a["plans"][0]["features"]), [c[1] for c in growth_plans.CATEGORIES])
+        self.assertEqual((a["plans"][0]["name"], a["plans"][0]["features"]["Social Media"]), ("Starter", False))
+        self.assertTrue(a["plans"][1]["features"]["Social Media"])
+        self.assertEqual((a["stall"], a["cur"]), ("Stall 12, Hall B", "ZM Club"))
         self.assertIn("/agent-register-step1/", a["regUrl"])
         self.assertIn("/go/", a["salesQrUrl"])
         self.assertEqual(a["salesQrUrl"], b["salesQrUrl"])
@@ -809,7 +833,8 @@ class MdrtClaimFreebiesTests(TestCase):
         )
         r = self.submit()
         j = MdrtJourney.objects.get(token=TOKEN)
-        self.assertEqual(r.json()["ref"], "MDRT-%04d" % j.pk)
+        self.assertEqual(r.json()["ref"], mdrt2027.claim_code(j))
+        self.assertRegex(r.json()["ref"], r"^MDRT-%04d-[0-9a-f]{8}$" % j.pk)
         self.assertEqual(
             (j.language, j.branch_code, j.mobile, j.furthest_step),
             ("hi", "88A", "", "done"),
@@ -834,8 +859,12 @@ class MdrtClaimFreebiesTests(TestCase):
                 return_value={"success": True},
             ) as img,
         ):
+            # the short (sequential) code or a forged mac links nobody
+            for forged in (f"Ref: MDRT-{j.pk:04d}", f"Ref: MDRT-{j.pk:04d}-00000000"):
+                self.assertIsNone(mdrt2027.claim_from_whatsapp(first, forged))
+            self.assertFalse(MdrtJourney.objects.get(pk=j.pk).mobile)
             reply = process_message(
-                first, f"Namaste, please send my report.\nRef: MDRT-{j.pk:04d}"
+                first, f"Namaste, please send my report.\nRef: {mdrt2027.claim_code(j)}"
             )
         self.assertEqual(reply, "")  # both messages were sent by the flow itself
         self.assertIn(
@@ -848,10 +877,15 @@ class MdrtClaimFreebiesTests(TestCase):
         j.refresh_from_db()
         self.assertEqual((j.mobile, j.wa_session_id), ("9811122233", first.pk))
         self.assertTrue(j.events.filter(action="whatsapp_received").exists())
-        other = WaBotSession.objects.create(phone_number="919800000000")
-        process_message(
-            other, f"Ref: MDRT-{j.pk:04d}"
-        )  # forwarded code: first number stays
+        code = f"Ref: {mdrt2027.claim_code(j)}"
+        with patch("apps.wa_agent_bot.services.message_sender.send_text_message") as txt:
+            # sent again from the same chat: no second auto-reply, the normal bot answers
+            self.assertIsNone(mdrt2027.claim_from_whatsapp(first, code))
+            # forwarded code: first number stays, nothing about the visitor is sent
+            other = WaBotSession.objects.create(phone_number="919800000000")
+            self.assertIsNone(mdrt2027.claim_from_whatsapp(other, code))
+        txt.assert_not_called()
+        self.assertEqual(j.events.filter(action="auto_reply_sent").count(), 1)
         j.refresh_from_db()
         self.assertEqual(j.mobile, "9811122233")
         self.assertTrue(j.events.filter(action="whatsapp_other_number").exists())
@@ -879,9 +913,11 @@ class MdrtStallDeskTests(TestCase):
     def test_search_lists_only_submitted_and_no_event_logs(self, _):
         from apps.admin_panel.views import mdrt2027_admin as v
 
+        MdrtEvent.objects.create(journey=self.done, step="done", action="report_sent")
         rows = json.loads(v.mdrt_desk_search(self.req("get", "/x/", {"q": "meena"})).content)["rows"]
         self.assertEqual([r["name"] for r in rows], ["Meena Patel"])
         self.assertNotIn("events", rows[0])
+        self.assertTrue(rows[0]["sent"])
         self.assertEqual((rows[0]["language"], rows[0]["ready"], rows[0]["need"]), ("gu", True, 174))
         by_ref = json.loads(v.mdrt_desk_search(self.req("get", "/x/", {"q": f"MDRT-{self.done.pk:04d}"})).content)["rows"]
         self.assertEqual(len(by_ref), 1)

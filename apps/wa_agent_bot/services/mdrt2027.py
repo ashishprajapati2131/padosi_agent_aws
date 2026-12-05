@@ -11,6 +11,7 @@ from urllib.parse import urlparse
 
 from django.core import signing
 from django.db.models import F
+from django.utils.crypto import constant_time_compare, salted_hmac
 
 from apps.home.models.site_setting import SiteSetting
 
@@ -57,54 +58,12 @@ INTL = ("", "MDRT", "COT", "TOT")
 DEFAULTS = {
     "enabled": True,
     "callback_number": "919898555437",  # the "Claim all Freebies" WhatsApp number; should be the bot's number
-    "stall": "",  # where the event stall is, printed on the visitor's stall pass
-    "plans": [
-        {
-            "key": "professional",
-            "name": "Professional",
-            "price": 14999,
-            "dm": 50,
-            "ai": False,
-            "at": False,
-            "bo": False,
-            "by": "BM & DM club members",
-        },
-        {
-            "key": "growth",
-            "name": "Growth",
-            "price": 49999,
-            "dm": 80,
-            "ai": True,
-            "at": False,
-            "bo": False,
-            "by": "ZM & Chairman’s club members",
-        },
-        {
-            "key": "legacy",
-            "name": "Legacy",
-            "price": 99999,
-            "dm": 100,
-            "ai": True,
-            "at": True,
-            "bo": False,
-            "by": "Galaxy & MDRT members",
-        },
-        {
-            "key": "limited",
-            "name": "Limited Edition",
-            "price": 499999,
-            "dm": 100,
-            "ai": True,
-            "at": True,
-            "bo": True,
-            "by": "Corporate club & above members",
-        },
-    ],
+    "stall": "",  # where the event stall is, printed in the playbook
 }
 
 
 def get_config():
-    """Admin settings merged over the defaults; the four plan slots (keys) never change."""
+    """Admin settings merged over the defaults."""
     saved = SiteSetting.get_value(SETTING, {}) or {}
     cfg = copy.deepcopy(DEFAULTS)
     if isinstance(saved, dict):
@@ -113,27 +72,15 @@ def get_config():
             saved.get("callback_number") or cfg["callback_number"]
         )[:15]  # empty → default
         cfg["stall"] = str(saved.get("stall") or "")[:120]
-        by_key = {
-            p.get("key"): p for p in saved.get("plans") or [] if isinstance(p, dict)
-        }
-        for plan in cfg["plans"]:
-            plan.update(
-                {
-                    k: v
-                    for k, v in (by_key.get(plan["key"]) or {}).items()
-                    if k in plan and k != "key"
-                }
-            )
     return cfg
 
 
-def save_config(enabled, callback_number, plans, stall=""):
+def save_config(enabled, callback_number, stall=""):
     SiteSetting.set_value(
         SETTING,
         {
             "enabled": bool(enabled),
             "callback_number": callback_number,
-            "plans": plans,
             "stall": stall,
         },
         group="whatsapp",
@@ -144,10 +91,6 @@ def callback_number():
     from . import liafi_flow
 
     return get_config()["callback_number"] or liafi_flow.contact_numbers()[0]
-
-
-def plan_by_key(key):
-    return next((p for p in get_config()["plans"] if p["key"] == key), None)
 
 
 # ── WhatsApp link: tags the page URL with the bot session, so the page knows who came ─────────
@@ -224,12 +167,6 @@ def apply_answers(journey, data):
             journey.customers_needed = max(0, min(int(data["customers"]), 10_000_000))
         except (TypeError, ValueError):
             pass
-    plans = {p["key"]: p for p in get_config()["plans"]}
-    if data.get("recommended") in plans:
-        journey.recommended_plan = data["recommended"]
-    if data.get("plan") in plans:
-        journey.chosen_plan = data["plan"]
-        journey.plan_price = plans[data["plan"]]["price"]
 
 
 # Answer keys the page sends with every event, and the journey fields they fill.
@@ -240,8 +177,6 @@ ANSWER_KEYS = (
     "avg",
     "missing",
     "customers",
-    "recommended",
-    "plan",
 )
 ANSWER_FIELDS = (
     "current_club",
@@ -250,8 +185,6 @@ ANSWER_FIELDS = (
     "avg_fyp",
     "missing",
     "customers_needed",
-    "recommended_plan",
-    "chosen_plan",
 )
 
 
@@ -288,11 +221,23 @@ def _lang_codes():
 
 
 def ref_code(journey):
-    """Short code in the visitor's WhatsApp request; the bot links their number to the journey by it."""
+    """Short code admins see and search by (MDRT-0042)."""
     return "MDRT-%04d" % journey.pk
 
 
-REF_RE = re.compile(r"\bMDRT-(\d{1,8})\b", re.IGNORECASE)
+def _claim_mac(pk):
+    return salted_hmac("mdrt2027.ref", str(pk)).hexdigest()[:8]
+
+
+def claim_code(journey):
+    """Code in the visitor's WhatsApp request; the bot links their number to the journey by it.
+    The mac makes it unguessable: the short pk alone would let anyone claim any visitor."""
+    return "%s-%s" % (ref_code(journey), _claim_mac(journey.pk))
+
+
+CLAIM_RE = re.compile(
+    r"^\s*Ref:\s*MDRT-(\d{1,8})-([0-9a-f]{8})\s*$", re.IGNORECASE | re.MULTILINE
+)
 
 
 def contact_errors(name, mobile, email, branch, lang=None):
@@ -364,28 +309,65 @@ def report_context(journey):
 
     fyp, fyc = CLUB_TARGETS.get(journey.target_club, (0, 0))
     goal = fyp or fyc / 0.25
-    need = math.ceil(goal / journey.avg_fyp) if goal and journey.avg_fyp else journey.customers_needed
+    need = (
+        math.ceil(goal / journey.avg_fyp)
+        if goal and journey.avg_fyp
+        else journey.customers_needed
+    )
     cum, months = 0, []
     for i, (name, share) in enumerate(zip(MONTHS, MONTH_SHARE)):
         cum += share
-        months.append({"name": name, "customers": math.ceil(need * share), "done": min(100, round(cum * 100)),
-                       "peak": i in PEAK_MONTHS})
+        months.append(
+            {
+                "name": name,
+                "customers": math.ceil(need * share),
+                "done": min(100, round(cum * 100)),
+                "peak": i in PEAK_MONTHS,
+            }
+        )
     peak_month = max(1, max(m["customers"] for m in months))
     regular = [m["customers"] for i, m in enumerate(months) if i not in PEAK_MONTHS]
     regular_month = max(1, math.ceil(sum(regular) / len(regular)))
-    daily = [(label, math.ceil(peak_month * k / 22), math.ceil(regular_month * k / 22))
-             for label, k in (("Prospects to contact", 20), ("Appointments", 10), ("Pitches", 5),
-                              ("Follow-ups", 4), ("Closures", 1))]
-    seasons = [(label, sum(months[i]["customers"] for i in idx))
-               for label, idx in (("Peak 1 · Jan–Mar", (0, 1, 2)), ("Regular · Apr–Oct", range(3, 10)),
-                                  ("Peak 2 · Nov–Dec", (10, 11)))]
+    daily = [
+        (label, math.ceil(peak_month * k / 22), math.ceil(regular_month * k / 22))
+        for label, k in (
+            ("Prospects to contact", 20),
+            ("Appointments", 10),
+            ("Pitches", 5),
+            ("Follow-ups", 4),
+            ("Closures", 1),
+        )
+    ]
+    seasons = [
+        (label, sum(months[i]["customers"] for i in idx))
+        for label, idx in (
+            ("Peak 1 · Jan–Mar", (0, 1, 2)),
+            ("Regular · Apr–Oct", range(3, 10)),
+            ("Peak 2 · Nov–Dec", (10, 11)),
+        )
+    ]
 
     def money(v):
-        return f"Rs. {v / 1e7:.2f} Cr" if v >= 1e7 else f"Rs. {v / 1e5:.1f} L" if v >= 1e5 else f"Rs. {v:,.0f}"
+        return (
+            f"Rs. {v / 1e7:.2f} Cr"
+            if v >= 1e7
+            else f"Rs. {v / 1e5:.1f} L"
+            if v >= 1e5
+            else f"Rs. {v:,.0f}"
+        )
 
-    return {"j": journey, "goal_fyp": money(goal), "fyc": money(fyc), "avg": money(journey.avg_fyp), "need": need,
-            "peak_month": peak_month, "regular_month": regular_month, "months": months, "daily": daily,
-            "seasons": seasons, "missing": list(journey.missing or []), "stall": get_config()["stall"]}
+    return {
+        "j": journey,
+        "goal_fyp": money(goal),
+        "avg": money(journey.avg_fyp),
+        "need": need,
+        "peak_month": peak_month,
+        "regular_month": regular_month,
+        "months": months,
+        "daily": daily,
+        "seasons": seasons,
+        "missing": list(journey.missing or []),
+    }
 
 
 def record(journey, step, action, data, admin=False):
@@ -406,7 +388,6 @@ def record(journey, step, action, data, admin=False):
         fields.add("furthest_step")
     journey.last_step = step
     before = {f: getattr(journey, f) for f in ANSWER_FIELDS}
-    price = journey.plan_price
     apply_answers(journey, data)
     changed = {
         f: getattr(journey, f)
@@ -414,8 +395,6 @@ def record(journey, step, action, data, admin=False):
         if getattr(journey, f) != before[f]
     }
     fields.update(changed)
-    if journey.plan_price != price:
-        fields.add("plan_price")
     if action == "submit":
         journey.name = str(data.get("name", ""))[:120]
         if data.get(
@@ -460,7 +439,14 @@ def record(journey, step, action, data, admin=False):
         extra = {
             k: v
             for k, v in data.items()
-            if k not in ANSWER_KEYS and k not in ("mobile", "email")
+            if k not in ANSWER_KEYS
+            and k
+            not in (
+                "name",
+                "mobile",
+                "email",
+                "branch",
+            )  # PII stays on the journey row only
         }
         MdrtEvent.objects.create(
             journey=journey,
@@ -496,12 +482,14 @@ def prune_abandoned():
 
 
 def claim_from_whatsapp(session, text):
-    """A "Claim all Freebies" request sent from the page (carries 'Ref: MDRT-0042'): link the sender's
-    WhatsApp number to that visitor's form and return the bot's reply; None when it is not such a message."""
+    """A "Claim all Freebies" request sent from the page (carries 'Ref: MDRT-0042-<mac>'): link the sender's
+    WhatsApp number to that visitor's form and return the bot's reply; None when the normal bot flow should answer."""
     from apps.wa_agent_bot.models import MdrtJourney
 
-    match = REF_RE.search(text or "")
-    if not match:
+    match = CLAIM_RE.search(text or "")
+    if not match or not constant_time_compare(
+        match.group(2).lower(), _claim_mac(int(match.group(1)))
+    ):
         return None
     journey = (
         MdrtJourney.objects.filter(pk=int(match.group(1)))
@@ -512,12 +500,18 @@ def claim_from_whatsapp(session, text):
         return None
     phone = "".join(c for c in session.phone_number if c.isdigit())[-10:]
     if journey.mobile and journey.mobile != phone:
-        # Someone else sent this code (e.g. a forwarded message): keep the first number, note it for admin.
+        # Someone else sent this code (e.g. a forwarded message): keep the first number, note it for admin,
+        # and say nothing about the visitor.
         record(journey, "done", "whatsapp_other_number", {}, admin=True)
-    else:
-        journey.mobile, journey.wa_session = phone, session
-        journey.save(update_fields=["mobile", "wa_session", "updated_at"])
-        record(journey, "done", "whatsapp_received", {}, admin=True)
+        return None
+    if (
+        journey.wa_session_id == session.pk
+        and journey.events.filter(action="auto_reply_sent").exists()
+    ):
+        return None  # they sent it again: the auto-reply already went out
+    journey.mobile, journey.wa_session = phone, session
+    journey.save(update_fields=["mobile", "wa_session", "updated_at"])
+    record(journey, "done", "whatsapp_received", {}, admin=True)
     return send_auto_reply(journey, session)
 
 

@@ -59,49 +59,23 @@ def sales_qr():
 
 
 # ── live plans for page 17 ───────────────────────────────────────────────────────────
-PLAN_FEATURES = (
-    ("Listed in the agent directory", "is_listed_in_directory"),
-    ("New business leads", "show_new_business_leads"),
-    ("Social media on profile", "show_social_media"),
-    ("Portfolio", "show_portfolio"),
-    ("Google review tools", "show_review_management"),
-    ("Priority support", "premium_priority_support"),
-)
-
-
 def live_plans():
-    from apps.agents.models import SubscriptionPlan
+    """The active Digital Growth Plans (same as /chooseplan/ and the Stall Desk); a tick per feature category
+    when the plan has any feature of it."""
+    from apps.agents.services import growth_plans
 
-    plans = []
-    for p in SubscriptionPlan.objects.filter(is_active=True).order_by(
-        "sort_order", "id"
-    )[:5]:
-        price = p.discounted_price or p.actual_price or 0
-        plans.append(
-            {
-                "name": p.name,
-                "price": float(price),
-                "features": {
-                    label: bool(getattr(p, field, False))
-                    for label, field in PLAN_FEATURES
-                },
-            }
-        )
-    if plans:
-        return plans
-    # No active website plans (e.g. a fresh database): fall back to the plans in MDRT page settings.
+    plans = [p for p in growth_plans.all_plans() if p["active"]]
+    rows = growth_plans.comparison_rows(plans)
     return [
         {
             "name": p["name"],
             "price": float(p["price"]),
             "features": {
-                "Digital marketing": bool(p["dm"]),
-                "Social media with AI": p["ai"],
-                "AI tools": p["at"],
-                "No back-office": p["bo"],
+                label: any(r["cells"][i]["on"] for r in rows if r["category"]["key"] == key)
+                for key, label, *_ in growth_plans.CATEGORIES
             },
         }
-        for p in mdrt2027.get_config()["plans"]
+        for i, p in enumerate(plans)
     ]
 
 
@@ -115,21 +89,18 @@ def report_input_links():
 
 def report_input(journey):
     """Everything the browser generator needs for one visitor (no translations; those are fetched per language)."""
-    from django.urls import reverse
-
     return {
         "name": journey.name,
         "branch": journey.branch_code,
         "email": journey.email,
         "mobile": journey.mobile,
-        "cur": journey.current_club or "No club yet",
+        "cur": journey.current_club or mdrt2027.NO_CLUB,
         "tgt": journey.target_club,
         "intl": journey.intl_target,
         "avg": journey.avg_fyp,
         "gaps": list(journey.missing or []),
         "plans": live_plans(),
-        "regUrl": site_url() + reverse("agents:agent_register_step1"),
-        "salesQrUrl": site_url() + reverse("qr_link_open", args=[sales_qr().code]),
+        **report_input_links(),
         "stall": mdrt2027.get_config()["stall"],
         **mdrt2027.script_data(),
     }
@@ -307,8 +278,8 @@ def one_pager_pdf(journey):
 
     from apps.agents.services.invoice import get_logo_data_uri, link_callback
 
-    html = render_to_string("pdf/mdrt2027_report.html", {**mdrt2027.report_context(journey), "logo_src": get_logo_data_uri()})
+    page = render_to_string("pdf/mdrt2027_report.html", {**mdrt2027.report_context(journey), "logo_src": get_logo_data_uri()})
     out = io.BytesIO()
-    if pisa.CreatePDF(html, dest=out, link_callback=link_callback, encoding="utf-8").err:
+    if pisa.CreatePDF(page, dest=out, link_callback=link_callback, encoding="utf-8").err:
         raise ValueError("Could not build the 1-pager PDF")
     return out.getvalue()

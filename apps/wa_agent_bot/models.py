@@ -302,7 +302,6 @@ class MdrtJourney(models.Model):
         ("q3", "Q3 average FYP"),
         ("q4", "Q4 what's missing"),
         ("report", "Saw report"),
-        ("plans", "Saw plans"),
         ("details", "Details form"),
         ("done", "Submitted"),
     ]

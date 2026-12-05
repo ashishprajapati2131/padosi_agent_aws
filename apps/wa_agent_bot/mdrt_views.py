@@ -6,7 +6,6 @@ import logging
 from django.db import IntegrityError, transaction
 from django.http import Http404, JsonResponse
 from django.shortcuts import render
-from django.templatetags.static import static
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.http import require_POST
@@ -46,16 +45,10 @@ def mission_page(request):
             "branch": str((data.get("liafi") or {}).get("branch_code") or "")[:30],
         }
     page = {
-        "plans": [
-            {k: p[k] for k in ("key", "name", "price", "dm", "ai", "at", "bo", "by")}
-            for p in cfg["plans"]
-        ],
         "ref": ref if session else "",
         "src": "whatsapp" if session else request.GET.get("utm_source", "")[:40],
         "prefill": prefill,
         "callback": "".join(c for c in mdrt2027.callback_number() if c.isdigit()),
-        "stall": cfg["stall"],
-        "logo": static("img/logo-400.webp"),
         **mdrt2027.script_data(),
     }
     return render(request, "public/mission_mdrt_2027.html", {"page": page})
@@ -113,4 +106,4 @@ def mission_track(request):
         logger.exception("MDRT 2027 tracking failed")
         return JsonResponse({"ok": False}, status=500)
     # The page puts this code in the WhatsApp request; the bot links the sender's number by it.
-    return JsonResponse({"ok": True, "ref": mdrt2027.ref_code(journey)} if action == "submit" else {"ok": True})
+    return JsonResponse({"ok": True, "ref": mdrt2027.claim_code(journey)} if action == "submit" else {"ok": True})
