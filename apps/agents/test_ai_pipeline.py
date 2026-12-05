@@ -326,6 +326,19 @@ class ArjunDeskTests(_ArjunBase):
         self.assertEqual(second.args, ("k", "POST", "sales-agent/prospects"))
         self.assertEqual(second.kwargs["json"], {"prospects": [{"phone": "+91 98000 00001", "name": "Asha"}]})
 
+    def test_starting_picked_businesses_sends_only_valid_ids(self):
+        self.hire(agent_id="sales", key="k")
+        lead = "3f2b8c1e-1d2a-4b3c-9d8e-7f6a5b4c3d2e"
+        with patch(f"{CLIENT}.agent_call", return_value={"started": 1}) as call:
+            res = self.client.post(
+                reverse("agents:desk_action", args=["sales", "start"]),
+                {"ids": [lead, "not-an-id"]},
+                content_type="application/json",
+            )
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(call.call_args.args, ("k", "POST", "sales-agent/prospects/start"))
+        self.assertEqual(call.call_args.kwargs["json"], {"ids": [lead]})
+
     def test_without_arjun_hired_says_so(self):
         self.hire(agent_id="social", key="x")
         with patch(f"{CLIENT}.agent_call") as call:

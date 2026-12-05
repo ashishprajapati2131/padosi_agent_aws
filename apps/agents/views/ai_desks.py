@@ -72,7 +72,7 @@ SALES_DESK = {
     },
     # Signals and profiles stay on Artha: the list needs only who, how to reach them and when.
     "keep": {
-        "companies": ("id", "name", "phone", "website", "location", "industry", "createdAt"),
+        "companies": ("id", "name", "phone", "website", "location", "industry", "searchId", "createdAt"),
     },
     "params": {
         "outbox": {
@@ -113,6 +113,13 @@ SALES_DESK = {
             "required": ("status",),
         },
         "remove": {"method": "DELETE", "path": "sales-agent/prospects/{id}"},
+        # Found businesses wait until the agent picks them; only picked ones get messages.
+        "start": {
+            "method": "POST",
+            "path": "sales-agent/prospects/start",
+            "fields": {"ids": ("ids", 200)},
+            "required": ("ids",),
+        },
         "pick_template": {
             "method": "PUT",
             "path": "sales-agent/whatsapp/template",

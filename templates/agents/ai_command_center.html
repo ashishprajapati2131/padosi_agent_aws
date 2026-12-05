@@ -608,7 +608,7 @@ main{padding:22px 0 64px}
     return box;
   }
   // ── agent desks: each hired agent run by hand, with its own Artha key (always via our server) ──
-  const LEAD_STATUS = { new: 'New', queued: 'Queued', contacted: 'Contacted', replied: 'Replied', lost: 'Said no', opted_out: 'Opted out', write_failed: 'Could not write' };
+  const LEAD_STATUS = { found: 'Waiting for you', new: 'Picked, Arjun writes soon', queued: 'Queued', contacted: 'Contacted', replied: 'Replied', lost: 'Said no', opted_out: 'Opted out', write_failed: 'Could not write' };
   const CHAT_STATUS = { open: ['AI replies', 'working'], needs_human: ['Needs you', 'blocked'], closed: ['Closed', 'idle'] };
   const DEAL_STAGES = ['lead', 'contacted', 'qualified', 'proposal', 'negotiation', 'won', 'lost'];
   const POST_STATUS = { draft: ['Draft', 'idle'], scheduled: ['Scheduled', 'idle'], publishing: ['Posting', 'idle'], published: ['Posted', 'working'], failed: ['Could not post', 'blocked'] };
@@ -748,7 +748,7 @@ main{padding:22px 0 64px}
     const p = ov.prospects || {};
     const sent = ov.sentToday || {};
     return [
-      tile('Leads found', Object.values(p).reduce((a, n) => a + (Number(n) || 0), 0), `${num(p.new)} new, not contacted yet`),
+      tile('Leads found', Object.values(p).reduce((a, n) => a + (Number(n) || 0), 0), `${num(p.found)} waiting for you to pick`),
       tile('Contacted', (p.contacted || 0) + (p.replied || 0), `${num(p.replied)} replied`),
       tile('To approve', (ov.outbox || {}).pending_review, ov.requireApproval ? 'Every message waits for you' : 'Only held messages wait'),
       tile('Need you', ov.needsHuman, `${num(sent.whatsapp)} WhatsApp · ${num(sent.email)} email today`),
@@ -808,7 +808,7 @@ main{padding:22px 0 64px}
               input('radiusKm', 'Radius in km', { type: 'number', min: 1, max: 100, value: 10 }),
               input('areas', 'More areas or pincodes, comma separated', { maxlength: 2000 }),
               check('expand', 'Also similar words', true), check('grid', 'Search block by block (finds more, slower)')], 'Search now',
-              async body => (await post(api.searchUrl, body)) && (toast('Arjun started searching.'), true), 'Each new business becomes a lead. Ones found before are skipped.'),
+              async body => (await post(api.searchUrl, body)) && (toast('Arjun started searching.'), true), 'New businesses wait on Businesses found until you pick them. Ones found before are skipped.'),
             // A search that fails at the start (place not found) leaves no row in the list: say why here.
             !running && job && job.error ? el('div', { class: 'alert error', role: 'alert' }, icon('alert', 16), el('span', { text: `Last search stopped: ${job.error}` })) : null,
             running ? live : null,
@@ -818,21 +818,56 @@ main{padding:22px 0 64px}
                 sources: (x.sources || []).map(s => ({ source: s.source, found: s.found, added: s.added, failed: !!s.error })) }))) : empty('No search yet.')),
           ];
         },
-        // Businesses with a phone number: only they become leads, so the rest is left out.
+        // Found businesses wait here, grouped by the search that found them. Arjun writes only to the ones
+        // the agent ticks and starts; the rest stay untouched until picked or removed.
         async found() {
-          const rows = (await read('companies')).filter(c => c.phone);
-          const q = el('input', { type: 'search', placeholder: 'Search name, phone or place', 'aria-label': 'Search businesses' });
-          const list = el('ul', { class: 'work' });
+          const [prospects, companies, searches] = await Promise.all([read('prospects'), read('companies'), read('searches')]);
+          const company = new Map(companies.map(c => [c.id, c]));
+          const searchName = new Map(searches.map(s => [s.id, [s.query || s.business, s.place].filter(Boolean).join(' · ')]));
+          const rows = prospects.filter(p => p.status === 'found').map(p => ({ p, c: company.get(p.companyId) || {} }));
+          const pick = new Set();
+          const q = el('input', { type: 'search', placeholder: 'Search name, phone, kind or place', 'aria-label': 'Search businesses' });
+          const count = el('b');
+          const go = el('button', { type: 'button', class: 'btn btn-primary' });
+          const groups = el('div');
+          const sync = () => { count.textContent = `${num(pick.size)} of ${num(rows.length)} picked`; go.textContent = `Start Arjun for ${num(pick.size)}`; go.disabled = !pick.size; };
           const paint = () => {
             const term = q.value.trim().toLowerCase();
-            const shown = rows.filter(c => !term || `${c.name} ${c.phone} ${c.location}`.toLowerCase().includes(term)).slice(0, 200);
-            list.replaceChildren(...(shown.length ? shown.map(c => workItem(c.name || 'A business', c.createdAt,
-              el('p', { class: 'muted', text: [c.industry, c.location].filter(Boolean).join(' · ') }),
-              el('p', { text: [c.phone, c.website].filter(Boolean).join(' · ') || 'No phone or website listed' }))) : [empty('No business found yet.')]));
+            const shown = rows.filter(({ p, c }) => !term || `${who(p)} ${p.phone} ${c.industry || ''} ${c.location || ''}`.toLowerCase().includes(term));
+            const bySearch = new Map();
+            shown.forEach(r => { const k = r.c.searchId || ''; bySearch.set(k, [...(bySearch.get(k) || []), r]); });
+            groups.replaceChildren(...(bySearch.size ? [...bySearch].map(([id, list]) => {
+              const all = el('button', { type: 'button', class: 'btn', onclick: () => {
+                const on = list.some(r => !pick.has(r.p.id));
+                list.forEach(r => (on ? pick.add(r.p.id) : pick.delete(r.p.id)));
+                paint();
+              } }, list.every(r => pick.has(r.p.id)) ? 'Untick all' : 'Tick all');
+              return el('section', { class: 'desk-card' },
+                el('div', { class: 'work-top' }, el('b', { text: searchName.get(id) || 'Other businesses' }), el('span', { class: 'kpi-sub', text: plural(list.length, 'business') }), all),
+                el('ul', { class: 'work' }, list.slice(0, 200).map(({ p, c }) => el('li', null, el('label', { class: 'check' },
+                  el('input', { type: 'checkbox', checked: pick.has(p.id), onchange: e => { if (e.target.checked) pick.add(p.id); else pick.delete(p.id); paint(); } }),
+                  el('span', null, el('b', { text: who(p) }),
+                    el('small', { class: 'muted', text: ` ${[c.industry, c.location, p.phone || p.email].filter(Boolean).join(' · ')}` })))))));
+            }) : [empty(rows.length ? 'No business matches.' : 'Nothing waiting. Run a search on Find leads; what it finds waits here for you to pick.')]));
+            sync();
           };
+          go.addEventListener('click', async () => {
+            go.disabled = true;
+            const ids = [...pick];
+            let started = 0;
+            for (let i = 0; i < ids.length; i += 200) {
+              const res = await act('start', { ids: ids.slice(i, i + 200) });
+              if (!res) break;
+              started += res.data.started || 0;
+            }
+            if (started) toast(`Arjun will write to ${plural(started, 'business')}. They are on the Leads tab now.`);
+            renderDesk(true);
+          });
           q.addEventListener('input', paint);
           paint();
-          return [el('div', { class: 'desk-card' }, el('div', { class: 'desk-row' }, el('b', { text: `${num(rows.length)} with a phone number` }), el('div', { class: 'search' }, icon('search', 16), q)), list)];
+          return [el('div', { class: 'desk-card' },
+            el('p', { class: 'muted', text: 'Arjun messages only the businesses you tick and start. The others wait here.' }),
+            el('div', { class: 'desk-row' }, count, el('div', { class: 'search' }, icon('search', 16), q), go)), groups];
         },
         approve: () => approveTab(null),
         async leads() {
