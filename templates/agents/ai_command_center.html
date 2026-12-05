@@ -92,12 +92,14 @@ main{padding:22px 0 64px}
 .rn:hover .face{transform:scale(1.07)}
 .rn.working .face{border-color:var(--run)}.rn.blocked .face{border-color:var(--fail)}.rn.off{opacity:.55}
 .rn[aria-pressed="true"] .face{box-shadow:0 0 0 4px rgba(96,165,250,.4),0 10px 26px rgba(0,0,0,.5)}
+.rn .face-badge{right:-2px;bottom:-2px;width:22px;height:22px}
 .rn b{font:600 13px/1.2 var(--sans)}
 .rn span.mono{font-size:11px;color:var(--muted)}
 .relay-info{display:grid;gap:10px;align-content:start;padding:16px;border-left:1px solid var(--line);background:rgba(2,6,23,.35)}
 .st-head{display:flex;align-items:center;gap:10px;min-width:0}
-.face{width:44px;height:44px;border-radius:13px;flex:none;display:grid;place-items:center;background:var(--panel-2);border:1px solid var(--line-2);overflow:hidden;color:var(--muted)}
-.face img{width:100%;height:100%;object-fit:cover}
+.face{position:relative;width:44px;height:44px;border-radius:13px;flex:none;display:grid;place-items:center;background:var(--panel-2);border:1px solid var(--line-2);color:var(--muted)}
+.face img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.face-badge{position:absolute;right:-5px;bottom:-5px;width:20px;height:20px;border-radius:50%;background:#FFFFFF;display:grid;place-items:center;box-shadow:0 2px 6px rgba(0,0,0,.45)}
 .st-who{min-width:0;flex:1}
 .st-who b{display:block;font:600 15px/1.2 var(--sans)}
 .st-who span{display:block;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -354,7 +356,14 @@ main{padding:22px 0 64px}
     info: ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z', 'M12 16v-4M12 8h.01'],
     ban: ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z', 'm4.93 4.93 14.14 14.14'],
     pin: ['M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z', 'M12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6z'],
+    target: ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z', 'M12 18a6 6 0 1 0 0-12 6 6 0 0 0 0 12z', 'M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4z'],
+    headset: ['M3 18v-6a9 9 0 0 1 18 0v6', 'M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z'],
+    users: ['M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2', 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z', 'M23 21v-2a4 4 0 0 0-3-3.87', 'M16 3.13a4 4 0 0 1 0 7.75'],
+    instagram: ['M7 2h10a5 5 0 0 1 5 5v10a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5z', 'M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z', 'M17.5 6.5h.01'],
+    whatsapp: ['M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z'],
   };
+  // The corner badge on a photo says which service that agent works on; same colours as the dashboard's AI Agents tab.
+  const SERVICE = { sales: ['target', '#EF4444'], whatsapp: ['whatsapp', '#25D366'], calling: ['headset', '#0EA5E9'], crm: ['users', '#7C3AED'], social: ['instagram', '#E1306C'] };
 
   // ── helpers. Lead text comes from websites and strangers, so it only ever enters the page as text nodes. ──
   function el(tag, props, ...kids) {
@@ -372,6 +381,8 @@ main{padding:22px 0 64px}
   function icon(name, size = 16) {
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: size, height: size, fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
+    // The WhatsApp mark is a filled shape; every other icon is drawn as lines.
+    if (name === 'whatsapp') { svg.setAttribute('fill', 'currentColor'); svg.setAttribute('stroke', 'none'); }
     for (const d of ICONS[name] || []) {
       const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
       path.setAttribute('d', d);
@@ -417,8 +428,12 @@ main{padding:22px 0 64px}
       return null;
     }
   }
-  const face = (member, size) => el('span', { class: 'face', style: size ? `width:${size}px;height:${size}px` : null },
-    member.photo ? el('img', { src: member.photo, alt: '', loading: 'lazy' }) : icon('mail', 20));
+  function face(member, size) {
+    const [service, color] = (member.photo && SERVICE[member.id]) || [];
+    return el('span', { class: 'face', style: size ? `width:${size}px;height:${size}px` : null },
+      member.photo ? el('img', { src: member.photo, alt: '', loading: 'lazy' }) : icon('mail', 20),
+      service ? el('span', { class: 'face-badge', style: `color:${color}` }, icon(service, 12)) : null);
+  }
 
   // ── loading ──
   async function load(quiet) {
