@@ -265,6 +265,14 @@ class ArjunDeskTests(_ArjunBase):
         call.assert_called_once_with("team-key", "GET", "sales-agent/outbox", params={"status": "pending_review"}, json=None)
         self.assertEqual(bad.status_code, 404)
 
+    def test_lists_every_business_found_without_its_signals(self):
+        self.hire(key="k")
+        found = [{"id": "c1", "name": "Shah Insurance", "phone": "+9198", "signals": [{"x": 1}], "domain": "s.in"}]
+        with patch(f"{CLIENT}.agent_call", return_value=found) as call:
+            res = self.client.get(reverse("agents:desk_data", args=["sales", "companies"]))
+        call.assert_called_once_with("k", "GET", "sales-agent/companies", params=None, json=None)
+        self.assertEqual(res.json()["data"], [{"id": "c1", "name": "Shah Insurance", "phone": "+9198"}])
+
     def test_without_arjun_hired_says_so(self):
         self.hire(agent_id="social", key="x")
         with patch(f"{CLIENT}.agent_call") as call:

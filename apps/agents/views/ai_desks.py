@@ -62,9 +62,14 @@ SALES_DESK = {
         "overview": "sales-agent/overview",
         "status": "sales-agent/discover/status",
         "searches": "sales-agent/searches",
+        "companies": "sales-agent/companies",
         "prospects": "sales-agent/prospects",
         "outbox": "sales-agent/outbox",
         "conversations": "sales-agent/conversations",
+    },
+    # Signals and profiles stay on Artha: the list needs only who, how to reach them and when.
+    "keep": {
+        "companies": ("id", "name", "phone", "website", "location", "industry", "createdAt"),
     },
     "params": {
         "outbox": {

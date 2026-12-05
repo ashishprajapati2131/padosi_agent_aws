@@ -745,7 +745,7 @@ main{padding:22px 0 64px}
   const DESKS = {
     sales: {
       title: 'Run Arjun yourself',
-      tabs: [['find', 'Find leads'], ['approve', 'Messages to approve'], ['leads', 'Leads'], ['chats', 'Conversations']],
+      tabs: [['find', 'Find leads'], ['found', 'Businesses found'], ['approve', 'Messages to approve'], ['leads', 'Leads'], ['chats', 'Conversations']],
       stats: salesStats,
       parts: {
         async find() {
@@ -763,6 +763,22 @@ main{padding:22px 0 64px}
                 at: x.createdAt, query: x.query, understood: x.business, place: x.place, radiusKm: x.radiusKm, found: x.found, added: x.added, running: x.running, failed: !!x.error,
                 sources: (x.sources || []).map(s => ({ source: s.source, found: s.found, added: s.added, failed: !!s.error })) }))) : empty('No search yet.')),
           ];
+        },
+        // Every business any search found, also the ones without a phone or email (those never become leads).
+        async found() {
+          const rows = await read('companies');
+          const q = el('input', { type: 'search', placeholder: 'Search name, phone or place', 'aria-label': 'Search businesses' });
+          const list = el('ul', { class: 'work' });
+          const paint = () => {
+            const term = q.value.trim().toLowerCase();
+            const shown = rows.filter(c => !term || `${c.name} ${c.phone} ${c.location}`.toLowerCase().includes(term)).slice(0, 200);
+            list.replaceChildren(...(shown.length ? shown.map(c => workItem(c.name || 'A business', c.createdAt,
+              el('p', { class: 'muted', text: [c.industry, c.location].filter(Boolean).join(' · ') }),
+              el('p', { text: [c.phone, c.website].filter(Boolean).join(' · ') || 'No phone or website listed' }))) : [empty('No business found yet.')]));
+          };
+          q.addEventListener('input', paint);
+          paint();
+          return [el('div', { class: 'desk-card' }, el('div', { class: 'desk-row' }, el('b', { text: `${num(rows.length)} found so far` }), el('div', { class: 'search' }, icon('search', 16), q)), list)];
         },
         approve: () => approveTab(null),
         async leads() {
