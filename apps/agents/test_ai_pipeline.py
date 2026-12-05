@@ -3,6 +3,7 @@
 The Artha client is always mocked. The Artha customer must always be the logged-in agent's own.
 """
 
+import datetime
 import json
 from unittest.mock import patch
 
@@ -10,8 +11,9 @@ from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from apps.agents.models import ArthaCustomerLink
+from apps.agents.models import ArthaAgentHire, ArthaCustomerLink
 from apps.agents.services.artha_client import ArthaError
+from apps.agents.services.artha_keys import agent_key, seal, unseal
 from apps.agents.test_ai_agents import _make_agent
 from apps.agents.views.ai_pipeline import clean_settings
 
@@ -186,6 +188,132 @@ class SearchNowTests(_Base):
         with patch(f"{CLIENT}.search_pipeline_now", side_effect=error):
             res = self.post("ai_pipeline_search", {})
         self.assertEqual(res.json()["message"], "A search is already running")
+
+
+class ArthaFailureTests(_Base):
+    def test_shows_arthas_reason_for_every_refusal(self):
+        for status, code in ((404, 400), (409, 400), (422, 400), (429, 429)):
+            with patch(f"{CLIENT}.search_pipeline_now", side_effect=ArthaError("A search is already running", status=status)):
+                res = self.post("ai_pipeline_search", {})
+            self.assertEqual((res.status_code, res.json()["message"]), (code, "A search is already running"))
+
+    def test_hides_outages_and_a_refused_partner_key(self):
+        for status in (None, 401, 500, 503):
+            with patch(f"{CLIENT}.search_pipeline_now", side_effect=ArthaError("Invalid API key", status=status)):
+                res = self.post("ai_pipeline_search", {})
+            self.assertEqual(res.status_code, 502)
+            self.assertNotIn("API key", res.json()["message"])
+
+
+class _ArjunBase(_Base):
+    def hire(self, agent_id="sales", key="", **kw):
+        return ArthaAgentHire.objects.create(
+            agent=self.agent,
+            artha_agent_id=agent_id,
+            artha_hire_id=kw.pop("artha_hire_id", "44444444-4444-4444-4444-444444444444"),
+            days=30,
+            source="admin",
+            request_id=kw.pop("request_id", f"r-{agent_id}"),
+            status=kw.pop("status", "active"),
+            ends_at=kw.pop("ends_at", datetime.datetime.now() + datetime.timedelta(days=5)),
+            api_key_enc=seal(key) if key else "",
+            **kw,
+        )
+
+
+class AgentKeyTests(_ArjunBase):
+    def test_key_round_trips_and_a_broken_one_reads_as_empty(self):
+        self.assertEqual(unseal(seal("owa_k1_abc")), "owa_k1_abc")
+        self.assertEqual(unseal("not-a-token"), "")
+
+    def test_uses_the_stored_key_of_a_running_hire(self):
+        self.hire(key="stored")
+        with patch(f"{CLIENT}.new_hire_key") as fresh:
+            self.assertEqual(agent_key(self.agent, ("sales", "team")), "stored")
+        fresh.assert_not_called()
+
+    def test_an_older_hire_gets_a_fresh_key_once(self):
+        hire = self.hire()
+        with patch(f"{CLIENT}.new_hire_key", return_value={"apiKey": "fresh"}) as fresh:
+            self.assertEqual(agent_key(self.agent, ("sales",)), "fresh")
+            self.assertEqual(agent_key(self.agent, ("sales",)), "fresh")
+        fresh.assert_called_once_with(hire.artha_hire_id)
+
+    def test_no_key_without_a_running_hire_of_that_agent(self):
+        self.hire(agent_id="social", key="x")
+        self.hire(key="y", request_id="old", ends_at=datetime.datetime.now() - datetime.timedelta(days=1))
+        with patch(f"{CLIENT}.new_hire_key") as fresh:
+            self.assertIsNone(agent_key(self.agent, ("sales", "team")))
+        fresh.assert_not_called()
+
+
+class ArjunDeskTests(_ArjunBase):
+    def test_reads_only_listed_parts_with_arjuns_own_key(self):
+        self.hire(agent_id="team", key="team-key")
+        with patch(f"{CLIENT}.agent_call", return_value=[{"id": "x"}]) as call:
+            res = self.client.get(reverse("agents:arjun_data", args=["outbox"]), {"status": "pending_review"})
+            bad = self.client.get(reverse("agents:arjun_data", args=["config"]))
+        self.assertEqual(res.json(), {"success": True, "data": [{"id": "x"}]})
+        call.assert_called_once_with("team-key", "GET", "sales-agent/outbox", params={"status": "pending_review"}, json=None)
+        self.assertEqual(bad.status_code, 404)
+
+    def test_without_arjun_hired_says_so(self):
+        self.hire(agent_id="social", key="x")
+        with patch(f"{CLIENT}.agent_call") as call:
+            res = self.client.get(reverse("agents:arjun_data", args=["overview"]))
+        self.assertEqual(res.json()["message"], "Add Arjun to your team first.")
+        call.assert_not_called()
+
+    def test_a_rejected_key_is_replaced_once(self):
+        self.hire(key="old")
+        with (
+            patch(f"{CLIENT}.agent_call", side_effect=[ArthaError("bad key", status=401), {"ok": True}]) as call,
+            patch(f"{CLIENT}.new_hire_key", return_value={"apiKey": "new"}),
+        ):
+            res = self.client.get(reverse("agents:arjun_data", args=["overview"]))
+        self.assertEqual(res.json()["data"], {"ok": True})
+        self.assertEqual(call.call_args.args[0], "new")
+
+    def test_actions_send_only_cleaned_bodies_to_fixed_routes(self):
+        self.hire(key="k")
+        lead = LEAD
+        with patch(f"{CLIENT}.agent_call", return_value={}) as call:
+            self.post("arjun_action", {})  # no action in the name: never reaches Artha
+            ok = [
+                self.client.post(reverse("agents:arjun_action", args=[a]), json.dumps(b), content_type="application/json").status_code
+                for a, b in (
+                    ("edit", {"id": lead.upper(), "body": " Hi ", "subject": "", "status": "sent"}),
+                    ("conversation", {"id": lead, "status": "needs_human"}),
+                    ("add", {"phone": " 919800000000 ", "name": "Asha", "tags": ["x"]}),
+                    ("approve", {"id": lead}),
+                )
+            ]
+        self.assertEqual(ok, [200, 200, 200, 200])
+        self.assertEqual(
+            [c.args[1:] + (c.kwargs["json"],) for c in call.call_args_list],
+            [
+                ("PUT", f"sales-agent/outbox/{lead}", {"body": "Hi"}),
+                ("PUT", f"sales-agent/conversations/{lead}/status", {"status": "needs_human"}),
+                ("POST", "sales-agent/prospects", {"prospects": [{"name": "Asha", "phone": "919800000000"}]}),
+                ("POST", f"sales-agent/outbox/{lead}/approve", None),
+            ],
+        )
+
+    def test_refuses_bad_ids_unknown_actions_and_empty_leads(self):
+        self.hire(key="k")
+        with patch(f"{CLIENT}.agent_call") as call:
+            codes = [
+                self.client.post(reverse("agents:arjun_action", args=[a]), json.dumps(b), content_type="application/json").status_code
+                for a, b in (
+                    ("approve", {"id": "../../config"}),
+                    ("delete-everything", {"id": LEAD}),
+                    ("conversation", {"id": LEAD, "status": "deleted"}),
+                    ("add", {"name": "No contact"}),
+                    ("edit", {"id": LEAD, "body": "   "}),
+                )
+            ]
+        self.assertEqual(codes, [404, 400, 400, 400, 400])
+        call.assert_not_called()
 
 
 class CleanSettingsTests(TestCase):

@@ -17,6 +17,7 @@ from django.views.decorators.http import require_GET, require_POST
 from apps.agents.models import Agent, ArthaCustomerLink
 from apps.agents.services import artha_client
 from apps.agents.services.artha_client import ArthaError
+from apps.agents.services.artha_keys import agent_call
 
 from .ai_agents import _agent_or_error, _body
 
@@ -25,6 +26,7 @@ logger = logging.getLogger(__name__)
 CACHE_SECONDS = 60
 # Each change calls Artha: a stuck button or a script must not hammer it.
 ACTIONS_PER_MINUTE = 20
+READS_PER_MINUTE = 90
 UUID_RE = re.compile(r"^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")
 UNREACHABLE = "Your AI team is not reachable right now. Please try again in a minute."
 # (key, lowest, highest): the same ranges Artha accepts.
@@ -37,6 +39,22 @@ NUMBER_SETTINGS = (
 FOLLOW_UP_DAYS = (("hot", 1, 30), ("warm", 1, 60))
 # Agents with their own on/off switch; Meera's posts are run from her own page.
 SWITCHABLE = ("sales", "whatsapp", "email", "calling", "crm")
+
+# Arjun's desk: what the page may read from his own Artha API, and nothing else.
+ARJUN = ("sales", "team")
+ARJUN_READS = {
+    "overview": "sales-agent/overview",
+    "status": "sales-agent/discover/status",
+    "searches": "sales-agent/searches",
+    "prospects": "sales-agent/prospects",
+    "outbox": "sales-agent/outbox",
+    "conversations": "sales-agent/conversations",
+}
+OUTBOX_STATUSES = ("pending_review", "approved", "sent", "failed", "rejected")
+CONVERSATION_STATUSES = ("open", "needs_human", "closed")
+# (field, longest): what a lead added by hand may carry, as Artha accepts it.
+LEAD_FIELDS = (("name", 200), ("companyName", 200), ("phone", 30), ("email", 200), ("notes", 1000))
+NOT_HIRED = "Add Arjun to your team first."
 
 # The six stations of the page, in the order a lead moves through them.
 TEAM = [
@@ -120,10 +138,10 @@ def clean_settings(data):
     return body
 
 
-def _too_many(agent):
-    key = f"artha:pipeline-actions:{agent.pk}"
+def _too_many(agent, kind="actions", limit=ACTIONS_PER_MINUTE):
+    key = f"artha:pipeline-{kind}:{agent.pk}"
     used = cache.get(key, 0)
-    if used >= ACTIONS_PER_MINUTE:
+    if used >= limit:
         return JsonResponse(
             {"success": False, "message": "Too many changes at once. Please wait a minute."}, status=429
         )
@@ -148,10 +166,15 @@ def _action_customer(request):
 
 
 def _artha_failure(exc, action):
-    """Artha's own 4xx messages are written for people; anything else gets the generic line."""
-    logger.warning("[Artha] pipeline %s failed: %s (HTTP %s)", action, exc, exc.status)
-    if exc.status in (400, 403):
-        return JsonResponse({"success": False, "message": str(exc)}, status=400)
+    """Artha's 4xx messages are written for people, so the agent sees the real reason. An outage,
+    a timeout or our own partner key being refused (401) gets the generic line and an error log."""
+    status = exc.status
+    if status and 400 <= status < 500 and status != 401:
+        logger.warning("[Artha] pipeline %s refused: %s (HTTP %s)", action, exc, status)
+        return JsonResponse(
+            {"success": False, "message": str(exc)}, status=429 if status == 429 else 400
+        )
+    logger.error("[Artha] pipeline %s failed: %s (HTTP %s)", action, exc, status)
     return JsonResponse({"success": False, "message": UNREACHABLE}, status=502)
 
 
@@ -260,3 +283,77 @@ def ai_pipeline_search(request):
         return _artha_failure(exc, "search")
     cache.delete(_cache_key(agent))
     return JsonResponse({"success": True})
+
+
+def _texts(data, fields):
+    """The non-empty text fields of data, trimmed and cut to their longest allowed length."""
+    return {
+        key: data[key].strip()[:longest]
+        for key, longest in fields
+        if isinstance(data.get(key), str) and data[key].strip()
+    }
+
+
+def _arjun(agent, method, path, params=None, json=None):
+    try:
+        data = agent_call(agent, ARJUN, method, path, params=params, json=json)
+    except LookupError:
+        return JsonResponse({"success": False, "message": NOT_HIRED}, status=400)
+    except ArthaError as exc:
+        if exc.status == 404:
+            return JsonResponse({"success": False, "message": "Not found."}, status=404)
+        return _artha_failure(exc, f"arjun {method} {path.split('/')[1]}")
+    return JsonResponse({"success": True, "data": data})
+
+
+@require_GET
+def arjun_data(request, part):
+    """One part of Arjun's desk, read live with his own key."""
+    agent, error = _agent_or_error(request)
+    if error:
+        return error
+    if part not in ARJUN_READS:
+        return JsonResponse({"success": False, "message": "Not found."}, status=404)
+    limited = _too_many(agent, "reads", READS_PER_MINUTE)
+    if limited:
+        return limited
+    status = request.GET.get("status")
+    params = {"status": status} if part == "outbox" and status in OUTBOX_STATUSES else None
+    return _arjun(agent, "GET", ARJUN_READS[part], params=params)
+
+
+@require_POST
+def arjun_action(request, action):
+    """A change on Arjun's desk. Only these actions exist, each with a cleaned body."""
+    agent, _customer_id, error = _action_customer(request)
+    if error:
+        return error
+    data = _body(request)
+    item = str(data.get("id") or "").lower()
+    if action == "stop":
+        return _arjun(agent, "POST", "sales-agent/discover/stop")
+    if action == "approve_all":
+        return _arjun(agent, "POST", "sales-agent/outbox/approve-all")
+    if action == "add":
+        lead = _texts(data, LEAD_FIELDS)
+        if not (lead.get("phone") or lead.get("email")):
+            return JsonResponse(
+                {"success": False, "message": "Give a phone number or an email."}, status=400
+            )
+        return _arjun(agent, "POST", "sales-agent/prospects", json={"prospects": [lead]})
+    if not UUID_RE.match(item):
+        return JsonResponse({"success": False, "message": "Not found."}, status=404)
+    if action in ("approve", "reject"):
+        return _arjun(agent, "POST", f"sales-agent/outbox/{item}/{action}")
+    if action == "edit":
+        body = _texts(data, (("body", 4000), ("subject", 200)))
+        if not body.get("body"):
+            return JsonResponse({"success": False, "message": "The message is empty."}, status=400)
+        return _arjun(agent, "PUT", f"sales-agent/outbox/{item}", json=body)
+    if action == "conversation" and data.get("status") in CONVERSATION_STATUSES:
+        return _arjun(
+            agent, "PUT", f"sales-agent/conversations/{item}/status", json={"status": data["status"]}
+        )
+    if action == "remove":
+        return _arjun(agent, "DELETE", f"sales-agent/prospects/{item}")
+    return JsonResponse({"success": False, "message": "Unknown action."}, status=400)
