@@ -140,6 +140,7 @@ class AiAgentsAdminTests(_AdminBase):
         with (
             patch(f"{CLIENT}.hire_usage", return_value={
                 "limits": {"dailyLeads": 50}, "used": {"dailyLeads": 12, "cycleLeads": 300}}),
+            patch(f"{CLIENT}.get_pipeline", return_value={"funnel": {"found": 40}, "today": {"found": 3}}),
             patch(f"{CLIENT}.whatsapp_status", return_value=[  # Artha answers a list of numbers
                 {"id": "s-1", "name": "wf", "status": "qr_ready", "phone": None, "qrCode": "data:image/png;base64,AAA"},
                 {"id": "s-2", "status": "ready", "phone": "919800000000", "qrCode": "javascript:alert(1)"},
@@ -153,16 +154,19 @@ class AiAgentsAdminTests(_AdminBase):
                 },
             ),
         ):
-            resp = self.client.get(f"/admin/ai-agents/{hire.pk}/")
-        self.assertContains(resp, "Leads today")
-        self.assertContains(resp, "<td>12</td><td>50</td>", html=False)
-        self.assertContains(resp, "data:image/png;base64,AAA")
-        self.assertNotContains(resp, "javascript:alert")
-        self.assertContains(resp, 'value="s-1"')  # Arjun's WhatsApp session pre-filled
-        self.assertContains(resp, "Set up Arjun")
-        self.assertContains(resp, 'name="enabled" checked')  # saved switch shown, so a re-save keeps Arjun on
-        self.assertContains(resp, 'value="Ravi Saved"')
-        self.assertContains(resp, "Replace mailbox")
+            page = {tab: self.client.get(f"/admin/ai-agents/{hire.pk}/?tab={tab}")
+                    for tab in ("overview", "usage", "whatsapp", "arjun", "email")}
+        self.assertContains(page["overview"], "Ravi Advisor")
+        self.assertContains(page["usage"], "Leads today")
+        self.assertContains(page["usage"], "12 of 50")
+        self.assertContains(page["usage"], 'name="limit_dailyLeads"')
+        self.assertContains(page["whatsapp"], "data:image/png;base64,AAA")
+        self.assertNotContains(page["whatsapp"], "javascript:alert")
+        self.assertContains(page["arjun"], 'value="s-1"')  # Arjun's WhatsApp session pre-filled
+        self.assertContains(page["arjun"], "Set up Arjun")
+        self.assertContains(page["arjun"], 'name="enabled" checked')  # saved switch shown, so a re-save keeps Arjun on
+        self.assertContains(page["arjun"], 'value="Ravi Saved"')
+        self.assertContains(page["email"], "Replace mailbox")
 
     def test_saarthi_alone_switches_whatsapp_replies(self):
         ArthaCustomerLink.objects.create(agent=self.agent, artha_customer_id="cust-1")
@@ -170,7 +174,8 @@ class AiAgentsAdminTests(_AdminBase):
                                              request_id="admin-w", status="active", artha_hire_id="h-4")
         self._login(self.sales)
         with patch(f"{CLIENT}.hire_usage", return_value={}), patch(f"{CLIENT}.whatsapp_status", return_value=[]),              patch(f"{CLIENT}.get_whatsapp_assistant", return_value={"enabled": True, "instructions": "Be kind."}),              patch(f"{CLIENT}.get_sales_config") as sales_config:
-            resp = self.client.get(f"/admin/ai-agents/{hire.pk}/")
+            resp = self.client.get(f"/admin/ai-agents/{hire.pk}/?tab=whatsapp")
+            self.assertEqual(self.client.get(f"/admin/ai-agents/{hire.pk}/?tab=arjun").context["tab"], "overview")
         sales_config.assert_not_called()  # a WhatsApp-only hire has no Arjun settings
         self.assertContains(resp, "Saarthi: AI replies on this WhatsApp")
         self.assertContains(resp, "Be kind.")
@@ -476,7 +481,7 @@ class GiveToSelectedAgentsTests(_AdminBase):
 
 
 class AiAgentLimitsTests(_AdminBase):
-    """Admin-set limits: kept per hire, sent to Artha, shown next to usage, never enforced."""
+    """Admin-set limits: kept per hire and sent to Artha, which stops the work at a limit."""
 
     def test_limits_only_fit_their_agents(self):
         from apps.agents.services.ai_agents import limits_for
@@ -521,13 +526,36 @@ class AiAgentLimitsTests(_AdminBase):
                                              request_id="admin-lim", status="active", artha_hire_id="h-1",
                                              limits={"dailyLeads": 10})
         self._login(self.sales)
-        self.client.post(f"/admin/ai-agents/{hire.pk}/action/", {"action": "set_limits", "limit_dailyLeads": "75",
-                                                                 "limit_callMinutes": "500"})
+        form = {"action": "set_limits", "limit_dailyLeads": "75", "limit_callMinutes": "500"}
+        url = f"/admin/ai-agents/{hire.pk}/action/"
+        with patch(f"{CLIENT}.set_hire_limits", side_effect=ArthaError("Artha is not reachable")) as push:
+            resp = self.client.post(url, form, follow=True)
+        self.assertContains(resp, "Limits not saved")
+        hire.refresh_from_db()
+        self.assertEqual(hire.limits, {"dailyLeads": 10})  # never shown as in force when Artha did not take it
+        with patch(f"{CLIENT}.set_hire_limits", return_value={}) as push:
+            self.client.post(url, form)
+        push.assert_called_once_with("h-1", {"dailyLeads": 75, "callMinutes": 500})
         hire.refresh_from_db()
         self.assertEqual(hire.limits, {"dailyLeads": 75, "callMinutes": 500})
         self.assertTrue(AdminActivityLog.objects.filter(action="AI agent limits changed").exists())
-        stale = {"limits": {"dailyLeads": 10}, "used": {"dailyLeads": 30, "callMinutes": 120}}
-        with patch(f"{CLIENT}.hire_usage", return_value=stale), patch.dict("os.environ", {"ARTHA_PARTNER_KEY": ""}):
-            resp = self.client.get(f"/admin/ai-agents/{hire.pk}/")
-        self.assertEqual([(r["label"], r["used"], r["limit"]) for r in resp.context["usage_rows"]],
-                         [("Leads today", 30, 75), ("Call minutes", 120, 500)])
+        # Artha's lower cap is the one in force; its stale copy of our limits is ignored.
+        stale = {"limits": {"dailyLeads": 10}, "caps": {"dailyLeads": 60}, "used": {"dailyLeads": 60, "callMinutes": 120},
+                 "period": {"cycleEnd": "2026-12-31T00:00:00.000Z"}}
+        with patch(f"{CLIENT}.hire_usage", return_value=stale), patch(f"{CLIENT}.get_pipeline", return_value={}):
+            resp = self.client.get(f"/admin/ai-agents/{hire.pk}/?tab=usage")
+        self.assertEqual(
+            [(r["label"], r["used"], r["limit"], r["reached"], r["resets"]) for r in resp.context["usage_rows"]],
+            [("Leads today", 60, 60, True, "at midnight"), ("Call minutes", 120, 500, False, "2026-12-31")])
+        self.assertContains(resp, "Limit reached")
+
+    def test_limits_are_kept_with_a_warning_on_an_artha_without_the_route(self):
+        hire = ArthaAgentHire.objects.create(agent=self.agent, artha_agent_id="sales", days=30, source="admin",
+                                             request_id="admin-old", status="active", artha_hire_id="h-2")
+        self._login(self.sales)
+        with patch(f"{CLIENT}.set_hire_limits", side_effect=ArthaError("Not found", status=404)):
+            resp = self.client.post(f"/admin/ai-agents/{hire.pk}/action/",
+                                    {"action": "set_limits", "limit_cycleLeads": "900"}, follow=True)
+        self.assertContains(resp, "cannot enforce them yet")
+        hire.refresh_from_db()
+        self.assertEqual(hire.limits, {"cycleLeads": 900})

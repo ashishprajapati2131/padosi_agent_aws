@@ -44,8 +44,9 @@
                         {% if h.error %}<div class="aia-small text-danger" style="max-width:220px;">{{ h.error|truncatechars:90 }}</div>{% endif %}
                     </td>
                     <td style="font-size:13px;">{{ h.ends_at|date:"d M Y"|default:"—" }}</td>
-                    <td style="font-size:12px;">{% for k, v in h.limits.items %}{{ k }}: {{ v }}<br>{% empty %}—{% endfor %}</td>
-                    <td><a href="{% url 'admin_ai_agents_detail' hire_id=h.pk %}" class="btn btn-outline-primary btn-sm">Open</a></td>
+                    <td style="font-size:12px;">{{ h.limits_text|default:"No limit" }}</td>
+                    <td class="text-nowrap"><a href="{% url 'admin_ai_agents_detail' hire_id=h.pk %}" class="btn btn-outline-primary btn-sm">Open</a>
+                        <a href="{% url 'admin_ai_agents_detail' hire_id=h.pk %}?tab=usage" class="btn btn-outline-secondary btn-sm">Usage</a></td>
                 </tr>
             {% empty %}
                 <tr><td colspan="7" class="text-center text-muted py-4">No AI agent hires match. Assign one from an agent's page or a request.</td></tr>

@@ -364,6 +364,11 @@ def hire_usage(hire_id):
     return _request("GET", f"partner/hires/{hire_id}/usage")
 
 
+def set_hire_limits(hire_id, limits):
+    """Our own limits for one hire, e.g. {"dailyLeads": 50}; {} clears them. Artha stops the work at a limit."""
+    return _request("PUT", f"partner/hires/{hire_id}/limits", json={"limits": limits or None})
+
+
 # ── logs and money ──
 
 def activity(limit=50, offset=0, severity=None, q=None):

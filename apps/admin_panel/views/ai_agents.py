@@ -171,8 +171,11 @@ def _overview_ctx(request):
 
 def _hires_ctx(request):
     qs, filters = _hires_queryset(request)
+    page_obj = Paginator(qs, 25).get_page(request.GET.get("page", 1))
+    for hire in page_obj:
+        hire.limits_text = ai_agents.limits_text(hire.limits)
     return {
-        "page_obj": Paginator(qs, 25).get_page(request.GET.get("page", 1)),
+        "page_obj": page_obj,
         "filters": filters,
         "status_choices": ArthaAgentHire.STATUS_CHOICES,
         "source_choices": ArthaAgentHire.SOURCE_CHOICES,
@@ -471,72 +474,102 @@ def _sales_defaults(agent):
     }
 
 
-def ai_agents_detail(request, hire_id):
-    hire = get_object_or_404(
-        ArthaAgentHire.objects.select_related("agent", "order"), pk=hire_id
-    )
-    link = ArthaCustomerLink.objects.filter(agent_id=hire.agent_id).first()
-    ctx = {
-        "hire": hire,
-        "link": link,
-        "agent": hire.agent,
-        "is_sales": hire.artha_agent_id in ("sales", "team"),
-        "is_whatsapp": hire.artha_agent_id in ("whatsapp", "team"),
-        "other_hires": ArthaAgentHire.objects.filter(agent_id=hire.agent_id)
-        .exclude(pk=hire.pk)
-        .order_by("-created_at")[:20],
-        "history": AdminActivityLog.objects.filter(
-            model_type="ArthaAgentHire", model_id=hire.pk
-        ).order_by("-created_at")[:20],
-    }
+def _hire_tabs(hire):
+    """(key, label) of the tabs this hire's page has: Arjun and Email only where the sales agent is hired."""
+    tabs = [("overview", "Overview"), ("usage", "Activity & limits"), ("whatsapp", "WhatsApp")]
+    if hire.artha_agent_id in ("sales", "team"):
+        tabs += [("arjun", "Arjun setup"), ("email", "Email")]
+    return tabs
+
+
+def _hire_page(hire, tab="overview"):
+    return redirect(f"{reverse('admin_ai_agents_detail', args=[hire.pk])}?tab={tab}")
+
+
+def _whatsapp_ctx(ctx, link):
+    try:
+        ctx["wa_sessions"] = ai_agents.whatsapp_sessions(artha_client.whatsapp_status(link.artha_customer_id))
+    except ArthaError as exc:
+        ctx["whatsapp_error"] = str(exc)
+
+
+def _sales_ctx(ctx, hire, link):
+    """Arjun's saved settings over the defaults from the agent's own profile; a failed read keeps the defaults."""
+    config = _sales_defaults(hire.agent)
+    try:
+        # Artha answers {config, channels}
+        saved = (artha_client.get_sales_config(link.artha_customer_id) or {}).get("config") or {}
+        for key in ("persona", "product", "icp", "schedule", "whatsapp"):
+            if isinstance(saved.get(key), dict):
+                config[key] = {**config[key], **{k: v for k, v in saved[key].items() if v not in (None, "")}}
+        config["enabled"] = bool(saved.get("enabled", False))
+        email = saved.get("email") or {}
+        config["mailbox_on"] = bool(email.get("enabled") and email.get("integrationId"))
+    except ArthaError as exc:
+        ctx["sales_error"] = str(exc)
+    if not config["whatsapp"].get("sessionId") and ctx.get("wa_sessions"):
+        config["whatsapp"]["sessionId"] = ctx["wa_sessions"][0]["id"]
+    config["icp"]["geography_text"] = "\n".join(config["icp"].get("geography") or [])
+    config["icp"]["industries_text"] = "\n".join(config["icp"].get("industries") or [])
+    ctx["sales"] = config
+
+
+def _usage_ctx(ctx, hire, link):
+    """What the client used against its limits, and what its AI team did (both live from Artha)."""
     if hire.artha_hire_id:
         try:
-            ctx["usage_rows"] = ai_agents.usage_rows(
-                artha_client.hire_usage(hire.artha_hire_id), hire.limits or {}
-            )
+            ctx["usage_rows"] = ai_agents.usage_rows(artha_client.hire_usage(hire.artha_hire_id), hire.limits or {})
         except ArthaError as exc:
             ctx["usage_error"] = str(exc)
     if link:
         try:
-            ctx["wa_sessions"] = ai_agents.whatsapp_sessions(
-                artha_client.whatsapp_status(link.artha_customer_id)
-            )
+            pipeline = artha_client.get_pipeline(link.artha_customer_id)
+            ctx["funnel"] = pipeline.get("funnel") if isinstance(pipeline.get("funnel"), dict) else {}
+            ctx["today"] = pipeline.get("today") if isinstance(pipeline.get("today"), dict) else {}
         except ArthaError as exc:
-            ctx["whatsapp_error"] = str(exc)
-        if ctx["is_whatsapp"]:
+            ctx["activity_error"] = str(exc)
+    ctx["limit_fields"] = [
+        (key, ai_agents.LIMIT_LABELS[key], (hire.limits or {}).get(key, ""))
+        for key, agents in ai_agents.LIMIT_AGENTS.items()
+        if hire.artha_agent_id in agents
+    ]
+
+
+def ai_agents_detail(request, hire_id):
+    hire = get_object_or_404(ArthaAgentHire.objects.select_related("agent", "order"), pk=hire_id)
+    link = ArthaCustomerLink.objects.filter(agent_id=hire.agent_id).first()
+    tabs = _hire_tabs(hire)
+    tab = request.GET.get("tab", "overview")
+    tab = tab if tab in dict(tabs) else "overview"
+    ctx = {
+        "hire": hire,
+        "link": link,
+        "agent": hire.agent,
+        "tab": tab,
+        "tabs": tabs,
+        "is_sales": hire.artha_agent_id in ("sales", "team"),
+        "is_whatsapp": hire.artha_agent_id in ("whatsapp", "team"),
+        "days_left": (hire.ends_at - datetime.datetime.now()).days if hire.ends_at else None,
+    }
+    if tab == "overview":
+        ctx["other_hires"] = (
+            ArthaAgentHire.objects.filter(agent_id=hire.agent_id).exclude(pk=hire.pk).order_by("-created_at")[:20]
+        )
+        ctx["history"] = AdminActivityLog.objects.filter(model_type="ArthaAgentHire", model_id=hire.pk).order_by(
+            "-created_at"
+        )[:20]
+    elif tab == "usage":
+        _usage_ctx(ctx, hire, link)
+    elif link:
+        if tab in ("whatsapp", "arjun"):  # Arjun's form pre-fills the WhatsApp number it sends from
+            _whatsapp_ctx(ctx, link)
+        if tab == "whatsapp" and ctx["is_whatsapp"]:
             try:
                 ctx["assistant"] = artha_client.get_whatsapp_assistant(link.artha_customer_id) or {}
             except ArthaError as exc:
                 ctx["assistant_error"] = str(exc)
-        if ctx["is_sales"]:
-            config = _sales_defaults(hire.agent)
-            try:
-                # Artha answers {config, channels}
-                saved = (artha_client.get_sales_config(link.artha_customer_id) or {}).get("config") or {}
-                for key in ("persona", "product", "icp", "schedule", "whatsapp"):
-                    if isinstance(saved.get(key), dict):
-                        config[key] = {
-                            **config[key],
-                            **{
-                                k: v
-                                for k, v in saved[key].items()
-                                if v not in (None, "")
-                            },
-                        }
-                config["enabled"] = bool(saved.get("enabled", False))
-                email = saved.get("email") or {}
-                config["mailbox_on"] = bool(email.get("enabled") and email.get("integrationId"))
-            except ArthaError as exc:
-                ctx["sales_error"] = str(exc)
-            if not config["whatsapp"].get("sessionId") and ctx.get("wa_sessions"):
-                config["whatsapp"]["sessionId"] = ctx["wa_sessions"][0]["id"]
-            config["icp"]["geography_text"] = "\n".join(
-                config["icp"].get("geography") or []
-            )
-            config["icp"]["industries_text"] = "\n".join(
-                config["icp"].get("industries") or []
-            )
-            ctx["sales"] = config
+        if tab in ("arjun", "email"):
+            _sales_ctx(ctx, hire, link)
     return render(request, "admin/ai_agents/detail.html", ctx)
 
 
@@ -552,19 +585,13 @@ def ai_agents_action(request, hire_id):
         elif action == "stop" and hire.artha_hire_id and hire.status == "active":
             hire = ai_agents.stop_hire(hire)
         elif action == "set_limits":
-            before = hire.limits or {}
-            hire.limits = ai_agents.limits_for(hire.artha_agent_id, _posted_limits(request.POST))
-            hire.save(update_fields=["limits", "updated_at"])
-            _log(request, "AI agent limits changed", "ArthaAgentHire", hire.pk, f"{before} -> {hire.limits}")
-            cache.delete(f"artha:agent-status:{hire.agent_id}")
-            messages.success(request, "Limits saved. They are shown next to usage; nothing is blocked.")
-            return redirect("admin_ai_agents_detail", hire_id=hire.pk)
+            return _set_limits(request, hire)
         else:
             messages.error(request, "That action is not available for this hire.")
-            return redirect("admin_ai_agents_detail", hire_id=hire.pk)
+            return _hire_page(hire)
     except ArthaError as exc:
         messages.error(request, f"Artha: {exc}")
-        return redirect("admin_ai_agents_detail", hire_id=hire.pk)
+        return _hire_page(hire)
     _log(
         request,
         f"AI agent hire {action}",
@@ -581,7 +608,33 @@ def ai_agents_action(request, hire_id):
         messages.success(request, f"Done. Status: {hire.get_status_display()}.")
     if request.POST.get("tab"):
         return _back(request)
-    return redirect("admin_ai_agents_detail", hire_id=hire.pk)
+    return _hire_page(hire)
+
+
+def _set_limits(request, hire):
+    """Our limits for this client: sent to Artha first (it stops the work at a limit), then kept here."""
+    before = hire.limits or {}
+    limits = ai_agents.limits_for(hire.artha_agent_id, _posted_limits(request.POST))
+    enforced = True
+    if hire.artha_hire_id:
+        try:
+            artha_client.set_hire_limits(hire.artha_hire_id, limits)
+        except ArthaError as exc:
+            if exc.status != 404:  # nothing saved: a limit shown here but not in force would mislead
+                messages.error(request, f"Limits not saved: {exc}")
+                return _hire_page(hire, "usage")
+            enforced = False  # an Artha version without this route: keep our copy, say it is not in force
+    hire.limits = limits
+    hire.save(update_fields=["limits", "updated_at"])
+    _log(request, "AI agent limits changed", "ArthaAgentHire", hire.pk, f"{before} -> {hire.limits}")
+    cache.delete(f"artha:agent-status:{hire.agent_id}")
+    if not enforced:
+        messages.warning(request, "Limits saved here, but this Artha server cannot enforce them yet. Update Artha, then save again.")
+    elif limits:
+        messages.success(request, "Limits saved. The AI agent stops at a limit until it resets.")
+    else:
+        messages.success(request, "Limits removed: only Artha's own caps apply now.")
+    return _hire_page(hire, "usage")
 
 
 @require_POST
@@ -589,7 +642,7 @@ def ai_agents_sales_config(request, hire_id):
     hire = get_object_or_404(ArthaAgentHire, pk=hire_id)
     link = _customer_link(request, hire)
     if not link:
-        return redirect("admin_ai_agents_detail", hire_id=hire.pk)
+        return _hire_page(hire, "arjun")
     p = request.POST
     body = {
         "enabled": p.get("enabled") == "on",
@@ -619,7 +672,7 @@ def ai_agents_sales_config(request, hire_id):
         artha_client.update_sales_config(link.artha_customer_id, body)
     except ArthaError as exc:
         messages.error(request, f"Artha: {exc}")
-        return redirect("admin_ai_agents_detail", hire_id=hire.pk)
+        return _hire_page(hire, "arjun")
     _log(
         request,
         "AI agent Arjun setup saved",
@@ -628,7 +681,7 @@ def ai_agents_sales_config(request, hire_id):
         f"agent #{hire.agent_id} enabled={body['enabled']}",
     )
     messages.success(request, "Arjun settings saved in Artha.")
-    return redirect("admin_ai_agents_detail", hire_id=hire.pk)
+    return _hire_page(hire, "arjun")
 
 
 def _customer_link(request, hire):
@@ -647,19 +700,19 @@ def ai_agents_whatsapp_assistant(request, hire_id):
     hire = get_object_or_404(ArthaAgentHire, pk=hire_id)
     link = _customer_link(request, hire)
     if not link:
-        return redirect("admin_ai_agents_detail", hire_id=hire.pk)
+        return _hire_page(hire, "whatsapp")
     on = request.POST.get("enabled") == "on"
     body = {"enabled": on, "instructions": request.POST.get("instructions", "").strip()[:8000]}
     try:
         artha_client.update_whatsapp_assistant(link.artha_customer_id, body)
     except ArthaError as exc:
         messages.error(request, f"Artha: {exc}")
-        return redirect("admin_ai_agents_detail", hire_id=hire.pk)
+        return _hire_page(hire, "whatsapp")
     _log(request, "AI agent Saarthi replies " + ("on" if on else "off"), "ArthaAgentHire", hire.pk,
          f"agent #{hire.agent_id}")
     messages.success(request, "Saarthi now answers the agent's WhatsApp chats." if on
                      else "Saarthi's WhatsApp replies are off.")
-    return redirect("admin_ai_agents_detail", hire_id=hire.pk)
+    return _hire_page(hire, "whatsapp")
 
 
 @require_POST
@@ -668,7 +721,7 @@ def ai_agents_mailbox(request, hire_id):
     hire = get_object_or_404(ArthaAgentHire, pk=hire_id)
     link = _customer_link(request, hire)
     if not link:
-        return redirect("admin_ai_agents_detail", hire_id=hire.pk)
+        return _hire_page(hire, "email")
     p = request.POST
     if p.get("use_padosi"):
         return _padosi_mailbox(request, hire, link)
@@ -678,17 +731,17 @@ def ai_agents_mailbox(request, hire_id):
     }
     if not all(body[k] for k in ("host", "username", "password", "fromAddress")):
         messages.error(request, "Fill in the mail server, login, password and From address.")
-        return redirect("admin_ai_agents_detail", hire_id=hire.pk)
+        return _hire_page(hire, "email")
     try:
         body["port"] = int(p.get("port") or 587)
     except ValueError:
         messages.error(request, "Port must be a number, like 587.")
-        return redirect("admin_ai_agents_detail", hire_id=hire.pk)
+        return _hire_page(hire, "email")
     try:
         artha_client.connect_mailbox(link.artha_customer_id, body)
     except ArthaError as exc:
         messages.error(request, f"Mailbox not connected: {exc}")
-        return redirect("admin_ai_agents_detail", hire_id=hire.pk)
+        return _hire_page(hire, "email")
     _log(
         request,
         "AI agent mailbox connected",
@@ -697,7 +750,7 @@ def ai_agents_mailbox(request, hire_id):
         f"agent #{hire.agent_id} from {body['fromAddress']} via {body['host']}",
     )
     messages.success(request, f"Mailbox connected: the sales agent now emails from {body['fromAddress']}.")
-    return redirect("admin_ai_agents_detail", hire_id=hire.pk)
+    return _hire_page(hire, "email")
 
 
 def _padosi_mailbox(request, hire, link):
@@ -706,7 +759,7 @@ def _padosi_mailbox(request, hire, link):
     api_key = getattr(settings, "BREVO_API_KEY", "").strip()
     if not api_key:
         messages.error(request, "BREVO_API_KEY is not set on this server, so PadosiAgent email cannot be used.")
-        return redirect("admin_ai_agents_detail", hire_id=hire.pk)
+        return _hire_page(hire, "email")
     agent = hire.agent
     body = {
         "apiKey": api_key,
@@ -719,7 +772,7 @@ def _padosi_mailbox(request, hire, link):
         artha_client.connect_brevo_mailbox(link.artha_customer_id, body)
     except ArthaError as exc:
         messages.error(request, f"Mailbox not connected: {exc}")
-        return redirect("admin_ai_agents_detail", hire_id=hire.pk)
+        return _hire_page(hire, "email")
     _log(
         request,
         "AI agent mailbox connected",
@@ -732,7 +785,7 @@ def _padosi_mailbox(request, hire, link):
         f"Connected for testing: the sales agent emails as {body['fromName']} from {body['fromAddress']}, "
         f"at most 5 an hour; replies go to {agent.email or 'no inbox (the agent has no email)'}.",
     )
-    return redirect("admin_ai_agents_detail", hire_id=hire.pk)
+    return _hire_page(hire, "email")
 
 
 def _connect_cloud_whatsapp(request, hire, link):
@@ -743,7 +796,7 @@ def _connect_cloud_whatsapp(request, hire, link):
     waba_id = p.get("waba_id", "").strip()
     if not (20 <= len(token) <= 1000 and phone_id.isdigit() and (not waba_id or waba_id.isdigit())):
         messages.error(request, "Paste the access token, and the phone number ID (digits only) from WhatsApp Manager.")
-        return redirect("admin_ai_agents_detail", hire_id=hire.pk)
+        return _hire_page(hire, "whatsapp")
     body = {"accessToken": token, "phoneNumberId": phone_id[:30]}
     if waba_id:
         body["wabaId"] = waba_id[:30]
@@ -751,12 +804,12 @@ def _connect_cloud_whatsapp(request, hire, link):
         session = artha_client.whatsapp_connect_cloud(link.artha_customer_id, body)
     except ArthaError as exc:
         messages.error(request, f"WhatsApp not connected: {exc}")
-        return redirect("admin_ai_agents_detail", hire_id=hire.pk)
+        return _hire_page(hire, "whatsapp")
     _log(request, "AI agent WhatsApp Cloud API connected", "ArthaAgentHire", hire.pk, f"agent #{hire.agent_id} phone number ID {phone_id}")
     cache.delete(f"artha:agent-status:{hire.agent_id}")
     phone = (session or {}).get("phone")
     messages.success(request, f"WhatsApp connected on the Cloud API{f' ({phone})' if phone else ''}. Arjun and Saarthi now send from this number.")
-    return redirect("admin_ai_agents_detail", hire_id=hire.pk)
+    return _hire_page(hire, "whatsapp")
 
 
 @require_POST
@@ -764,7 +817,7 @@ def ai_agents_whatsapp(request, hire_id):
     hire = get_object_or_404(ArthaAgentHire, pk=hire_id)
     link = _customer_link(request, hire)
     if not link:
-        return redirect("admin_ai_agents_detail", hire_id=hire.pk)
+        return _hire_page(hire, "whatsapp")
     p = request.POST
     if "phone_number_id" in p:
         return _connect_cloud_whatsapp(request, hire, link)
@@ -772,7 +825,7 @@ def ai_agents_whatsapp(request, hire_id):
         artha_client.whatsapp_connect(link.artha_customer_id)
     except ArthaError as exc:
         messages.error(request, f"Artha: {exc}")
-        return redirect("admin_ai_agents_detail", hire_id=hire.pk)
+        return _hire_page(hire, "whatsapp")
     _log(
         request,
         "AI agent WhatsApp connect started",
@@ -785,7 +838,7 @@ def ai_agents_whatsapp(request, hire_id):
         request,
         "WhatsApp session started. Reload in a few seconds for the QR, then share it with the agent.",
     )
-    return redirect("admin_ai_agents_detail", hire_id=hire.pk)
+    return _hire_page(hire, "whatsapp")
 
 
 @require_POST

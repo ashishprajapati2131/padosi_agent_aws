@@ -1,179 +1,264 @@
 {% extends 'admin/base.html' %}
 
-{% block title %}AI Agent hire #{{ hire.pk }} — PadosiAgent Admin{% endblock %}
-{% block breadcrumb %}<a href="{% url 'admin_ai_agents' %}">AI Agents</a> &rsaquo; #{{ hire.pk }}{% endblock %}
+{% block title %}{{ hire.display_name }} for {{ agent.fullname }} — PadosiAgent Admin{% endblock %}
+{% block breadcrumb %}<a href="{% url 'admin_ai_agents' %}?tab=hires">AI Agents</a> &rsaquo; {{ agent.fullname }} &rsaquo; {{ hire.display_name }}{% endblock %}
 
 {% block content %}
-<div class="row g-3">
-<div class="col-lg-5">
-    <div class="card mb-3"><div class="card-body">
-        <h6 class="fw-bold mb-3"><code>{{ hire.artha_agent_id }}</code> for <a href="{% url 'admin_agents_manage' id=agent.pk %}">{{ agent.fullname }}</a></h6>
-        <table class="table table-sm mb-3" style="font-size:13px;">
-            <tr><th>Status</th><td>{{ hire.get_status_display }}{% if hire.error %}<div class="text-danger" style="font-size:12px;">{{ hire.error }}</div>{% endif %}</td></tr>
-            <tr><th>Source</th><td>{{ hire.get_source_display }}{% if hire.order %} · order {{ hire.order.razorpay_order_id }}{% endif %}</td></tr>
-            <tr><th>Days</th><td>{{ hire.days }}</td></tr>
-            <tr><th>Valid</th><td>{{ hire.starts_at|date:"d M Y"|default:"—" }} → {{ hire.ends_at|date:"d M Y"|default:"—" }}</td></tr>
-            <tr><th>Attempts</th><td>{{ hire.attempts }}{% if hire.next_attempt_at %} · next try {{ hire.next_attempt_at|date:"d M H:i" }}{% endif %}</td></tr>
-            <tr><th>Request id</th><td><code>{{ hire.request_id }}</code></td></tr>
-            <tr><th>Artha hire</th><td><code>{{ hire.artha_hire_id|default:"—" }}</code></td></tr>
-            <tr><th>Artha customer</th><td><code>{{ link.artha_customer_id|default:"—" }}</code></td></tr>
-        </table>
-        <div class="d-flex gap-2 flex-wrap">
+{% include 'admin/ai_agents/_styles.html' %}
+
+{# Who and what, always on top: the client, the AI agent, its state and the three things an admin does to it. #}
+<div class="card mb-3">
+    <div class="card-body d-flex flex-wrap gap-3 align-items-center">
+        <div>
+            <div class="fw-bold" style="font-size:17px;">{{ hire.display_name }}
+                {% if hire.status == 'active' %}<span class="badge bg-success">Active</span>
+                {% elif hire.status == 'pending' %}<span class="badge bg-warning text-dark">Waiting to send</span>
+                {% elif hire.status == 'failed' %}<span class="badge bg-danger">Failed</span>
+                {% else %}<span class="badge bg-secondary">{{ hire.get_status_display }}</span>{% endif %}</div>
+            <div class="aia-small">for <a href="{% url 'admin_agents_manage' id=agent.pk %}">{{ agent.fullname }}</a> · #{{ agent.pk }}{% if agent.mobile %} · {{ agent.mobile }}{% endif %}</div>
+        </div>
+        <div>
+            <div class="fw-semibold" style="font-size:14px;">{% if hire.ends_at %}Until {{ hire.ends_at|date:"d M Y" }}{% else %}Not started{% endif %}</div>
+            <div class="aia-small">{% if hire.status == 'active' and days_left is not None %}{% if days_left < 0 %}<b class="text-danger">ended</b>{% elif days_left <= 7 %}<b class="text-danger">{{ days_left }} day{{ days_left|pluralize }} left</b>{% else %}{{ days_left }} days left{% endif %}{% else %}{{ hire.days }}-day plan{% endif %}</div>
+        </div>
+        <div class="ms-auto d-flex gap-2 flex-wrap">
             {% if hire.status == 'failed' or hire.status == 'pending' %}
             <form method="post" action="{% url 'admin_ai_agents_action' hire_id=hire.pk %}">{% csrf_token %}<input type="hidden" name="action" value="retry">
                 <button class="btn btn-primary btn-sm" type="submit">Retry now</button></form>
             {% endif %}
             {% if hire.artha_hire_id %}
-            <form method="post" action="{% url 'admin_ai_agents_action' hire_id=hire.pk %}" onsubmit="return confirm('Renew for another period? Padosi\'s Artha wallet is charged.');">{% csrf_token %}<input type="hidden" name="action" value="renew">
-                <button class="btn btn-outline-primary btn-sm" type="submit">Renew</button></form>
+            <form method="post" action="{% url 'admin_ai_agents_action' hire_id=hire.pk %}" onsubmit="return confirm('Renew for {{ hire.days }} more days? Padosi\'s Artha wallet is charged.');">{% csrf_token %}<input type="hidden" name="action" value="renew">
+                <button class="btn btn-outline-primary btn-sm" type="submit">Renew {{ hire.days }} days</button></form>
             {% endif %}
             {% if hire.artha_hire_id and hire.status == 'active' %}
-            <form method="post" action="{% url 'admin_ai_agents_action' hire_id=hire.pk %}" onsubmit="return confirm('Stop this agent now? This cannot be undone and is not refunded.');">{% csrf_token %}<input type="hidden" name="action" value="stop">
+            <form method="post" action="{% url 'admin_ai_agents_action' hire_id=hire.pk %}" onsubmit="return confirm('Stop this AI agent now? This cannot be undone and is not refunded.');">{% csrf_token %}<input type="hidden" name="action" value="stop">
                 <button class="btn btn-outline-danger btn-sm" type="submit">Stop</button></form>
             {% endif %}
         </div>
-    </div></div>
+    </div>
+    {% if hire.error %}<div class="card-footer text-danger" style="font-size:13px;"><i class="fa-solid fa-triangle-exclamation me-1"></i>{{ hire.error }}</div>{% endif %}
+</div>
 
-    <div class="card mb-3"><div class="card-body">
-        <h6 class="fw-bold">Usage vs plan limits</h6>
-        <p style="font-size:12px;color:#64748b;">Limits are shown, never enforced.</p>
-        {% if hire.artha_agent_id == 'sales' or hire.artha_agent_id == 'calling' or hire.artha_agent_id == 'team' %}
-        <form method="post" action="{% url 'admin_ai_agents_action' hire_id=hire.pk %}" class="d-flex gap-2 flex-wrap align-items-end mb-2" style="font-size:13px;">{% csrf_token %}
-            <input type="hidden" name="action" value="set_limits">
-            {% if hire.artha_agent_id != 'calling' %}<label>Leads/day <input type="number" name="limit_dailyLeads" min="0" max="1000000" value="{{ hire.limits.dailyLeads }}" class="form-control form-control-sm" style="width:100px;"></label>{% endif %}
-            {% if hire.artha_agent_id != 'sales' %}<label>Call minutes <input type="number" name="limit_callMinutes" min="0" max="1000000" value="{{ hire.limits.callMinutes }}" class="form-control form-control-sm" style="width:110px;"></label>{% endif %}
-            <button class="btn btn-outline-primary btn-sm" type="submit">Save limits</button>
-        </form>
-        {% endif %}
-        <table class="table table-sm" style="font-size:13px;">
-            <tr><th>Plan limits</th><td colspan="2">{% for k, v in hire.limits.items %}{{ k }}: {{ v }}<br>{% empty %}none{% endfor %}</td></tr>
-            {% if usage_rows %}<tr><th></th><th>Used</th><th>Limit</th></tr>
-                {% for r in usage_rows %}<tr><th>{{ r.label }}</th><td>{{ r.used }}</td><td>{{ r.limit|default:"—" }}</td></tr>{% endfor %}
-            {% elif usage_error %}<tr><td colspan="2" class="text-danger">Usage not available: {{ usage_error }}</td></tr>
-            {% else %}<tr><td colspan="2" class="text-muted">Available once the hire is active in Artha.</td></tr>{% endif %}
-        </table>
-    </div></div>
+<nav class="aia-tabs mb-3" aria-label="This AI agent">
+    {% for key, label in tabs %}<a href="?tab={{ key }}" {% if tab == key %}class="active" aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
 
-    <div class="card mb-3"><div class="card-body">
-        <h6 class="fw-bold"><i class="fa-brands fa-whatsapp text-success"></i> Agent's WhatsApp</h6>
-        {% if not link %}<p class="text-muted" style="font-size:13px;">Available once the hire reaches Artha.</p>
-        {% else %}
-            {% if whatsapp_error %}<p class="text-danger" style="font-size:13px;">{{ whatsapp_error }}</p>{% endif %}
+{% if tab == 'overview' %}
+<div class="row g-3">
+    <div class="col-lg-6">
+        <div class="card mb-3"><div class="card-body">
+            <h6 class="fw-bold mb-3">This AI agent</h6>
+            <dl class="aia-facts">
+                <dt>How they got it</dt><dd>{{ hire.get_source_display }}{% if hire.order %} · order {{ hire.order.razorpay_order_id }}{% endif %}</dd>
+                <dt>Plan</dt><dd>{{ hire.days }} days · {{ hire.starts_at|date:"d M Y"|default:"—" }} → {{ hire.ends_at|date:"d M Y"|default:"—" }}</dd>
+                <dt>Limits</dt><dd><a href="?tab=usage">Usage and limits</a></dd>
+                {% if hire.status == 'failed' or hire.status == 'pending' %}<dt>Tries</dt><dd>{{ hire.attempts }}{% if hire.next_attempt_at %} · next try {{ hire.next_attempt_at|date:"d M H:i" }}{% endif %}</dd>{% endif %}
+            </dl>
+            <details class="mt-3"><summary class="aia-small" style="cursor:pointer;">Technical details (for support)</summary>
+                <dl class="aia-facts mt-2">
+                    <dt>Request id</dt><dd><code>{{ hire.request_id }}</code></dd>
+                    <dt>Artha hire</dt><dd><code>{{ hire.artha_hire_id|default:"—" }}</code></dd>
+                    <dt>Artha customer</dt><dd><code>{{ link.artha_customer_id|default:"—" }}</code></dd>
+                </dl>
+            </details>
+        </div></div>
+        <div class="card mb-3"><div class="card-body">
+            <h6 class="fw-bold">{{ agent.fullname }}'s other AI agents</h6>
+            <table class="table table-sm mb-0" style="font-size:13px;">
+                {% for h in other_hires %}<tr><td><a href="{% url 'admin_ai_agents_detail' hire_id=h.pk %}">{{ h.display_name }}</a></td><td>{{ h.get_status_display }}</td><td>{{ h.ends_at|date:"d M Y"|default:"—" }}</td></tr>
+                {% empty %}<tr><td class="text-muted">None.</td></tr>{% endfor %}
+            </table>
+        </div></div>
+    </div>
+    <div class="col-lg-6">
+        {% if not is_sales and not is_whatsapp %}<div class="alert alert-secondary" style="font-size:13px;">This AI agent works on its own once our team connects its account in Artha (Google profile, social pages or calling number).</div>{% endif %}
+        <div class="card mb-3"><div class="card-body">
+            <h6 class="fw-bold">What was done to it</h6>
+            <table class="table table-sm mb-0" style="font-size:12px;">
+                <tr><td class="text-nowrap">{{ hire.created_at|date:"d M Y H:i" }}</td><td>Requested ({{ hire.get_source_display }}{% if hire.assigned_by_admin_id %}, admin #{{ hire.assigned_by_admin_id }}{% endif %})</td></tr>
+                {% for row in history %}<tr><td class="text-nowrap">{{ row.created_at|date:"d M Y H:i" }}</td><td>{{ row.action }}{% if row.admin_id %} · admin #{{ row.admin_id }}{% endif %}</td></tr>{% endfor %}
+            </table>
+        </div></div>
+    </div>
+</div>
+
+{% elif tab == 'usage' %}
+<div class="row g-3">
+    <div class="col-lg-6">
+        <div class="card mb-3"><div class="card-body">
+            <h6 class="fw-bold">Used against the limits</h6>
+            {% if usage_rows %}
+                {% for r in usage_rows %}
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between" style="font-size:13px;"><b>{{ r.label }}</b>
+                        <span>{{ r.used }}{% if r.limit is not None %} of {{ r.limit }}{% else %} <span class="aia-small">· no limit</span>{% endif %}</span></div>
+                    {% if r.pct is not None %}
+                    <div class="aia-meter {% if r.reached %}bad{% elif r.pct >= 80 %}warn{% endif %}" role="progressbar" aria-label="{{ r.label }}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ r.pct }}"><i style="width:{{ r.pct }}%"></i></div>
+                    <div class="aia-small">{% if r.reached %}<b class="text-danger">Limit reached: the AI agent has stopped this work</b> · {% endif %}resets {{ r.resets|default:"with the next cycle" }}</div>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            {% elif usage_error %}<p class="text-danger mb-0" style="font-size:13px;">Usage is not available right now: {{ usage_error }}</p>
+            {% elif not hire.artha_hire_id %}<p class="text-muted mb-0" style="font-size:13px;">Shown once the AI agent is running.</p>
+            {% else %}<p class="text-muted mb-0" style="font-size:13px;">Nothing is counted for this AI agent.</p>{% endif %}
+        </div></div>
+        <div class="card mb-3"><div class="card-body">
+            <h6 class="fw-bold">Limits for this client</h6>
+            {% if limit_fields %}
+            <p class="aia-small">The AI agent stops finding leads or calling when a limit is used up, and starts again when it resets. Leave a box empty for no limit.</p>
+            <form method="post" action="{% url 'admin_ai_agents_action' hire_id=hire.pk %}" class="row g-2 align-items-end" style="font-size:13px;">{% csrf_token %}
+                <input type="hidden" name="action" value="set_limits">
+                {% for key, label, value in limit_fields %}
+                <div class="col-sm-4"><label class="form-label" for="lim-{{ key }}">{{ label|capfirst }}</label>
+                    <input id="lim-{{ key }}" type="number" name="limit_{{ key }}" min="1" max="1000000" value="{{ value }}" placeholder="No limit" class="form-control form-control-sm"></div>
+                {% endfor %}
+                <div class="col-12"><button class="btn btn-primary btn-sm" type="submit">Save limits</button></div>
+            </form>
+            {% else %}<p class="text-muted mb-0" style="font-size:13px;">This AI agent has no usage limits: nothing it does is counted per use.</p>{% endif %}
+        </div></div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card mb-3"><div class="card-body">
+            <h6 class="fw-bold">What {{ agent.fullname }}'s AI team did</h6>
+            {% if activity_error %}<p class="text-danger mb-0" style="font-size:13px;">Not available right now: {{ activity_error }}</p>
+            {% elif not link %}<p class="text-muted mb-0" style="font-size:13px;">Shown once the AI agent is running.</p>
+            {% else %}
+            <div class="aia-head">Today</div>
+            <div class="aia-kpis">
+                <div class="aia-kpi"><b>{{ today.found|default:0 }}</b><span>Leads found</span></div>
+                <div class="aia-kpi"><b>{{ today.whatsapp|default:0 }}</b><span>WhatsApp sent</span></div>
+                <div class="aia-kpi"><b>{{ today.email|default:0 }}</b><span>Emails sent</span></div>
+                <div class="aia-kpi"><b>{{ today.calls|default:0 }}</b><span>Calls made</span></div>
+                <div class="aia-kpi"><b>{{ today.replies|default:0 }}</b><span>Replies</span></div>
+            </div>
+            <div class="aia-head">In all</div>
+            <div class="aia-kpis mb-0">
+                <div class="aia-kpi"><b>{{ funnel.found|default:0 }}</b><span>Leads found</span></div>
+                <div class="aia-kpi"><b>{{ funnel.reached|default:0 }}</b><span>Contacted</span></div>
+                <div class="aia-kpi"><b>{{ funnel.replied|default:0 }}</b><span>Replied</span></div>
+                <div class="aia-kpi"><b>{{ funnel.called|default:0 }}</b><span>Called</span></div>
+                <div class="aia-kpi"><b>{{ funnel.hot|default:0 }}</b><span>Hot leads</span></div>
+                <div class="aia-kpi"><b>{{ funnel.stopped|default:0 }}</b><span>Said no</span></div>
+            </div>
+            {% endif %}
+        </div></div>
+    </div>
+</div>
+
+{% elif tab == 'whatsapp' %}
+{% if not link %}<div class="alert alert-secondary">Available once the AI agent is running in Artha.</div>
+{% else %}
+<div class="row g-3">
+    <div class="col-lg-6">
+        <div class="card mb-3"><div class="card-body">
+            <h6 class="fw-bold"><i class="fa-brands fa-whatsapp text-success"></i> {{ agent.fullname }}'s WhatsApp number</h6>
+            {% if whatsapp_error %}<p class="text-danger" style="font-size:13px;">Could not read the number right now: {{ whatsapp_error }}</p>{% endif %}
             {% for s in wa_sessions %}
-                <p style="font-size:13px;margin-bottom:6px;"><b>{{ s.status }}</b>{% if s.phone %} · {{ s.phone }}{% endif %} · <code>{{ s.id }}</code></p>
+                <p style="font-size:13px;margin-bottom:6px;"><b>{{ s.status }}</b>{% if s.phone %} · {{ s.phone }}{% endif %} <span class="aia-small">· <code>{{ s.id }}</code></span></p>
                 {% if s.qr %}
                     <img src="{{ s.qr }}" alt="WhatsApp QR code for the agent to scan" style="width:220px;height:220px;border:1px solid #e2e8f0;border-radius:8px;">
-                    <p style="font-size:12px;color:#64748b;">Ask the agent to open WhatsApp → Linked devices → Link a device, and scan. Reload to refresh.</p>
+                    <p class="aia-small">Ask the agent to open WhatsApp → Linked devices → Link a device, and scan. Reload to refresh the code.</p>
                 {% endif %}
             {% empty %}{% if not whatsapp_error %}<p class="text-muted" style="font-size:13px;">No WhatsApp number connected yet.</p>{% endif %}
             {% endfor %}
             <form method="post" action="{% url 'admin_ai_agents_whatsapp' hire_id=hire.pk %}">{% csrf_token %}
-                <button class="btn btn-success btn-sm" type="submit">Connect / show new QR</button></form>
-            <hr>
-            <p class="fw-semibold mb-1" style="font-size:13px;">Or connect on the official WhatsApp Cloud API (Meta)</p>
-            <p style="font-size:12px;color:#64748b;">From the agent's Meta Business account: WhatsApp Manager → Phone numbers gives the phone number ID and the account ID; Business settings → System users gives a permanent token with <code>whatsapp_business_messaging</code>. Meta checks them before they are saved, and the token is kept only in Artha.</p>
-            <form method="post" action="{% url 'admin_ai_agents_whatsapp' hire_id=hire.pk %}" class="row g-2" autocomplete="off">{% csrf_token %}
+                <button class="btn btn-success btn-sm" type="submit">Connect with a QR code</button></form>
+        </div></div>
+    </div>
+    <div class="col-lg-6">
+        <div class="card mb-3"><div class="card-body">
+            <h6 class="fw-bold">Or the official WhatsApp Cloud API (Meta)</h6>
+            <p class="aia-small">From the agent's Meta Business account: WhatsApp Manager → Phone numbers gives the phone number ID and the account ID; Business settings → System users gives a permanent token with <code>whatsapp_business_messaging</code>. Meta checks them before they are saved, and the token is kept only in Artha.</p>
+            <form method="post" action="{% url 'admin_ai_agents_whatsapp' hire_id=hire.pk %}" class="row g-2" autocomplete="off" style="font-size:13px;">{% csrf_token %}
                 <div class="col-12"><label class="form-label" for="c-token">Permanent access token</label><input id="c-token" type="password" class="form-control form-control-sm" name="access_token" minlength="20" maxlength="1000" autocomplete="new-password" required></div>
                 <div class="col-md-6"><label class="form-label" for="c-phone">Phone number ID</label><input id="c-phone" class="form-control form-control-sm" name="phone_number_id" inputmode="numeric" pattern="[0-9]{5,30}" required></div>
                 <div class="col-md-6"><label class="form-label" for="c-waba">WhatsApp Business Account ID</label><input id="c-waba" class="form-control form-control-sm" name="waba_id" inputmode="numeric" pattern="[0-9]{5,30}"></div>
                 <div class="col-12 mt-1"><button class="btn btn-primary btn-sm" type="submit">Check and connect</button></div>
             </form>
-        {% endif %}
-    </div></div>
-
-    {% if is_whatsapp and link %}
-    <div class="card mb-3"><div class="card-body">
-        <h6 class="fw-bold">Saarthi: AI replies on this WhatsApp
-            {% if assistant.enabled %}<span class="badge bg-success">On</span>{% else %}<span class="badge bg-secondary">Off</span>{% endif %}</h6>
-        <p style="font-size:12px;color:#64748b;">Works without Arjun: Saarthi answers the customers who message the agent's own number. Chats a person has taken over, and Arjun's leads, are left alone.</p>
-        {% if assistant_error %}<p class="text-danger" style="font-size:13px;">Could not load: {{ assistant_error }}</p>
-        {% else %}
-        <form method="post" action="{% url 'admin_ai_agents_whatsapp_assistant' hire_id=hire.pk %}" style="font-size:13px;">{% csrf_token %}
-            <label class="d-block mb-2"><input type="checkbox" name="enabled" {% if assistant.enabled %}checked{% endif %}> Saarthi answers WhatsApp chats</label>
-            <label class="form-label" for="sa-ins">How Saarthi talks and what she knows about {{ agent.fullname }}</label>
-            <textarea id="sa-ins" name="instructions" rows="6" maxlength="8000" class="form-control form-control-sm">{{ assistant.instructions }}</textarea>
-            <button class="btn btn-primary btn-sm mt-2" type="submit">Save in Artha</button>
-        </form>
-        {% endif %}
-    </div></div>
+        </div></div>
+    </div>
+    {% if is_whatsapp %}
+    <div class="col-12">
+        <div class="card mb-3"><div class="card-body">
+            <h6 class="fw-bold">Saarthi: AI replies on this WhatsApp
+                {% if assistant.enabled %}<span class="badge bg-success">On</span>{% else %}<span class="badge bg-secondary">Off</span>{% endif %}</h6>
+            <p class="aia-small">Works without Arjun: Saarthi answers the customers who message the agent's own number. Chats a person has taken over, and Arjun's leads, are left alone.</p>
+            {% if assistant_error %}<p class="text-danger" style="font-size:13px;">Could not load: {{ assistant_error }}</p>
+            {% else %}
+            <form method="post" action="{% url 'admin_ai_agents_whatsapp_assistant' hire_id=hire.pk %}" style="font-size:13px;">{% csrf_token %}
+                <label class="d-block mb-2"><input type="checkbox" name="enabled" {% if assistant.enabled %}checked{% endif %}> Saarthi answers WhatsApp chats</label>
+                <label class="form-label" for="sa-ins">How Saarthi talks and what she knows about {{ agent.fullname }}</label>
+                <textarea id="sa-ins" name="instructions" rows="6" maxlength="8000" class="form-control form-control-sm">{{ assistant.instructions }}</textarea>
+                <button class="btn btn-primary btn-sm mt-2" type="submit">Save in Artha</button>
+            </form>
+            {% endif %}
+        </div></div>
+    </div>
     {% endif %}
-
-    <div class="card mb-3"><div class="card-body">
-        <h6 class="fw-bold">{{ agent.fullname }}'s other AI agents</h6>
-        <table class="table table-sm mb-0" style="font-size:13px;">
-            {% for h in other_hires %}<tr><td><a href="{% url 'admin_ai_agents_detail' hire_id=h.pk %}">#{{ h.pk }} {{ h.display_name }}</a></td><td>{{ h.get_status_display }}</td><td>{{ h.ends_at|date:"d M Y"|default:"—" }}</td></tr>
-            {% empty %}<tr><td class="text-muted">None.</td></tr>{% endfor %}
-        </table>
-    </div></div>
-
-    <div class="card mb-3"><div class="card-body">
-        <h6 class="fw-bold">History of this hire</h6>
-        <table class="table table-sm mb-0" style="font-size:12px;">
-            <tr><td>{{ hire.created_at|date:"d M Y H:i" }}</td><td>Requested ({{ hire.get_source_display }}{% if hire.assigned_by_admin_id %}, admin #{{ hire.assigned_by_admin_id }}{% endif %})</td></tr>
-            {% for row in history %}<tr><td>{{ row.created_at|date:"d M Y H:i" }}</td><td>{{ row.action }}{% if row.admin_id %} · admin #{{ row.admin_id }}{% endif %}</td></tr>{% endfor %}
-        </table>
-    </div></div>
 </div>
+{% endif %}
 
-<div class="col-lg-7">
-    {% if is_sales %}
-    <div class="card"><div class="card-body">
-        <h6 class="fw-bold">Set up Arjun (sales lead agent)</h6>
-        {% if not link %}<p class="text-muted" style="font-size:13px;">Available once the hire reaches Artha.</p>
-        {% else %}
-        {% if sales_error %}<p class="text-danger" style="font-size:13px;">Could not load saved settings ({{ sales_error }}); showing profile defaults.</p>{% endif %}
-        <form method="post" action="{% url 'admin_ai_agents_sales_config' hire_id=hire.pk %}" class="row g-2" style="font-size:13px;">
-            {% csrf_token %}
-            <div class="col-12"><label><input type="checkbox" name="enabled" {% if sales.enabled %}checked{% endif %}> Arjun is switched on</label></div>
-            <div class="col-12 fw-bold mt-2">Persona (who Arjun speaks as)</div>
-            <div class="col-md-6"><label class="form-label" for="p-name">Name</label><input id="p-name" class="form-control form-control-sm" name="persona_name" value="{{ sales.persona.name }}" maxlength="200"></div>
-            <div class="col-md-6"><label class="form-label" for="p-company">Company</label><input id="p-company" class="form-control form-control-sm" name="persona_company" value="{{ sales.persona.company }}" maxlength="200"></div>
-            <div class="col-md-4"><label class="form-label" for="p-role">Role</label><input id="p-role" class="form-control form-control-sm" name="persona_role" value="{{ sales.persona.role }}" maxlength="200"></div>
-            <div class="col-md-4"><label class="form-label" for="p-tone">Tone</label><input id="p-tone" class="form-control form-control-sm" name="persona_tone" value="{{ sales.persona.tone }}" maxlength="200"></div>
-            <div class="col-md-4"><label class="form-label" for="p-web">Website</label><input id="p-web" class="form-control form-control-sm" name="persona_website" value="{{ sales.persona.website }}" maxlength="200"></div>
-            <div class="col-12 fw-bold mt-2">Product</div>
-            <div class="col-md-6"><label class="form-label" for="pr-name">Name</label><input id="pr-name" class="form-control form-control-sm" name="product_name" value="{{ sales.product.name }}" maxlength="200"></div>
-            <div class="col-md-6"><label class="form-label" for="pr-goal">Goal</label><input id="pr-goal" class="form-control form-control-sm" name="product_goal" value="{{ sales.product.goal }}" maxlength="200"></div>
-            <div class="col-12"><label class="form-label" for="pr-desc">Description</label><textarea id="pr-desc" class="form-control form-control-sm" name="product_description" rows="2" maxlength="2000">{{ sales.product.description }}</textarea></div>
-            <div class="col-12"><label class="form-label" for="pr-book">Booking link</label><input id="pr-book" class="form-control form-control-sm" name="product_bookingUrl" value="{{ sales.product.bookingUrl }}" maxlength="300"></div>
-            <div class="col-12 fw-bold mt-2">Who to find (one per line)</div>
-            <div class="col-md-6"><label class="form-label" for="i-geo">Areas / pincodes</label><textarea id="i-geo" class="form-control form-control-sm" name="icp_geography" rows="3">{{ sales.icp.geography_text }}</textarea></div>
-            <div class="col-md-6"><label class="form-label" for="i-ind">Business types</label><textarea id="i-ind" class="form-control form-control-sm" name="icp_industries" rows="3">{{ sales.icp.industries_text }}</textarea></div>
-            <div class="col-12 fw-bold mt-2">Schedule &amp; WhatsApp</div>
-            <div class="col-md-3"><label class="form-label" for="s-qs">Quiet from</label><input id="s-qs" class="form-control form-control-sm" name="schedule_quietStart" value="{{ sales.schedule.quietStart }}" placeholder="21:00"></div>
-            <div class="col-md-3"><label class="form-label" for="s-qe">Quiet until</label><input id="s-qe" class="form-control form-control-sm" name="schedule_quietEnd" value="{{ sales.schedule.quietEnd }}" placeholder="09:00"></div>
-            <div class="col-md-3"><label class="form-label" for="s-tz">Timezone</label><input id="s-tz" class="form-control form-control-sm" name="schedule_timezone" value="{{ sales.schedule.timezone }}"></div>
-            <div class="col-md-3"><label class="form-label" for="w-sid">WhatsApp session</label><input id="w-sid" class="form-control form-control-sm" name="whatsapp_sessionId" value="{{ sales.whatsapp.sessionId }}"></div>
-            <div class="col-12 mt-2"><button class="btn btn-primary btn-sm" type="submit">Save in Artha</button></div>
-        </form>
-        {% endif %}
-    </div></div>
-    {% if link %}
-    <div class="card mt-3"><div class="card-body">
-        <h6 class="fw-bold"><i class="fa-solid fa-envelope"></i> Agent's mailbox (Email agent)
-            {% if sales.mailbox_on %}<span class="badge bg-success">Connected</span>{% else %}<span class="badge bg-secondary">Not connected</span>{% endif %}</h6>
-        <form method="post" action="{% url 'admin_ai_agents_mailbox' hire_id=hire.pk %}" class="mb-3">{% csrf_token %}
-            <input type="hidden" name="use_padosi" value="1">
-            <p class="mb-2" style="font-size:13px;"><b>For testing the autopilot:</b> emails go out from PadosiAgent's address in {{ agent.fullname }}'s name, at most 5 an hour, and leads' replies land in {{ agent.email|default:"the agent's inbox" }}. No password needed.</p>
-            <button class="btn btn-success btn-sm" type="submit">Use PadosiAgent email (test, 5 an hour)</button>
-        </form>
-        <p class="aia-small mb-2" style="font-size:12px;color:#64748b;"><b>Or the agent's own mailbox (SMTP).</b> This needs a paid Artha server: Render's free plan (and our GoDaddy hosting) block SMTP ports, so it times out. For Gmail, turn on 2-step verification and use an
-            <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">app password</a> (server smtp.gmail.com, port 587).
-            The login is tested before it is saved, and the password is kept only in Artha.</p>
-        <form method="post" action="{% url 'admin_ai_agents_mailbox' hire_id=hire.pk %}" class="row g-2" autocomplete="off">{% csrf_token %}
-            <div class="col-md-8"><label class="form-label" for="m-host">Mail server (SMTP)</label><input id="m-host" class="form-control form-control-sm" name="host" placeholder="smtp.gmail.com" maxlength="200" required></div>
-            <div class="col-md-4"><label class="form-label" for="m-port">Port</label><input id="m-port" type="number" min="1" max="65535" class="form-control form-control-sm" name="port" value="587"></div>
-            <div class="col-md-6"><label class="form-label" for="m-user">Login</label><input id="m-user" class="form-control form-control-sm" name="username" maxlength="200" required></div>
-            <div class="col-md-6"><label class="form-label" for="m-pass">Password / app password</label><input id="m-pass" type="password" class="form-control form-control-sm" name="password" maxlength="200" autocomplete="new-password" required></div>
-            <div class="col-md-6"><label class="form-label" for="m-from">From address</label><input id="m-from" type="email" class="form-control form-control-sm" name="fromAddress" value="{{ agent.email }}" maxlength="200" required></div>
-            <div class="col-md-6"><label class="form-label" for="m-name">From name</label><input id="m-name" class="form-control form-control-sm" name="fromName" value="{{ agent.fullname }}" maxlength="100"></div>
-            <div class="col-12 mt-2"><button class="btn btn-primary btn-sm" type="submit">{% if sales.mailbox_on %}Replace mailbox{% else %}Test and connect{% endif %}</button></div>
-        </form>
-    </div></div>
-    {% endif %}
+{% elif tab == 'arjun' %}
+<div class="card"><div class="card-body">
+    <h6 class="fw-bold">Set up Arjun (sales lead agent)</h6>
+    {% if not link %}<p class="text-muted" style="font-size:13px;">Available once the AI agent is running in Artha.</p>
     {% else %}
-    <div class="card"><div class="card-body text-muted" style="font-size:13px;">{% if is_whatsapp %}Saarthi's settings are on the left: connect the WhatsApp number, then switch her replies on.{% else %}This AI agent works on its own once our team connects its account in Artha (Google profile, social pages or calling number).{% endif %}</div></div>
+    {% if sales_error %}<p class="text-danger" style="font-size:13px;">Could not load the saved settings ({{ sales_error }}); showing the agent's profile defaults.</p>{% endif %}
+    <form method="post" action="{% url 'admin_ai_agents_sales_config' hire_id=hire.pk %}" class="row g-2" style="font-size:13px;">
+        {% csrf_token %}
+        <div class="col-12"><label><input type="checkbox" name="enabled" {% if sales.enabled %}checked{% endif %}> Arjun is switched on</label></div>
+        <div class="col-12 fw-bold mt-2">Persona (who Arjun speaks as)</div>
+        <div class="col-md-6"><label class="form-label" for="p-name">Name</label><input id="p-name" class="form-control form-control-sm" name="persona_name" value="{{ sales.persona.name }}" maxlength="200"></div>
+        <div class="col-md-6"><label class="form-label" for="p-company">Company</label><input id="p-company" class="form-control form-control-sm" name="persona_company" value="{{ sales.persona.company }}" maxlength="200"></div>
+        <div class="col-md-4"><label class="form-label" for="p-role">Role</label><input id="p-role" class="form-control form-control-sm" name="persona_role" value="{{ sales.persona.role }}" maxlength="200"></div>
+        <div class="col-md-4"><label class="form-label" for="p-tone">Tone</label><input id="p-tone" class="form-control form-control-sm" name="persona_tone" value="{{ sales.persona.tone }}" maxlength="200"></div>
+        <div class="col-md-4"><label class="form-label" for="p-web">Website</label><input id="p-web" class="form-control form-control-sm" name="persona_website" value="{{ sales.persona.website }}" maxlength="200"></div>
+        <div class="col-12 fw-bold mt-2">Product</div>
+        <div class="col-md-6"><label class="form-label" for="pr-name">Name</label><input id="pr-name" class="form-control form-control-sm" name="product_name" value="{{ sales.product.name }}" maxlength="200"></div>
+        <div class="col-md-6"><label class="form-label" for="pr-goal">Goal</label><input id="pr-goal" class="form-control form-control-sm" name="product_goal" value="{{ sales.product.goal }}" maxlength="200"></div>
+        <div class="col-12"><label class="form-label" for="pr-desc">Description</label><textarea id="pr-desc" class="form-control form-control-sm" name="product_description" rows="2" maxlength="2000">{{ sales.product.description }}</textarea></div>
+        <div class="col-12"><label class="form-label" for="pr-book">Booking link</label><input id="pr-book" class="form-control form-control-sm" name="product_bookingUrl" value="{{ sales.product.bookingUrl }}" maxlength="300"></div>
+        <div class="col-12 fw-bold mt-2">Who to find (one per line)</div>
+        <div class="col-md-6"><label class="form-label" for="i-geo">Areas / pincodes</label><textarea id="i-geo" class="form-control form-control-sm" name="icp_geography" rows="3">{{ sales.icp.geography_text }}</textarea></div>
+        <div class="col-md-6"><label class="form-label" for="i-ind">Business types</label><textarea id="i-ind" class="form-control form-control-sm" name="icp_industries" rows="3">{{ sales.icp.industries_text }}</textarea></div>
+        <div class="col-12 fw-bold mt-2">Schedule &amp; WhatsApp</div>
+        <div class="col-md-3"><label class="form-label" for="s-qs">Quiet from</label><input id="s-qs" class="form-control form-control-sm" name="schedule_quietStart" value="{{ sales.schedule.quietStart }}" placeholder="21:00"></div>
+        <div class="col-md-3"><label class="form-label" for="s-qe">Quiet until</label><input id="s-qe" class="form-control form-control-sm" name="schedule_quietEnd" value="{{ sales.schedule.quietEnd }}" placeholder="09:00"></div>
+        <div class="col-md-3"><label class="form-label" for="s-tz">Timezone</label><input id="s-tz" class="form-control form-control-sm" name="schedule_timezone" value="{{ sales.schedule.timezone }}"></div>
+        <div class="col-md-3"><label class="form-label" for="w-sid">WhatsApp number it sends from</label><input id="w-sid" class="form-control form-control-sm" name="whatsapp_sessionId" value="{{ sales.whatsapp.sessionId }}">
+            {% if not sales.whatsapp.sessionId %}<span class="aia-small">None yet: <a href="?tab=whatsapp">connect WhatsApp</a> first.</span>{% endif %}</div>
+        <div class="col-12 mt-2"><button class="btn btn-primary btn-sm" type="submit" {% if sales_error %}disabled{% endif %}>Save in Artha</button>
+            {% if sales_error %}<span class="aia-small ms-2">Reload the page first, so the saved settings are not overwritten.</span>{% endif %}</div>
+    </form>
     {% endif %}
-</div>
-</div>
+</div></div>
+
+{% elif tab == 'email' %}
+{% if not link %}<div class="alert alert-secondary">Available once the AI agent is running in Artha.</div>
+{% else %}
+<div class="card"><div class="card-body">
+    <h6 class="fw-bold"><i class="fa-solid fa-envelope"></i> Mailbox the sales agent emails from
+        {% if sales.mailbox_on %}<span class="badge bg-success">Connected</span>{% else %}<span class="badge bg-secondary">Not connected</span>{% endif %}</h6>
+    {% if sales_error %}<p class="text-danger" style="font-size:13px;">Could not read the mailbox state right now: {{ sales_error }}</p>{% endif %}
+    <form method="post" action="{% url 'admin_ai_agents_mailbox' hire_id=hire.pk %}" class="mb-3">{% csrf_token %}
+        <input type="hidden" name="use_padosi" value="1">
+        <p class="mb-2" style="font-size:13px;"><b>For testing the autopilot:</b> emails go out from PadosiAgent's address in {{ agent.fullname }}'s name, at most 5 an hour, and leads' replies land in {{ agent.email|default:"the agent's inbox" }}. No password needed.</p>
+        <button class="btn btn-success btn-sm" type="submit">Use PadosiAgent email (test, 5 an hour)</button>
+    </form>
+    <hr>
+    <p class="aia-small mb-2"><b>Or the agent's own mailbox (SMTP).</b> This needs a paid Artha server: Render's free plan (and our GoDaddy hosting) block SMTP ports, so it times out. For Gmail, turn on 2-step verification and use an
+        <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">app password</a> (server smtp.gmail.com, port 587).
+        The login is tested before it is saved, and the password is kept only in Artha.</p>
+    <form method="post" action="{% url 'admin_ai_agents_mailbox' hire_id=hire.pk %}" class="row g-2" autocomplete="off" style="font-size:13px;">{% csrf_token %}
+        <div class="col-md-8"><label class="form-label" for="m-host">Mail server (SMTP)</label><input id="m-host" class="form-control form-control-sm" name="host" placeholder="smtp.gmail.com" maxlength="200" required></div>
+        <div class="col-md-4"><label class="form-label" for="m-port">Port</label><input id="m-port" type="number" min="1" max="65535" class="form-control form-control-sm" name="port" value="587"></div>
+        <div class="col-md-6"><label class="form-label" for="m-user">Login</label><input id="m-user" class="form-control form-control-sm" name="username" maxlength="200" required></div>
+        <div class="col-md-6"><label class="form-label" for="m-pass">Password / app password</label><input id="m-pass" type="password" class="form-control form-control-sm" name="password" maxlength="200" autocomplete="new-password" required></div>
+        <div class="col-md-6"><label class="form-label" for="m-from">From address</label><input id="m-from" type="email" class="form-control form-control-sm" name="fromAddress" value="{{ agent.email }}" maxlength="200" required></div>
+        <div class="col-md-6"><label class="form-label" for="m-name">From name</label><input id="m-name" class="form-control form-control-sm" name="fromName" value="{{ agent.fullname }}" maxlength="100"></div>
+        <div class="col-12 mt-2"><button class="btn btn-primary btn-sm" type="submit">{% if sales.mailbox_on %}Replace mailbox{% else %}Test and connect{% endif %}</button></div>
+    </form>
+</div></div>
+{% endif %}
+{% endif %}
 {% endblock %}

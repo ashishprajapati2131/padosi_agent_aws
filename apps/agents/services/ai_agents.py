@@ -34,7 +34,12 @@ SELF_HIRE_FLAG = "ai_agents_self_hire"
 # Growth plan feature -> Artha `limits` key (shown next to usage, never enforced).
 LIMIT_KEYS = {"vaani": "callMinutes", "arjun": "dailyLeads"}
 # Which limits apply to which Artha agent (shown next to usage, never enforced).
-LIMIT_AGENTS = {"dailyLeads": ("sales", "team"), "callMinutes": ("calling", "team")}
+LIMIT_AGENTS = {
+    "dailyLeads": ("sales", "team"),
+    "cycleLeads": ("sales", "team"),
+    "callMinutes": ("calling", "team"),
+}
+LIMIT_LABELS = {"dailyLeads": "leads a day", "cycleLeads": "leads per 30 days", "callMinutes": "call minutes per 30 days"}
 MAX_LIMIT = 1000000
 
 
@@ -629,19 +634,38 @@ def my_agents(agent):
 
 
 USAGE_LABELS = {"dailyLeads": "Leads today", "cycleLeads": "Leads this cycle", "callMinutes": "Call minutes"}
-LIMIT_FOR_USAGE = {"dailyLeads": "dailyLeads", "callMinutes": "callMinutes"}  # cycleLeads has no limit
+
+
+def limits_text(limits):
+    """{"dailyLeads": 50} -> "50 leads a day" for lists."""
+    return ", ".join(f"{value} {LIMIT_LABELS.get(key, key)}" for key, value in (limits or {}).items())
 
 
 def usage_rows(usage, limits=None):
-    """Artha usage {limits, used, period} -> [{label, used, limit}] for display."""
+    """Artha usage {limits, caps, used, period} -> [{label, used, limit, pct, reached, resets}] for display.
+
+    limit is what is in force: the lower of our own limit and Artha's cap (Artha stops the work there).
+    """
     usage = usage if isinstance(usage, dict) else {}
     used = usage.get("used") if isinstance(usage.get("used"), dict) else {}
-    if limits is None:  # Padosi's own copy wins: admins edit it here, Artha only displays it too
+    caps = usage.get("caps") if isinstance(usage.get("caps"), dict) else {}
+    period = usage.get("period") if isinstance(usage.get("period"), dict) else {}
+    if limits is None:  # Padosi's own copy wins: admins edit it here and it is sent to Artha
         limits = usage.get("limits") if isinstance(usage.get("limits"), dict) else {}
-    return [
-        {"label": USAGE_LABELS.get(key, key), "used": value, "limit": limits.get(LIMIT_FOR_USAGE.get(key, ""))}
-        for key, value in used.items()
-    ]
+    rows = []
+    for key, value in used.items():
+        value = value if isinstance(value, (int, float)) else 0
+        in_force = [n for n in (limits.get(key), caps.get(key)) if isinstance(n, (int, float))]
+        limit = min(in_force) if in_force else None
+        rows.append({
+            "label": USAGE_LABELS.get(key, key),
+            "used": value,
+            "limit": limit,
+            "pct": None if limit is None else (100 if limit <= 0 else min(100, round(value * 100 / limit))),
+            "reached": limit is not None and value >= limit,
+            "resets": "at midnight" if key == "dailyLeads" else str(period.get("cycleEnd") or "")[:10],
+        })
+    return rows
 
 
 def whatsapp_sessions(raw):
