@@ -541,3 +541,41 @@ class MdrtReviewFixTests(TestCase):
             yesterday = (datetime.date.today() - datetime.timedelta(days=1)).isoformat()
             v.mdrt_dashboard(self.admin("get", "/x/", {"to": yesterday}))
         self.assertEqual(render.call_args[0][2]["total"], 0)
+
+
+class MdrtClaimFreebiesTests(TestCase):
+    """New flow: name, email, branch, language (no mobile); the number arrives with the WhatsApp request."""
+
+    def setUp(self):
+        cache.clear()
+
+    def submit(self, **data):
+        base = {"name": "Kiran Shah", "email": "kiran@example.com", "branch": "88a", "lang": "hi",
+                "current": "BM Club", "target": "MDRT", "avg": 30000}
+        return Client().post("/LIC/MissionMDRT2027/track/", json.dumps(
+            {"t": TOKEN, "step": "done", "action": "submit", "data": {**base, **data}}), content_type="application/json")
+
+    def test_submit_without_mobile_returns_ref_and_saves_language(self):
+        self.assertEqual(self.submit(lang="xx").json()["errors"], {"lang": "Choose a language"})
+        r = self.submit()
+        j = MdrtJourney.objects.get(token=TOKEN)
+        self.assertEqual(r.json()["ref"], "MDRT-%04d" % j.pk)
+        self.assertEqual((j.language, j.branch_code, j.mobile, j.furthest_step), ("hi", "88A", "", "done"))
+
+    def test_bot_links_whatsapp_number_by_ref_once(self):
+        from apps.wa_agent_bot.services.state_machine import process_message
+
+        self.submit()
+        j = MdrtJourney.objects.get(token=TOKEN)
+        first = WaBotSession.objects.create(phone_number="919811122233")
+        reply = process_message(first, f"Namaste, please send my report.\nRef: MDRT-{j.pk:04d}")
+        self.assertIn("MDRT-%04d" % j.pk, reply)
+        j.refresh_from_db()
+        self.assertEqual((j.mobile, j.wa_session_id), ("9811122233", first.pk))
+        self.assertTrue(j.events.filter(action="whatsapp_received").exists())
+        other = WaBotSession.objects.create(phone_number="919800000000")
+        process_message(other, f"Ref: MDRT-{j.pk:04d}")  # forwarded code: first number stays
+        j.refresh_from_db()
+        self.assertEqual(j.mobile, "9811122233")
+        self.assertTrue(j.events.filter(action="whatsapp_other_number").exists())
+        self.assertIsNone(__import__("apps.wa_agent_bot.services.mdrt2027", fromlist=["x"]).claim_from_whatsapp(first, "hello"))

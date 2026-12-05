@@ -324,6 +324,7 @@ class MdrtJourney(models.Model):
     mobile = models.CharField(max_length=15, blank=True, default="", db_index=True)
     email = models.CharField(max_length=190, blank=True, default="")
     branch_code = models.CharField(max_length=30, blank=True, default="")
+    language = models.CharField(max_length=10, blank=True, default="", help_text="Report language the visitor chose (code)")
     current_club = models.CharField(max_length=60, blank=True, default="")
     target_club = models.CharField(max_length=60, blank=True, default="")
     intl_target = models.CharField(max_length=10, blank=True, default="")

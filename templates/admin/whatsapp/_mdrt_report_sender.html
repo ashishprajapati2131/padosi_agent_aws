@@ -1,8 +1,8 @@
 {% load static %}
-{# Builds the 70-page Mission 2027 report in this browser (so Indian scripts are shaped correctly), then uploads it to be sent. #}
+{# Builds the 121-page Mission 2027 playbook and client calendar in this browser (so Indian scripts are shaped correctly), then uploads it to be sent. #}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" integrity="sha512-qZvrmS2ekKPF2mSznTQsxqPgnpkI4DNTlrdUmTzrDgektczlKNRRhy5X5AAOnx5S09ydFYWWNSfcEqDTTHgtNA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" integrity="sha512-ZDSPMa/JM1D+7kdg2x3BsruQ6T/JpJo3jWDWkCZsP+5yVyp1KfESqLI+7RqB5k24F7p2cV7i2YHh/890y6P6Sw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
-<script src="{% static 'js/mdrt_report_kit.js' %}"></script>
+<script src="{% static 'js/mdrt_playbook_kit.js' %}"></script>
 <script>
 window.MdrtSender = (() => {
   const CSRF = '{{ csrf_token }}';
@@ -46,7 +46,7 @@ window.MdrtSender = (() => {
     if (lang !== 'en') {
       addFont(lang);
       step && step('Translating…');
-      const keys = MdrtReportKit.collect(Object.assign({}, input, {lang: 'en'}));
+      const keys = MdrtPlaybookKit.collect(input);  // only what the kit's own translations lack
       const known = dicts[lang] || {}, missing = keys.filter(k => !(k in known));
       /* small groups: the first time a language is used each text is translated by the AI service (~5 s per 40),
          so one big request could outlive the web server's time limit; later runs come from the saved translations */
@@ -58,22 +58,24 @@ window.MdrtSender = (() => {
       dicts[lang] = known;
       input.dict = dicts[lang];
     }
-    step && step('Building 70 pages…');
-    const blob = await MdrtReportKit.build(input);
-    return {blob, input};
+    step && step('Building 121-page playbook…');
+    const blob = await MdrtPlaybookKit.build(input);
+    step && step('Building client calendar…');
+    const calendar = await MdrtPlaybookKit.calendar(input);
+    return {blob, calendar, input};
   }
   async function send(id, lang, whatsapp, email, step) {
-    const {blob} = await build(id, lang, step);
+    const {blob, calendar} = await build(id, lang, step);
     step && step('Sending…');
     const fd = new FormData();
-    fd.append('pdf', blob, 'report.pdf'); fd.append('lang', lang);
+    fd.append('pdf', blob, 'report.pdf'); fd.append('calendar', calendar, 'calendar.pdf'); fd.append('lang', lang);
     fd.append('whatsapp', whatsapp ? '1' : '0'); fd.append('email', email ? '1' : '0');
     const j = await json(URLS.send(id), {method: 'POST', headers: {'X-CSRFToken': CSRF}, body: fd});
     return j.result;
   }
   async function preview(id, lang, step) {
     const {blob} = await build(id, lang, step);
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `Mission2027_Report_${id}_${lang}.pdf`;
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `Mission2027_Playbook_${id}_${lang}.pdf`;
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   }
   return {build, send, preview};

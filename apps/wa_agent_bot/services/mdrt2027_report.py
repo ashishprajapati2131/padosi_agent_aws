@@ -1,6 +1,6 @@
-"""The 70-page Mission 2027 report: data for the admin-side generator, its translations, the sales QR, sending.
+"""The Mission 2027 playbook (121 pages) and client calendar: data for the admin-side generator, its translations, the sales QR, sending.
 
-The PDF itself is drawn in the admin's browser (static/js/mdrt_report_kit.js) because only the browser shapes
+The PDF itself is drawn in the admin's browser (static/js/mdrt_playbook_kit.js) because only the browser shapes
 Indian scripts correctly; the server supplies the data and translations, then sends the uploaded PDF.
 """
 
@@ -223,7 +223,7 @@ def save_pdf(journey, upload, lang):
     return path
 
 
-def send(journey, path, lang, whatsapp=True, email=True):
+def send(journey, path, lang, whatsapp=True, email=True, calendar_path=None):
     """Send the saved report; returns {"whatsapp": "sent"/error/None, "email": ...} and records it on the journey."""
     from apps.agents.services.brevo import email_service
     from apps.wa_agent_bot.services.message_sender import send_document_message
@@ -246,6 +246,12 @@ def send(journey, path, lang, whatsapp=True, email=True):
             result["whatsapp"] = (
                 "sent" if r.get("success") else (r.get("error") or "failed")[:200]
             )
+            if calendar_path and r.get("success"):
+                c = send_document_message("91" + journey.mobile, calendar_path,
+                                          f"Mission2027_Client_Calendar_{re.sub(r'[^A-Za-z0-9]+', '_', first)}.pdf",
+                                          category="mdrt2027")
+                if not c.get("success"):
+                    result["whatsapp"] = "sent (calendar failed)"
     if email:
         if not mdrt2027.EMAIL_RE.match(journey.email or ""):
             result["email"] = "No valid email"
@@ -271,6 +277,7 @@ def send(journey, path, lang, whatsapp=True, email=True):
             "mail": result["email"]
             or "-",  # not "email": that key is kept out of the event log
             "file": os.path.basename(path),
+            "calendar": os.path.basename(calendar_path) if calendar_path else "-",
         },
         admin=True,
     )

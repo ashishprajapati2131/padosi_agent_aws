@@ -56,7 +56,7 @@ INTL = ("", "MDRT", "COT", "TOT")
 
 DEFAULTS = {
     "enabled": True,
-    "callback_number": "",  # empty → LIAFI sales number
+    "callback_number": "919898555437",  # the "Claim all Freebies" WhatsApp number; should be the bot's number
     "stall": "",  # where the event stall is, printed on the visitor's stall pass
     "plans": [
         {
@@ -109,7 +109,7 @@ def get_config():
     cfg = copy.deepcopy(DEFAULTS)
     if isinstance(saved, dict):
         cfg["enabled"] = saved.get("enabled", True) is not False
-        cfg["callback_number"] = str(saved.get("callback_number") or "")[:15]
+        cfg["callback_number"] = str(saved.get("callback_number") or cfg["callback_number"])[:15]  # empty → default
         cfg["stall"] = str(saved.get("stall") or "")[:120]
         by_key = {
             p.get("key"): p for p in saved.get("plans") or [] if isinstance(p, dict)
@@ -228,8 +228,9 @@ ANSWER_FIELDS = ("current_club", "target_club", "intl_target", "avg_fyp", "missi
 
 
 BRANCH_RE = re.compile(r"^[A-Za-z0-9 /-]{2,30}$")
-FIELD_TARGETS = {"name": "name", "mobile": "mobile", "email": "email", "branch": "branch_code"}
+FIELD_TARGETS = {"name": "name", "mobile": "mobile", "email": "email", "branch": "branch_code", "lang": "language"}
 FIELD_CHECKS = {
+    "lang": lambda v: v in _lang_codes(),
     "name": lambda v: 2 <= len(v) <= 120,
     "mobile": lambda v: bool(MOBILE_RE.match(v)),
     "email": lambda v: len(v) <= 190 and bool(EMAIL_RE.match(v)),
@@ -242,12 +243,34 @@ FIELD_ERRORS = {
     "mobile": "Enter a valid 10-digit mobile number",
     "email": "Enter a valid email",
     "branch": "Enter your branch code",
+    "lang": "Choose a language",
 }
 
 
-def contact_errors(name, mobile, email, branch):
-    values = {"name": name, "mobile": mobile, "email": email, "branch": branch}
-    return {f: FIELD_ERRORS[f] for f, ok in FIELD_CHECKS.items() if not ok(values[f])}
+def _lang_codes():
+    from apps.home.services.message_languages import LANGUAGE_CODES
+
+    return LANGUAGE_CODES
+
+
+def ref_code(journey):
+    """Short code in the visitor's WhatsApp request; the bot links their number to the journey by it."""
+    return "MDRT-%04d" % journey.pk
+
+
+REF_RE = re.compile(r"\bMDRT-(\d{1,8})\b", re.IGNORECASE)
+
+
+def contact_errors(name, mobile, email, branch, lang=None):
+    """Mobile is optional (the Claim Freebies form has none: the number arrives with their WhatsApp
+    message); language is checked only when the form sends one."""
+    values = {"name": name, "mobile": mobile, "email": email, "branch": branch, "lang": lang}
+    skip = set()
+    if not mobile:
+        skip.add("mobile")
+    if lang is None:
+        skip.add("lang")
+    return {f: FIELD_ERRORS[f] for f, ok in FIELD_CHECKS.items() if f not in skip and not ok(values[f])}
 
 
 # Club targets (FYC is 25% of FYP when FYP is not stated).
@@ -318,12 +341,15 @@ def record(journey, step, action, data, admin=False):
         fields.add("plan_price")
     if action == "submit":
         journey.name = str(data.get("name", ""))[:120]
-        journey.mobile = str(data.get("mobile", ""))[:15]
+        if data.get("mobile"):  # keep a number already linked from their WhatsApp message
+            journey.mobile = str(data["mobile"])[:15]
         journey.email = str(data.get("email", ""))[:190]
         journey.branch_code = str(data.get("branch", ""))[:30]
+        if data.get("lang"):
+            journey.language = str(data["lang"])[:10]
         journey.furthest_step = journey.last_step = "done"
         journey.submitted_at = journey.submitted_at or datetime.datetime.now()
-        fields.update(("name", "mobile", "email", "branch_code", "furthest_step", "submitted_at"))
+        fields.update(("name", "mobile", "email", "branch_code", "language", "furthest_step", "submitted_at"))
     elif action == "field" and not journey.submitted_at:
         # A form field the visitor filled but has not submitted yet: keep it only when it is valid.
         field, value = data.get("field"), str(data.get("value", "")).strip()
@@ -365,3 +391,27 @@ def prune_abandoned():
         deleted += len(ids)
         for pk in ids:  # an admin may have sent a report before the visitor submitted
             shutil.rmtree(report_folder(pk), ignore_errors=True)
+
+
+def claim_from_whatsapp(session, text):
+    """A "Claim all Freebies" request sent from the page (carries 'Ref: MDRT-0042'): link the sender's
+    WhatsApp number to that visitor's form and return the bot's reply; None when it is not such a message."""
+    from apps.wa_agent_bot.models import MdrtJourney
+
+    match = REF_RE.search(text or "")
+    if not match:
+        return None
+    journey = MdrtJourney.objects.filter(pk=int(match.group(1))).exclude(submitted_at=None).first()
+    if journey is None:
+        return None
+    phone = "".join(c for c in session.phone_number if c.isdigit())[-10:]
+    if journey.mobile and journey.mobile != phone:
+        # Someone else sent this code (e.g. a forwarded message): keep the first number, note it for admin.
+        record(journey, "done", "whatsapp_other_number", {}, admin=True)
+    else:
+        journey.mobile, journey.wa_session = phone, session
+        journey.save(update_fields=["mobile", "wa_session", "updated_at"])
+        record(journey, "done", "whatsapp_received", {}, admin=True)
+    first = (journey.name or "").split(" ")[0] or "there"
+    return (f"Thank you {first}! 🙏\n\nYour Mission 2027 freebies request ({ref_code(journey)}) is received.\n\n"
+            f"📍 Collect your full report at the PadosiAgent stall. We will also send it to you here on WhatsApp.")

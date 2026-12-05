@@ -296,6 +296,13 @@ def process_message(session, user_text):
     session.drop_missing_agent()
     current_state = session.state
 
+    # Mission MDRT 2027 "Claim all Freebies" request from /LIC/MissionMDRT2027: link this number to the form.
+    from .mdrt2027 import claim_from_whatsapp
+
+    mdrt_reply = claim_from_whatsapp(session, text)
+    if mdrt_reply:
+        return mdrt_reply
+
     # ── Deliver pending credentials if previous WhatsApp send had failed ──
     if session.is_logged_in and session.agent:
         reg_data = session.registration_data or {}

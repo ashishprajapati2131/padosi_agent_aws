@@ -38,6 +38,8 @@
             <div class="m-row"><span>Mobile</span><b>{{ j.mobile|default:"—" }}</b></div>
             <div class="m-row"><span>Email</span><b>{{ j.email|default:"—" }}</b></div>
             <div class="m-row"><span>Branch code</span><b>{{ j.branch_code|default:"—" }}</b></div>
+            <div class="m-row"><span>Report language</span><b>{{ j.language|default:"—" }}</b></div>
+            <div class="m-row"><span>Request code</span><b>MDRT-{{ j.pk|stringformat:"04d" }}</b></div>
             <div class="m-row"><span>Source</span><b>{{ j.source|default:"direct" }}{% if j.wa_session %} · <a href="{% url 'admin_wa_sessions_list' %}?q={{ j.wa_session.phone_number }}">WhatsApp chat</a>{% endif %}</b></div>
             <div class="m-row"><span>Started</span><b>{{ j.created_at|date:"d M Y, H:i" }}</b></div>
             <div class="m-row"><span>Last activity</span><b>{{ j.updated_at|date:"d M Y, H:i" }}</b></div>
@@ -68,9 +70,9 @@
 
         {% if j.submitted_at %}
         <div class="card border-0 shadow-sm rounded-4 mt-3"><div class="card-body p-3">
-            <h6 class="fw-bold mb-1"><i class="fa-solid fa-file-pdf text-danger me-1"></i> Send 70-page report</h6>
+            <h6 class="fw-bold mb-1"><i class="fa-solid fa-file-pdf text-danger me-1"></i> Send 121-page playbook + calendar</h6>
             <p class="small text-muted mb-2">Built in this browser in the language you pick, then sent as a PDF. Keep this tab open until it says Sent.</p>
-            <select class="form-select form-select-sm mb-2" id="rpLang">{% for code, name, native in report_langs %}<option value="{{ code }}"{% if code == 'gu' %} selected{% endif %}>{{ name }}{% if code != 'en' %} · {{ native }}{% endif %}</option>{% endfor %}</select>
+            <select class="form-select form-select-sm mb-2" id="rpLang">{% for code, name, native in report_langs %}<option value="{{ code }}"{% if code == j.language|default:'en' %} selected{% endif %}>{{ name }}{% if code != 'en' %} · {{ native }}{% endif %}</option>{% endfor %}</select>
             <div class="d-flex gap-3 mb-2 small">
                 <label><input type="checkbox" id="rpWa" {% if j.mobile %}checked{% endif %}> WhatsApp ({{ j.mobile|default:"no number" }})</label>
                 <label><input type="checkbox" id="rpEm" {% if j.email %}checked{% endif %}> Email</label>

@@ -84,10 +84,11 @@ def mission_track(request):
         mobile = "".join(c for c in str(data.get("mobile", "")) if c.isdigit())[-10:]
         email = str(data.get("email", "")).strip()
         branch = str(data.get("branch", "")).strip().upper()
-        errors = mdrt2027.contact_errors(name, mobile, email, branch)
+        lang = str(data["lang"]).strip() if "lang" in data else None
+        errors = mdrt2027.contact_errors(name, mobile, email, branch, lang)
         if errors:
             return JsonResponse({"ok": False, "errors": errors}, status=400)
-        data = {**data, "name": name, "mobile": mobile, "email": email, "branch": branch}
+        data = {**data, "name": name, "mobile": mobile, "email": email, "branch": branch, "lang": lang or ""}
 
     journey = MdrtJourney.objects.filter(token=token).first()
     if journey is None:
@@ -111,7 +112,8 @@ def mission_track(request):
     except Exception:
         logger.exception("MDRT 2027 tracking failed")
         return JsonResponse({"ok": False}, status=500)
-    return JsonResponse({"ok": True})
+    # The page puts this code in the WhatsApp request; the bot links the sender's number by it.
+    return JsonResponse({"ok": True, "ref": mdrt2027.ref_code(journey)} if action == "submit" else {"ok": True})
 
 
 def mission_report(request):

@@ -15,7 +15,7 @@ from apps.admin_panel.models import AdminActivityLog
 from apps.admin_panel.parsing import parse_int
 from apps.admin_panel.services.spreadsheet_safety import streaming_csv_response
 from apps.admin_panel.views.dashboard import _get_admin_from_session
-from apps.home.services.message_languages import LANGUAGES
+from apps.home.services.message_languages import LANGUAGE_NAMES, LANGUAGES
 from apps.wa_agent_bot.models import MdrtJourney
 from apps.wa_agent_bot.services import mdrt2027
 
@@ -84,6 +84,7 @@ def mdrt_dashboard(request):
         submitted=Count("submitted_at"),
         pipeline=Sum("plan_price", filter=Q(submitted_at__isnull=False)),
         whatsapp=Count("id", filter=Q(source="whatsapp")),
+        wa_received=Count("id", filter=Q(events__action="whatsapp_received"), distinct=True),
         **{f"step_{key}": Count("id", filter=_reached(key)) for key in STEP_KEYS},
         # missing is a JSON list of names from mdrt2027.MISSING; the quotes stop one name matching inside another
         **{f"gap_{i}": Count("id", filter=Q(missing__icontains=json.dumps(m))) for i, m in enumerate(mdrt2027.MISSING)},
@@ -146,6 +147,8 @@ def mdrt_dashboard(request):
         "submitted": stats["submitted"],
         "pipeline": stats["pipeline"] or 0,
         "whatsapp": stats["whatsapp"],
+        "wa_received": stats["wa_received"],
+        "by_language": [{**r, "label": LANGUAGE_NAMES.get(r["label"], r["label"])} for r in _counts(qs, "language")],
         "conv": round(stats["submitted"] * 100 / total, 1) if total else 0,
         "funnel": funnel,
         "by_target": _counts(qs, "target_club"),
@@ -236,6 +239,7 @@ def mdrt_export(request):
         "Mobile",
         "Email",
         "Branch code",
+        "Language",
         "Current club",
         "Target club",
         "International",
@@ -262,6 +266,7 @@ def mdrt_export(request):
             j.mobile,
             j.email,
             j.branch_code,
+            j.language,
             j.current_club,
             j.target_club,
             j.intl_target,
@@ -313,7 +318,7 @@ def mdrt_settings(request):
     return redirect("admin_wa_mdrt2027")
 
 
-# ── 70-page report: the admin's browser draws it (static/js/mdrt_report_kit.js), the server translates and sends ──
+# ── 121-page playbook + client calendar: the admin's browser draws them (static/js/mdrt_playbook_kit.js), the server translates and sends ──
 def _json_admin(request):
     if not _get_admin_from_session(request):
         return JsonResponse({"ok": False, "error": "Login again"}, status=401)
@@ -377,8 +382,14 @@ def mdrt_report_send(request, journey_id):
         path = rep.save_pdf(journey, upload, lang)
     except ValueError as e:
         return JsonResponse({"ok": False, "error": str(e)}, status=400)
+    calendar_path = None
+    if request.FILES.get("calendar"):
+        try:
+            calendar_path = rep.save_pdf(journey, request.FILES["calendar"], lang + "-calendar")
+        except ValueError as e:
+            return JsonResponse({"ok": False, "error": "Calendar: " + str(e)}, status=400)
     result = rep.send(journey, path, lang, whatsapp=request.POST.get("whatsapp") == "1",
-                      email=request.POST.get("email") == "1")
+                      email=request.POST.get("email") == "1", calendar_path=calendar_path)
     AdminActivityLog.log("mdrt2027_report_sent", "MdrtJourney", journey.pk, details=f"{lang} {result}"[:200],
                          request=request)
     return JsonResponse({"ok": True, "result": result})
