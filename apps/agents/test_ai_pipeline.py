@@ -5,14 +5,14 @@ The Artha client is always mocked. The Artha customer must always be the logged-
 
 import datetime
 import json
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from apps.agents.models import ArthaAgentHire, ArthaCustomerLink
-from apps.agents.services.artha_client import ArthaError
+from apps.agents.services.artha_client import ArthaError, new_hire_key
 from apps.agents.services.artha_keys import agent_key, seal, unseal
 from apps.agents.test_ai_agents import _make_agent
 from apps.agents.views.ai_pipeline import clean_settings
@@ -22,6 +22,7 @@ PAID = "apps.agents.middleware.agent_can_access_dashboard"
 CUSTOMER = "11111111-1111-1111-1111-111111111111"
 OTHER_CUSTOMER = "22222222-2222-2222-2222-222222222222"
 LEAD = "33333333-3333-3333-3333-333333333333"
+HIRE_ID = "44444444-4444-4444-4444-444444444444"
 PIPELINE = {"autopilot": True, "leads": [], "totalLeads": 0}
 
 
@@ -238,6 +239,13 @@ class AgentKeyTests(_ArjunBase):
             self.assertEqual(agent_key(self.agent, ("sales",)), "fresh")
             self.assertEqual(agent_key(self.agent, ("sales",)), "fresh")
         fresh.assert_called_once_with(hire.artha_hire_id)
+
+    def test_a_fresh_key_is_asked_for_on_the_partner_route(self):
+        reply = Mock(status_code=201, json=Mock(return_value={"apiKey": "fresh"}))
+        config = {"base_url": "https://artha.test/api", "partner_key": "partner"}
+        with patch(f"{CLIENT}.get_config", return_value=config), patch(f"{CLIENT}._http.request", return_value=reply) as call:
+            self.assertEqual(new_hire_key(HIRE_ID), {"apiKey": "fresh"})
+        self.assertEqual(call.call_args[0][:2], ("POST", f"https://artha.test/api/ai-workforce/partner/hires/{HIRE_ID}/key"))
 
     def test_no_key_without_a_running_hire_of_that_agent(self):
         self.hire(agent_id="social", key="x")

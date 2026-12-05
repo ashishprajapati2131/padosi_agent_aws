@@ -330,7 +330,7 @@ def renew_hire(hire_id, days=None):
 
 def new_hire_key(hire_id):
     """A new API key for a running hire; the old key stops working. Returns {hireId, apiKey}."""
-    return _request("POST", f"hires/{hire_id}/key")
+    return _request("POST", f"partner/hires/{hire_id}/key")
 
 
 def stop_hire(hire_id):
