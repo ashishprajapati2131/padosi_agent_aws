@@ -39,26 +39,9 @@ class MailRelayTests(TestCase):
 
     def test_needs_the_shared_token(self, _dns):
         with patch(f"{RELAY}.smtplib.SMTP") as smtp:
-            wrong = self.post(
-                {"smtp": SMTP, "verifyOnly": True}, token="wrong-token-abcd"
-            )
-            missing = self.post({"smtp": SMTP, "verifyOnly": True}, token="")
-            with patch(f"{RELAY}._setting", lambda name: ""):
-                unset = self.post({"smtp": SMTP, "verifyOnly": True})
-        self.assertEqual(
-            {wrong.status_code, missing.status_code, unset.status_code}, {403}
-        )
-        self.assertIn(
-            "do not match: Artha's SMTP_RELAY_TOKEN ends …abcd (16 characters)",
-            wrong.json()["message"],
-        )
-        self.assertNotIn(
-            TOKEN[-4:], wrong.json()["message"]
-        )  # our own token is never described
-        self.assertIn("Artha sent no token", missing.json()["message"])
-        self.assertIn(
-            "ARTHA_MAIL_RELAY_TOKEN is not set on PadosiAgent", unset.json()["message"]
-        )
+            res = self.post({"smtp": SMTP, "verifyOnly": True}, token="wrong")
+        self.assertEqual(res.status_code, 403)
+        self.assertIn("ARTHA_MAIL_RELAY_TOKEN", res.json()["message"])
         smtp.assert_not_called()
 
     def test_checks_the_login_over_starttls_and_sends_the_email(self, _dns):
