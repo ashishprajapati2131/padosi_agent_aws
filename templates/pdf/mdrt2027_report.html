@@ -3,64 +3,77 @@
 <head>
 <meta charset="utf-8">
 <style>
-  @page { size: A4; margin: 14mm 14mm 12mm 14mm; }
+  @page { size: A4; margin: 13mm 14mm 11mm 14mm; }
   body { font-family: Helvetica; font-size: 9.5pt; color: #0c2340; }
-  h1 { font-size: 19pt; margin: 0; color: #0c2340; }
-  h2 { font-size: 11pt; margin: 12pt 0 5pt 0; color: #0f4c99; }
+  h1 { font-size: 18pt; margin: 0; color: #0a2a5c; }
+  h2 { font-size: 10.5pt; margin: 10pt 0 4pt 0; color: #0b3f87; }
   .muted { color: #5b6b82; }
   table { width: 100%; border-collapse: collapse; }
-  .kpi td { border: 1px solid #e3e9f1; padding: 7pt 8pt; vertical-align: top; }
+  .kpi td { border: 1px solid #e3e9f1; padding: 6pt 8pt; vertical-align: top; }
   .kpi small { color: #5b6b82; font-size: 8pt; }
   .kpi b { font-size: 13pt; }
-  .grid td, .grid th { border: 1px solid #e3e9f1; padding: 4pt 3pt; text-align: center; font-size: 8.5pt; }
+  .grid td, .grid th { border: 1px solid #e3e9f1; padding: 3.5pt 2pt; text-align: center; font-size: 8.5pt; }
   .grid th { background: #f4f7fb; color: #5b6b82; font-weight: bold; }
-  .sprint { background: #e8f3f0; color: #196e5d; font-weight: bold; }
-  .daily td { padding: 4pt 6pt; border-bottom: 1px solid #e3e9f1; }
-  .stall { background: #0f4c99; color: #ffffff; padding: 12pt 14pt; margin-top: 14pt; }
-  .stall b { font-size: 13pt; }
-  .foot { font-size: 7.5pt; color: #5b6b82; margin-top: 10pt; }
+  .peak { background: #eaf4ee; color: #11603b; font-weight: bold; }
+  .daily td, .daily th { padding: 3.5pt 6pt; border-bottom: 1px solid #e3e9f1; text-align: right; }
+  .daily th { color: #5b6b82; font-size: 8.5pt; }
+  .daily td.l, .daily th.l { text-align: left; }
+  .box { border: 1.2pt solid #d9a23a; padding: 8pt 10pt; height: 92pt; }
+  .gold { color: #8a5d0c; }
+  .foot { font-size: 7.5pt; color: #5b6b82; margin-top: 8pt; }
 </style>
 </head>
 <body>
 <table>
   <tr>
     <td style="width:55%"><img src="{{ logo_src }}" width="150" height="45"></td>
-    <td style="text-align:right" class="muted">Mission MDRT 2027 · 1-page summary<br>{% now "d M Y" %}</td>
+    <td style="text-align:right" class="muted">Mission MDRT 2027 · Goals &amp; Achievements<br>{% now "d M Y" %}</td>
   </tr>
 </table>
-<table style="margin:6pt 0 10pt 0"><tr><td style="border-bottom:2.5pt solid #196e5d;font-size:2pt">&nbsp;</td></tr></table>
+<table style="margin:5pt 0 8pt 0"><tr><td style="border-bottom:2.5pt solid #d9a23a;font-size:2pt">&nbsp;</td></tr></table>
 
-<h1>{{ j.target_club }}{% if j.intl_target %} + {{ j.intl_target }}{% endif %} in 2027</h1>
-<p class="muted" style="margin:3pt 0 0 0">{{ j.name }} · Branch {{ j.branch_code }} · {{ j.current_club|default:"No club yet" }} to {{ j.target_club }}</p>
+<h1>{{ j.name|default:"Agent" }} · {{ j.target_club }}{% if j.intl_target %} + {{ j.intl_target }}{% endif %} in 2027</h1>
+<p class="muted" style="margin:3pt 0 0 0">Branch {{ j.branch_code|default:"-" }} · {{ j.current_club|default:"No club yet" }} to {{ j.target_club }}{% if j.mobile %} · +91 {{ j.mobile }}{% endif %} · Ref MDRT-{{ j.pk|stringformat:"04d" }}</p>
 
-<h2>Your targets</h2>
+<h2>Goals for 2027</h2>
 <table class="kpi">
   <tr>
-    <td><small>Customers in 2027</small><br><b style="color:#196e5d">{{ need }}</b></td>
-    <td><small>Per month</small><br><b>{{ per_month }}</b></td>
-    <td><small>Per working day</small><br><b>{{ per_day }}</b></td>
+    <td><small>Families to protect</small><br><b style="color:#11603b">{{ need }}</b></td>
+    <td><small>Peak month</small><br><b>{{ peak_month }}</b></td>
+    <td><small>Regular month</small><br><b>{{ regular_month }}</b></td>
     <td><small>FYP target</small><br><b>{{ goal_fyp }}</b></td>
-    <td><small>Avg FYP per customer</small><br><b>{{ avg }}</b></td>
+    <td><small>Avg FYP / customer</small><br><b>{{ avg }}</b></td>
   </tr>
 </table>
 
-<h2>Month by month (Jan–Mar sprint: {{ sprint }} customers = 50%)</h2>
+<h2>Seasons</h2>
+<table class="kpi">
+  <tr>{% for label, n in seasons %}<td><small>{{ label }}</small><br><b>{{ n }}</b> <span class="muted">customers</span></td>{% endfor %}</tr>
+</table>
+
+<h2>Month by month</h2>
 <table class="grid">
   <tr><th style="width:13%">Month</th>{% for m in months %}<th>{{ m.name }}</th>{% endfor %}</tr>
-  <tr><th>Customers</th>{% for m in months %}<td{% if forloop.counter <= 3 %} class="sprint"{% endif %}>{{ m.customers }}</td>{% endfor %}</tr>
+  <tr><th>Customers</th>{% for m in months %}<td{% if m.peak %} class="peak"{% endif %}>{{ m.customers }}</td>{% endfor %}</tr>
   <tr><th>Done</th>{% for m in months %}<td>{{ m.done }}%</td>{% endfor %}</tr>
 </table>
 
-<h2>Every working day</h2>
-<table class="daily">
-  {% for label, n in daily %}<tr><td>{{ label }}</td><td style="text-align:right"><b>{{ n }}</b></td></tr>{% endfor %}
-</table>
+<table style="margin-top:6pt"><tr>
+  <td style="width:55%;vertical-align:top;padding-right:10pt">
+    <h2>Every working day</h2>
+    <table class="daily">
+      <tr><th class="l">Activity</th><th>Peak day</th><th>Regular day</th></tr>
+      {% for label, p, r in daily %}<tr><td class="l">{{ label }}</td><td><b>{{ p }}</b></td><td>{{ r }}</td></tr>{% endfor %}
+    </table>
+  </td>
+  <td style="vertical-align:top">
+    <h2>What's missing today</h2>
+    {% for m in missing %}<p style="margin:0 0 2pt 0">• {{ m }}</p>{% empty %}<p class="muted">Nothing selected.</p>{% endfor %}
+  </td>
+</tr></table>
 
-<div class="stall">
-  <b>Collect your full report from the PadosiAgent stall</b><br>
-  Roadmap · Frameworks · Tools · Daily activity plan · Club rules
-  <br><br><b style="font-size:10pt">{{ stall|default:"Visit PadosiAgent Stall" }}</b>
-</div>
+<h2>Achievements &amp; notes <span class="muted" style="font-size:8pt;font-weight:normal">(filled in at the PadosiAgent stall)</span></h2>
+<div class="box">&nbsp;</div>
 
 <p class="foot">PadosiAgent is independent and not affiliated with LIC. Figures are for planning only; FYC is taken as 25% of FYP. Check the latest circular for final club rules.</p>
 </body>

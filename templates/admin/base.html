@@ -227,6 +227,9 @@
                 <i class="fa-brands fa-whatsapp text-success"></i> WhatsApp &amp; OpenWA
                 <span class="badge bg-success ms-auto" style="font-size: 10px;">Hub</span>
             </a>{% endif %}
+            {% if 'admin_wa_dashboard' in nav_open %}<a href="{% url 'admin_wa_mdrt2027_desk' %}" class="menu-item {% if '/mdrt-2027/desk/' in request.path %}active{% endif %}">
+                <i class="fa-solid fa-store text-warning"></i> MDRT 2027 Stall Desk
+            </a>{% endif %}
             {% endif %}
 
             <!-- Content Control -->

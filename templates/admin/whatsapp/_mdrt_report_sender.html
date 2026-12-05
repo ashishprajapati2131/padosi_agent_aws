@@ -1,4 +1,4 @@
-{% load static %}
+{% load static json_tags %}
 {# Builds the 121-page Mission 2027 playbook and client calendar in this browser (so Indian scripts are shaped correctly), then uploads it to be sent. #}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" integrity="sha512-qZvrmS2ekKPF2mSznTQsxqPgnpkI4DNTlrdUmTzrDgektczlKNRRhy5X5AAOnx5S09ydFYWWNSfcEqDTTHgtNA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js" integrity="sha512-ZDSPMa/JM1D+7kdg2x3BsruQ6T/JpJo3jWDWkCZsP+5yVyp1KfESqLI+7RqB5k24F7p2cV7i2YHh/890y6P6Sw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
@@ -12,6 +12,7 @@ window.MdrtSender = (() => {
     i18n: `{% url 'admin_wa_mdrt2027_report_i18n' %}`,
   };
   const FONT = {gu:'Noto Sans Gujarati',hi:'Noto Sans Devanagari',mr:'Noto Sans Devanagari',ne:'Noto Sans Devanagari',sa:'Noto Sans Devanagari',kok:'Noto Sans Devanagari',mai:'Noto Sans Devanagari',doi:'Noto Sans Devanagari',brx:'Noto Sans Devanagari',bn:'Noto Sans Bengali',as:'Noto Sans Bengali',mni:'Noto Sans Bengali',ta:'Noto Sans Tamil',te:'Noto Sans Telugu',kn:'Noto Sans Kannada',ml:'Noto Sans Malayalam',pa:'Noto Sans Gurmukhi',or:'Noto Sans Oriya',ur:'Noto Naskh Arabic',ks:'Noto Naskh Arabic',sd:'Noto Naskh Arabic',sat:'Noto Sans Ol Chiki'};
+  const LANG_NAMES = {{ report_lang_names|safe_json }};
   const loadedFonts = new Set();
   function addFont(lang) {
     const fam = FONT[lang]; if (!fam || loadedFonts.has(fam)) return;
@@ -35,46 +36,60 @@ window.MdrtSender = (() => {
     return j;
   }
   const dicts = {};
-  /* build(id, lang) → {blob, input}; step(text) reports progress */
-  async function build(id, lang, step) {
-    step && step('Loading details…');
+  /* build(id, lang, step, opts) → {blob (chosen language), blobEn (English, when lang isn't English), calendar?, input}.
+     step(text, percent) reports progress. opts.english (default true): also build the English playbook;
+     opts.calendar: also build the client calendar (chosen language). */
+  async function build(id, lang, step, opts) {
+    opts = Object.assign({english: true, calendar: false}, opts || {});
+    const say = (t, p) => step && step(t, p);
+    say('Loading details…', 5);
     const {input} = await json(URLS.data(id));
-    input.lang = lang;
     input.logo = await jpeg(`{% static 'img/logo-400.webp' %}`);
     input.pin = await jpeg(`{% static 'img/padosi-pin.jpg' %}`);
+    const out = {input};
+    if (opts.english && lang !== 'en') {
+      say('Building English playbook (121 pages)…', 15);
+      out.blobEn = await MdrtPlaybookKit.build(Object.assign({}, input, {lang: 'en', dict: {}}));
+    }
+    input.lang = lang;
     input.dict = {};
     if (lang !== 'en') {
       addFont(lang);
-      step && step('Translating…');
+      say('Translating…', 35);
       const keys = MdrtPlaybookKit.collect(input);  // only what the kit's own translations lack
       const known = dicts[lang] || {}, missing = keys.filter(k => !(k in known));
       /* small groups: the first time a language is used each text is translated by the AI service (~5 s per 40),
          so one big request could outlive the web server's time limit; later runs come from the saved translations */
       for (let i = 0; i < missing.length; i += 80) {
-        step && step(`Translating… ${Math.min(i + 80, missing.length)}/${missing.length}`);
+        say(`Translating… ${Math.min(i + 80, missing.length)}/${missing.length}`, 35 + Math.round(15 * i / missing.length));
         const j = await json(URLS.i18n, {method: 'POST', headers: {'Content-Type': 'application/json', 'X-CSRFToken': CSRF}, body: JSON.stringify({lang, keys: missing.slice(i, i + 80)})});
         Object.assign(known, j.dict);
       }
       dicts[lang] = known;
       input.dict = dicts[lang];
     }
-    step && step('Building 121-page playbook…');
-    const blob = await MdrtPlaybookKit.build(input);
-    step && step('Building client calendar…');
-    const calendar = await MdrtPlaybookKit.calendar(input);
-    return {blob, calendar, input};
+    say(lang === 'en' ? 'Building playbook (121 pages)…' : `Building ${LANG_NAMES[lang] || lang} playbook (121 pages)…`, 55);
+    out.blob = await MdrtPlaybookKit.build(input);
+    if (opts.calendar) {
+      say('Building client calendar…', 75);
+      out.calendar = await MdrtPlaybookKit.calendar(input);
+    }
+    return out;
   }
-  async function send(id, lang, whatsapp, email, step) {
-    const {blob, calendar} = await build(id, lang, step);
-    step && step('Sending…');
+  async function send(id, lang, whatsapp, email, step, opts) {
+    const r = await build(id, lang, step, opts);
+    step && step('Sending on WhatsApp / email…', 88);
     const fd = new FormData();
-    fd.append('pdf', blob, 'report.pdf'); fd.append('calendar', calendar, 'calendar.pdf'); fd.append('lang', lang);
+    fd.append('pdf', r.blob, 'report.pdf'); fd.append('lang', lang);
+    if (r.blobEn) fd.append('pdf_en', r.blobEn, 'report_en.pdf');
+    if (r.calendar) fd.append('calendar', r.calendar, 'calendar.pdf');
     fd.append('whatsapp', whatsapp ? '1' : '0'); fd.append('email', email ? '1' : '0');
     const j = await json(URLS.send(id), {method: 'POST', headers: {'X-CSRFToken': CSRF}, body: fd});
+    step && step('Done', 100);
     return j.result;
   }
   async function preview(id, lang, step) {
-    const {blob} = await build(id, lang, step);
+    const {blob} = await build(id, lang, step, {english: false});
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `Mission2027_Playbook_${id}_${lang}.pdf`;
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   }

@@ -3,7 +3,7 @@ from django.urls import path
 
 from ..views.mdrt2027_admin import (
     mdrt_dashboard, mdrt_detail, mdrt_export, mdrt_report_data, mdrt_report_i18n, mdrt_report_queue,
-    mdrt_report_send, mdrt_settings,
+    mdrt_desk, mdrt_desk_mobile, mdrt_desk_search, mdrt_one_pager, mdrt_report_send, mdrt_settings, mdrt_stall_image,
 )
 
 from ..views.wa_bot_flows import flow_edit, flow_responses, flows_list
@@ -78,6 +78,11 @@ urlpatterns = [
     path("admin/whatsapp/mdrt-2027/", mdrt_dashboard, name="admin_wa_mdrt2027"),
     path("admin/whatsapp/mdrt-2027/export/", mdrt_export, name="admin_wa_mdrt2027_export"),
     path("admin/whatsapp/mdrt-2027/settings/", mdrt_settings, name="admin_wa_mdrt2027_settings"),
+    path("admin/whatsapp/mdrt-2027/desk/", mdrt_desk, name="admin_wa_mdrt2027_desk"),
+    path("admin/whatsapp/mdrt-2027/desk/search/", mdrt_desk_search, name="admin_wa_mdrt2027_desk_search"),
+    path("admin/whatsapp/mdrt-2027/<int:journey_id>/desk-mobile/", mdrt_desk_mobile, name="admin_wa_mdrt2027_desk_mobile"),
+    path("admin/whatsapp/mdrt-2027/stall-image/", mdrt_stall_image, name="admin_wa_mdrt2027_stall_image"),
+    path("admin/whatsapp/mdrt-2027/<int:journey_id>/one-pager.pdf", mdrt_one_pager, name="admin_wa_mdrt2027_one_pager"),
     path("admin/whatsapp/mdrt-2027/<int:journey_id>/", mdrt_detail, name="admin_wa_mdrt2027_detail"),
     path("admin/whatsapp/mdrt-2027/<int:journey_id>/report-data/", mdrt_report_data, name="admin_wa_mdrt2027_report_data"),
     path("admin/whatsapp/mdrt-2027/<int:journey_id>/report-send/", mdrt_report_send, name="admin_wa_mdrt2027_report_send"),

@@ -105,6 +105,14 @@ def live_plans():
     ]
 
 
+def report_input_links():
+    """Registration link and the dynamic "Talk to sales" QR link (same in every report and on the Stall Desk)."""
+    from django.urls import reverse
+
+    return {"regUrl": site_url() + reverse("agents:agent_register_step1"),
+            "salesQrUrl": site_url() + reverse("qr_link_open", args=[sales_qr().code])}
+
+
 def report_input(journey):
     """Everything the browser generator needs for one visitor (no translations; those are fetched per language)."""
     from django.urls import reverse
@@ -223,8 +231,8 @@ def save_pdf(journey, upload, lang):
     return path
 
 
-def send(journey, path, lang, whatsapp=True, email=True, calendar_path=None):
-    """Send the saved report; returns {"whatsapp": "sent"/error/None, "email": ...} and records it on the journey."""
+def send(journey, path, lang, whatsapp=True, email=True, calendar_path=None, english_path=None):
+    """Send the saved playbook (and the English copy and calendar when given); returns {"whatsapp": "sent"/error/None, "email": ...} and records it on the journey."""
     from apps.agents.services.brevo import email_service
     from apps.wa_agent_bot.services.message_sender import send_document_message
 
@@ -236,6 +244,11 @@ def send(journey, path, lang, whatsapp=True, email=True, calendar_path=None):
         if not mdrt2027.MOBILE_RE.match(journey.mobile or ""):
             result["whatsapp"] = "No valid mobile"
         else:
+            if english_path:  # the English copy goes first, then the chosen language
+                en = send_document_message("91" + journey.mobile, english_path, filename.replace(".pdf", "_English.pdf"),
+                                           caption=fill(WA_CAPTION, "en", first, target), category="mdrt2027")
+                if not en.get("success"):
+                    result["whatsapp_en"] = (en.get("error") or "failed")[:200]
             r = send_document_message(
                 "91" + journey.mobile,
                 path,
@@ -278,7 +291,24 @@ def send(journey, path, lang, whatsapp=True, email=True, calendar_path=None):
             or "-",  # not "email": that key is kept out of the event log
             "file": os.path.basename(path),
             "calendar": os.path.basename(calendar_path) if calendar_path else "-",
+            "english": result.get("whatsapp_en", "sent") if english_path and whatsapp and result["whatsapp"] not in (None, "No valid mobile") else "-",
         },
         admin=True,
     )
     return result
+
+
+def one_pager_pdf(journey):
+    """The "Goals & Achievements" 1-pager (English, A4) that sales print at the stall; returns PDF bytes."""
+    import io
+
+    from django.template.loader import render_to_string
+    from xhtml2pdf import pisa  # imported here: heavy, only PDFs need it
+
+    from apps.agents.services.invoice import get_logo_data_uri, link_callback
+
+    html = render_to_string("pdf/mdrt2027_report.html", {**mdrt2027.report_context(journey), "logo_src": get_logo_data_uri()})
+    out = io.BytesIO()
+    if pisa.CreatePDF(html, dest=out, link_callback=link_callback, encoding="utf-8").err:
+        raise ValueError("Could not build the 1-pager PDF")
+    return out.getvalue()

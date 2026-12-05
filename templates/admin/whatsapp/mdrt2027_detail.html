@@ -26,6 +26,7 @@
     <div class="d-flex gap-2 flex-wrap">
         {% if j.mobile %}<a class="btn btn-sm btn-success fw-bold" target="_blank" rel="noopener" href="https://wa.me/91{{ j.mobile }}"><i class="fa-brands fa-whatsapp me-1"></i> WhatsApp</a>
         <a class="btn btn-sm btn-outline-dark fw-bold" href="tel:+91{{ j.mobile }}"><i class="fa-solid fa-phone me-1"></i> Call</a>{% endif %}
+        {% if j.target_club and j.avg_fyp %}<a href="{% url 'admin_wa_mdrt2027_one_pager' j.pk %}" target="_blank" rel="noopener" class="btn btn-sm btn-warning fw-bold"><i class="fa-solid fa-print me-1"></i> 1-pager</a>{% endif %}
         <a href="{% url 'admin_wa_mdrt2027' %}" class="btn btn-sm btn-light border fw-bold">← All visitors</a>
     </div>
 </div>
@@ -70,7 +71,7 @@
 
         {% if j.submitted_at %}
         <div class="card border-0 shadow-sm rounded-4 mt-3"><div class="card-body p-3">
-            <h6 class="fw-bold mb-1"><i class="fa-solid fa-file-pdf text-danger me-1"></i> Send 121-page playbook + calendar</h6>
+            <h6 class="fw-bold mb-1"><i class="fa-solid fa-file-pdf text-danger me-1"></i> Send playbook (English + chosen language) + calendar</h6>
             <p class="small text-muted mb-2">Built in this browser in the language you pick, then sent as a PDF. Keep this tab open until it says Sent.</p>
             <select class="form-select form-select-sm mb-2" id="rpLang">{% for code, name, native in report_langs %}<option value="{{ code }}"{% if code == j.language|default:'en' %} selected{% endif %}>{{ name }}{% if code != 'en' %} · {{ native }}{% endif %}</option>{% endfor %}</select>
             <div class="d-flex gap-3 mb-2 small">
@@ -110,7 +111,7 @@
   $('rpSend').onclick = async () => {
     if (!$('rpWa').checked && !$('rpEm').checked) return msg('Tick WhatsApp or Email.');
     busy(true);
-    try { const r = await MdrtSender.send(id, $('rpLang').value, $('rpWa').checked, $('rpEm').checked, msg);
+    try { const r = await MdrtSender.send(id, $('rpLang').value, $('rpWa').checked, $('rpEm').checked, msg, {calendar: true});
           msg(`WhatsApp: ${r.whatsapp || '-'} · Email: ${r.email || '-'}`); setTimeout(() => location.reload(), 2500); }
     catch (e) { msg('Error: ' + e.message); }
     busy(false);

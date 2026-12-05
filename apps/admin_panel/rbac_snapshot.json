@@ -1985,6 +1985,14 @@
   "access": "super_only",
   "name": "admin_wa_mdrt2027_detail"
  },
+ "admin/whatsapp/mdrt-2027/<int:journey_id>/desk-mobile/": {
+  "access": "super_only",
+  "name": "admin_wa_mdrt2027_desk_mobile"
+ },
+ "admin/whatsapp/mdrt-2027/<int:journey_id>/one-pager.pdf": {
+  "access": "super_only",
+  "name": "admin_wa_mdrt2027_one_pager"
+ },
  "admin/whatsapp/mdrt-2027/<int:journey_id>/report-data/": {
   "access": "super_only",
   "name": "admin_wa_mdrt2027_report_data"
@@ -1992,6 +2000,14 @@
  "admin/whatsapp/mdrt-2027/<int:journey_id>/report-send/": {
   "access": "super_only",
   "name": "admin_wa_mdrt2027_report_send"
+ },
+ "admin/whatsapp/mdrt-2027/desk/": {
+  "access": "super_only",
+  "name": "admin_wa_mdrt2027_desk"
+ },
+ "admin/whatsapp/mdrt-2027/desk/search/": {
+  "access": "super_only",
+  "name": "admin_wa_mdrt2027_desk_search"
  },
  "admin/whatsapp/mdrt-2027/export/": {
   "access": "super_only",
@@ -2008,6 +2024,10 @@
  "admin/whatsapp/mdrt-2027/settings/": {
   "access": "super_only",
   "name": "admin_wa_mdrt2027_settings"
+ },
+ "admin/whatsapp/mdrt-2027/stall-image/": {
+  "access": "super_only",
+  "name": "admin_wa_mdrt2027_stall_image"
  },
  "admin/whatsapp/messages/": {
   "access": "super_only",

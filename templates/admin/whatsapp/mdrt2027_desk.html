@@ -1,0 +1,260 @@
+{% extends 'admin/base.html' %}
+{% load static humanize json_tags %}
+
+{% block title %}MDRT 2027 Stall Desk — PadosiAgent Admin{% endblock %}
+{% block breadcrumb %}Communications &rsaquo; WhatsApp &rsaquo; MDRT 2027 &rsaquo; Stall Desk{% endblock %}
+
+{% block content %}
+<style>
+  .desk-res { max-height: 420px; overflow: auto; }
+  .desk-row { border: 1px solid #e7eaf0; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; cursor: pointer; background: #fff; }
+  .desk-row:hover, .desk-row.on { border-color: #0b3f87; background: #eef2f9; }
+  .desk-row small { color: #67728a; }
+  .pbar { height: 12px; border-radius: 9px; background: #eef2f9; overflow: hidden; }
+  .pbar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #d9a23a, #e9bf62); transition: width .4s; }
+  .deck { position: relative; border-radius: 22px; overflow: hidden; color: #fff; min-height: 430px;
+          background: radial-gradient(120% 140% at 100% 0%, #1a5aa8 0%, transparent 55%), linear-gradient(150deg, #0a2a5c, #0b3f87 70%, #0e4f63); }
+  .deck:fullscreen { border-radius: 0; display: flex; flex-direction: column; justify-content: center; }
+  .deck .slide { display: none; padding: 34px 40px 70px; }
+  .deck .slide.on { display: block; animation: fadeIn .4s; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .deck h2 { font-weight: 800; font-size: 30px; margin-bottom: 6px; }
+  .deck .kick { color: #f6d78f; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; font-size: 13px; }
+  .deck .lead { color: #c8d7ee; font-size: 16px; margin-bottom: 22px; }
+  .deck .big { font-size: 64px; font-weight: 800; color: #f6d78f; line-height: 1; }
+  .tile { background: rgba(255,255,255,.1); border-radius: 16px; padding: 14px 16px; height: 100%; }
+  .tile small { color: #c8d7ee; display: block; }
+  .tile b { font-size: 22px; }
+  .tile i.fa-solid, .tile i.fa-brands { color: #f6d78f; font-size: 22px; margin-bottom: 8px; display: block; }
+  .plan { background: #fff; color: #0d1a30; border-radius: 16px; padding: 16px; height: 100%; position: relative; }
+  .plan .badge { position: absolute; top: -10px; left: 12px; }
+  .plan .price { font-size: 22px; font-weight: 800; color: #0b3f87; }
+  .ai-t { width: 100%; color: #fff; }
+  .ai-t td, .ai-t th { padding: 7px 8px; border-bottom: 1px solid rgba(255,255,255,.12); text-align: center; }
+  .ai-t td:first-child, .ai-t th:first-child { text-align: left; }
+  .ai-t img { width: 38px; height: 38px; border-radius: 50%; margin-right: 8px; background: #fff; object-fit: cover; }
+  .ai-t .yes { color: #6ee7a8; font-weight: 800; }
+  .deck .nav-dots { position: absolute; left: 0; right: 0; bottom: 18px; display: flex; justify-content: center; gap: 8px; }
+  .deck .nav-dots button { width: 10px; height: 10px; border-radius: 50%; border: 0; background: rgba(255,255,255,.35); padding: 0; }
+  .deck .nav-dots button.on { background: #f6d78f; width: 26px; border-radius: 9px; }
+  .deck .arrows { position: absolute; right: 16px; bottom: 10px; display: flex; gap: 6px; }
+  .deck .arrows button { border: 1px solid rgba(255,255,255,.35); background: none; color: #fff; border-radius: 10px; padding: 4px 12px; }
+  .qr-box { background: #fff; border-radius: 16px; padding: 14px; display: inline-block; }
+  .deck-progress { position: absolute; top: 0; left: 0; right: 0; padding: 10px 40px; background: rgba(0,0,0,.18); display: none; font-size: 14px; }
+  .deck-progress.show { display: block; }
+  .deck-progress .pbar { background: rgba(255,255,255,.2); height: 8px; margin-top: 5px; }
+</style>
+
+<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+  <div>
+    <h5 class="fw-bold mb-1"><i class="fa-solid fa-store text-warning me-2"></i>MDRT 2027 Stall Desk</h5>
+    <p class="text-muted mb-0" style="font-size:13.5px">Find the visitor, send their playbook in English + their language, and walk them through PadosiAgent while it builds.</p>
+  </div>
+  <a href="{% url 'admin_wa_mdrt2027' %}" class="btn btn-sm btn-outline-dark fw-bold"><i class="fa-solid fa-chart-column me-1"></i> MDRT 2027 dashboard</a>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-5">
+    <div class="card border-0 shadow-sm rounded-4 h-100"><div class="card-body p-3">
+      <input class="form-control form-control-lg mb-2" id="q" placeholder="Search name, mobile, branch or MDRT-0042" autocomplete="off" autofocus>
+      <div class="desk-res" id="res"><p class="text-muted small mb-0">Latest visitors who filled the survey appear here.</p></div>
+    </div></div>
+  </div>
+  <div class="col-lg-7">
+    <div class="card border-0 shadow-sm rounded-4 h-100"><div class="card-body p-3" id="sel">
+      <p class="text-muted mb-0">Pick a visitor on the left.</p>
+    </div></div>
+  </div>
+</div>
+
+<div class="deck shadow" id="deck">
+  <div class="deck-progress" id="dp"><span id="dpText">Preparing…</span><div class="pbar"><i id="dpBar"></i></div></div>
+
+  <div class="slide on" data-s="0" id="s0">
+    <div class="kick">Mission MDRT 2027</div>
+    <h2>Pick a visitor to show their mission</h2>
+    <p class="lead">Their 2027 target, peak months and daily plan appear here.</p>
+  </div>
+
+  <div class="slide" data-s="1">
+    <div class="kick">PadosiAgent</div>
+    <h2>Your digital partner for every customer you serve</h2>
+    <p class="lead">Customers search online for an insurance expert near them. PadosiAgent puts you there.</p>
+    <div class="row g-3">
+      <div class="col-6 col-md-3"><div class="tile"><i class="fa-solid fa-location-dot"></i><b>Near-me listing</b><small>Shown to people searching by pincode and city</small></div></div>
+      <div class="col-6 col-md-3"><div class="tile"><i class="fa-solid fa-id-card"></i><b>Digital card</b><small>Your profile, licence and reviews in one link</small></div></div>
+      <div class="col-6 col-md-3"><div class="tile"><i class="fa-solid fa-user-plus"></i><b>New leads</b><small>Enquiries come to you on WhatsApp</small></div></div>
+      <div class="col-6 col-md-3"><div class="tile"><i class="fa-brands fa-google"></i><b>Google reviews</b><small>Collect reviews and rank higher</small></div></div>
+      <div class="col-6 col-md-3"><div class="tile"><i class="fa-brands fa-whatsapp"></i><b>WhatsApp tools</b><small>Greetings, reminders and broadcasts</small></div></div>
+      <div class="col-6 col-md-3"><div class="tile"><i class="fa-solid fa-robot"></i><b>AI team</b><small>Posts, calls and follow-ups done for you</small></div></div>
+      <div class="col-6 col-md-3"><div class="tile"><i class="fa-solid fa-chart-line"></i><b>Insights</b><small>See who viewed you and what works</small></div></div>
+      <div class="col-6 col-md-3"><div class="tile"><i class="fa-solid fa-mobile-screen"></i><b>Mobile app</b><small>Everything in your pocket</small></div></div>
+    </div>
+  </div>
+
+  <div class="slide" data-s="2">
+    <div class="kick">Digital Growth Plans</div>
+    <h2>{{ plan_count }} plans for every stage of your mission</h2>
+    <p class="lead">Prices before GST · GST 18% extra</p>
+    <div class="row g-3">
+      {% for p in plans %}
+      <div class="col-6 col-lg"><div class="plan">
+        {% if p.badge %}<span class="badge bg-warning text-dark">{{ p.badge }}</span>{% endif %}
+        <div class="fw-bold mt-1">{{ p.name }}</div>
+        <div class="price">₹{{ p.price_inr }}</div>
+        <small class="text-muted d-block">₹{{ p.total_inr }} with GST</small>
+        <p class="small mb-1 mt-2">{{ p.tagline }}</p>
+        {% if p.money_back %}<span class="badge bg-success">Money-back</span>{% endif %}
+      </div></div>
+      {% endfor %}
+    </div>
+    <div class="d-flex flex-wrap gap-2 mt-3">
+      {% for c in categories %}<span class="badge rounded-pill" style="background:rgba(255,255,255,.14);font-weight:600"><i class="{{ c.category.icon }} me-1"></i>{{ c.category.label }}</span>{% endfor %}
+    </div>
+  </div>
+
+  <div class="slide" data-s="3">
+    <div class="kick">Your AI Team</div>
+    <h2>AI agents that work for you every day</h2>
+    <p class="lead">Which agents come with each plan</p>
+    <table class="ai-t">
+      <tr><th>Agent</th>{% for p in plans %}<th>{{ p.name }}</th>{% endfor %}</tr>
+      {% for r in ai_team %}
+      <tr>
+        <td><img src="{{ r.avatar }}" alt=""><b>{{ r.feature.label }}</b><br><small style="color:#c8d7ee;margin-left:46px">{{ r.feature.hint }}</small></td>
+        {% for cell in r.cells %}<td>{% if cell.text %}{{ cell.text }}{% elif cell.on %}<span class="yes">✓</span>{% else %}<span style="opacity:.4">—</span>{% endif %}</td>{% endfor %}
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+
+  <div class="slide" data-s="4">
+    <div class="kick">Next step</div>
+    <h2>Join PadosiAgent today</h2>
+    <p class="lead">Scan to register, or talk to our sales team on WhatsApp.</p>
+    <div class="d-flex flex-wrap gap-4">
+      <div class="text-center"><div class="qr-box" id="qrReg"></div><div class="fw-bold mt-2">Register now</div></div>
+      <div class="text-center"><div class="qr-box" id="qrSales"></div><div class="fw-bold mt-2">Talk to sales</div></div>
+    </div>
+  </div>
+
+  <div class="nav-dots" id="dots"></div>
+  <div class="arrows">
+    <button type="button" id="prev" aria-label="Previous slide">‹</button>
+    <button type="button" id="play" aria-label="Pause slides">❚❚</button>
+    <button type="button" id="nextS" aria-label="Next slide">›</button>
+    <button type="button" id="fs" aria-label="Full screen"><i class="fa-solid fa-expand"></i></button>
+  </div>
+</div>
+
+{% include "admin/whatsapp/_mdrt_report_sender.html" %}
+<script>
+(() => {
+  const $ = x => document.getElementById(x);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const LANGS = {{ report_langs|safe_json }};
+  const URLS = {search: `{% url 'admin_wa_mdrt2027_desk_search' %}`, mobile: id => `{% url 'admin_wa_mdrt2027_desk_mobile' 0 %}`.replace('/0/', `/${id}/`),
+                pager: id => `{% url 'admin_wa_mdrt2027_one_pager' 0 %}`.replace('/0/', `/${id}/`)};
+  const CSRF = '{{ csrf_token }}';
+  let rows = [], cur = null, busy = false;
+
+  /* ── slides ── */
+  const slides = [...document.querySelectorAll('.deck .slide')];
+  let si = 0, timer = null, playing = true;
+  $('dots').innerHTML = slides.map((_, i) => `<button type="button" aria-label="Slide ${i + 1}" data-i="${i}"></button>`).join('');
+  const go = i => { si = (i + slides.length) % slides.length; slides.forEach((s, k) => s.classList.toggle('on', k === si));
+                    [...$('dots').children].forEach((d, k) => d.classList.toggle('on', k === si)); };
+  const tick = () => { clearInterval(timer); if (playing) timer = setInterval(() => go(si + 1), 8000); };
+  $('dots').onclick = e => { const b = e.target.closest('button'); if (b) { go(+b.dataset.i); tick(); } };
+  $('prev').onclick = () => { go(si - 1); tick(); };
+  $('nextS').onclick = () => { go(si + 1); tick(); };
+  $('play').onclick = () => { playing = !playing; $('play').textContent = playing ? '❚❚' : '▶'; tick(); };
+  $('fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('deck').requestFullscreen && $('deck').requestFullscreen();
+  go(0); tick();
+  const qr = (el, text) => { const q = qrcode(0, 'M'); q.addData(text); q.make(); el.innerHTML = q.createSvgTag({cellSize: 4, margin: 2}); };
+  qr($('qrReg'), {{ reg_url|safe_json }}); qr($('qrSales'), {{ sales_url|safe_json }});
+
+  /* ── search ── */
+  let t = null;
+  const search = async () => {
+    const r = await fetch(URLS.search + '?q=' + encodeURIComponent($('q').value), {credentials: 'same-origin'}).then(x => x.json()).catch(() => ({ok: false}));
+    if (!r.ok) { $('res').innerHTML = '<p class="text-danger small">Could not search. Log in again?</p>'; return; }
+    rows = r.rows;
+    $('res').innerHTML = rows.length ? rows.map(v => `<div class="desk-row ${cur && cur.id === v.id ? 'on' : ''}" data-id="${v.id}">
+        <div class="d-flex justify-content-between"><b>${esc(v.name)}</b><small>${esc(v.ref)}</small></div>
+        <small>${esc(v.branch)} · ${esc(v.current)} → <b>${esc(v.target)}</b> · ${esc((LANGS.find(l => l[0] === v.language) || [, 'English'])[1])}</small><br>
+        <small>${v.mobile ? '<i class="fa-brands fa-whatsapp text-success"></i> ' + esc(v.mobile) : '<span class="text-danger">No WhatsApp number yet</span>'} · ${esc(v.submitted)}${v.sent ? ' · <span class="text-success fw-bold">Sent ✓</span>' : ''}</small>
+      </div>`).join('') : '<p class="text-muted small mb-0">No visitor found.</p>';
+  };
+  $('q').addEventListener('input', () => { clearTimeout(t); t = setTimeout(search, 250); });
+  $('res').onclick = e => { const d = e.target.closest('.desk-row'); if (d && !busy) pick(rows.find(v => v.id === +d.dataset.id)); };
+  search();
+
+  /* ── selected visitor ── */
+  function pick(v) {
+    cur = v;
+    [...$('res').children].forEach(d => d.classList && d.classList.toggle('on', +d.dataset.id === v.id));
+    const opts = LANGS.map(([c, n, nat]) => `<option value="${c}" ${c === v.language ? 'selected' : ''}>${esc(n)}${c !== 'en' ? ' · ' + esc(nat) : ''}</option>`).join('');
+    $('sel').innerHTML = `<div class="d-flex justify-content-between flex-wrap gap-2 mb-2">
+        <div><h5 class="fw-bold mb-0">${esc(v.name)}</h5><small class="text-muted">${esc(v.ref)} · Branch ${esc(v.branch)} · ${esc(v.email)}</small></div>
+        ${v.ready ? `<a class="btn btn-warning fw-bold" target="_blank" rel="noopener" href="${URLS.pager(v.id)}"><i class="fa-solid fa-print me-1"></i> Print 1-pager</a>` : ''}
+      </div>
+      <div class="row g-2 align-items-end">
+        <div class="col-sm-5"><label class="form-label small mb-1">Report language (English is always sent too)</label><select class="form-select" id="lang">${opts}</select></div>
+        <div class="col-sm-4"><label class="form-label small mb-1">WhatsApp number</label>
+          <div class="input-group"><span class="input-group-text">+91</span><input class="form-control" id="mob" inputmode="numeric" maxlength="10" value="${esc(v.mobile)}" placeholder="10 digits"></div></div>
+        <div class="col-sm-3 d-grid"><button class="btn btn-success fw-bold" id="send" ${v.ready ? '' : 'disabled'}><i class="fa-brands fa-whatsapp me-1"></i> Send reports</button></div>
+      </div>
+      <div class="form-check mt-2"><input class="form-check-input" type="checkbox" id="em" ${v.email ? 'checked' : ''}><label class="form-check-label small" for="em">Also email the report</label></div>
+      <div class="mt-3" id="prog" style="display:none"><div class="d-flex justify-content-between small"><span id="pText"></span><b id="pPct"></b></div><div class="pbar"><i id="pBar"></i></div></div>
+      <div class="small mt-2" id="msg">${v.ready ? '' : '<span class="text-danger">This visitor did not finish the questions, so no report can be built.</span>'}</div>`;
+    mission(v);
+    $('send').onclick = send;
+  }
+
+  function mission(v) {
+    if (!v.ready) return;
+    $('s0').innerHTML = `<div class="kick">Mission MDRT 2027 · ${esc(v.name)}</div>
+      <h2>${esc(v.current)} → ${esc(v.target)}${v.intl ? ' + ' + esc(v.intl) : ''} in 2027</h2>
+      <p class="lead">Branch ${esc(v.branch)} · FYP target ${esc(v.goal)}</p>
+      <div class="row g-3 align-items-stretch">
+        <div class="col-md-3"><div class="tile"><small>Families to protect</small><div class="big">${esc(v.need)}</div></div></div>
+        <div class="col-md-3"><div class="tile"><small>Peak month</small><b>${esc(v.peak_month)}</b><small>Regular month ${esc(v.regular_month)}</small></div></div>
+        <div class="col-md-6"><div class="tile"><small>Seasons</small>${v.seasons.map(([l, n]) => `<div class="d-flex justify-content-between"><span>${esc(l)}</span><b>${esc(n)}</b></div>`).join('')}</div></div>
+        <div class="col-12"><div class="tile"><small>What's missing today</small>${v.missing.length ? v.missing.map(m => `<span class="badge rounded-pill bg-light text-dark me-1 mb-1">${esc(m)}</span>`).join('') : '<span>Nothing selected</span>'}</div></div>
+      </div>`;
+    go(0); tick();
+  }
+
+  function progress(text, pct) {
+    $('prog').style.display = ''; $('dp').classList.add('show');
+    $('pText').textContent = $('dpText').textContent = text;
+    if (pct != null) { $('pPct').textContent = pct + '%'; $('pBar').style.width = $('dpBar').style.width = pct + '%'; }
+  }
+
+  async function send() {
+    const v = cur, lang = $('lang').value, mob = $('mob').value.replace(/\D/g, '').slice(-10);
+    if (!/^[6-9]\d{9}$/.test(mob)) { $('msg').innerHTML = '<span class="text-danger">Enter a valid 10-digit WhatsApp number.</span>'; return; }
+    busy = true; $('send').disabled = true; $('msg').textContent = '';
+    try {
+      if (mob !== v.mobile) {
+        const fd = new FormData(); fd.append('mobile', mob);
+        const r = await fetch(URLS.mobile(v.id), {method: 'POST', body: fd, headers: {'X-CSRFToken': CSRF}, credentials: 'same-origin'}).then(x => x.json());
+        if (!r.ok) throw new Error(r.error || 'Could not save the number');
+        v.mobile = r.mobile;
+      }
+      go(1); tick();  // start the tour while the playbooks build
+      const res = await MdrtSender.send(v.id, lang, true, $('em').checked, progress);
+      const ok = res.whatsapp === 'sent';
+      progress(ok ? 'Sent on WhatsApp ✓' : 'WhatsApp: ' + (res.whatsapp || '-'), 100);
+      $('msg').innerHTML = `WhatsApp: <b>${esc(res.whatsapp || '-')}</b>${lang !== 'en' ? ' (English + ' + esc((LANGS.find(l => l[0] === lang) || [, lang])[1]) + ')' : ''} · Email: <b>${esc(res.email || '-')}</b>`;
+      v.sent = v.sent || ok; search();
+    } catch (e) {
+      progress('Error: ' + e.message, null);
+      $('msg').innerHTML = '<span class="text-danger">' + esc(e.message) + '</span>';
+    }
+    busy = false; $('send').disabled = false;
+  }
+})();
+</script>
+{% endblock %}

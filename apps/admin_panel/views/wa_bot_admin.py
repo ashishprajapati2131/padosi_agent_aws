@@ -364,12 +364,7 @@ WELCOME_IMAGE_MAX = 5 * 1024 * 1024  # WhatsApp's limit for an image
 @require_POST
 def wa_bot_liafi_welcome_image(request):
     """Upload (JPEG/PNG, real file type checked) or remove the picture on the LIAFI first message."""
-    from django.core.files.base import ContentFile
-    from django.core.files.storage import default_storage
     from django.urls import reverse
-
-    from apps.agents.utils.file_validation import _decode_image, detect_binary_kind
-    from apps.wa_agent_bot.services.site_url import bot_site_url
 
     if not _get_admin_from_session(request):
         return redirect("admin_login")
@@ -382,18 +377,11 @@ def wa_bot_liafi_welcome_image(request):
         messages.success(request, "Welcome picture removed: the first LIAFI message is text only.")
         return back
 
-    upload = request.FILES.get("welcome_image")
-    data = upload.read(WELCOME_IMAGE_MAX + 1) if upload else b""
-    kind = detect_binary_kind(data)
-    if kind not in ("jpeg", "png") or _decode_image(data) != kind:  # full decode: a PNG header alone is not a picture
-        messages.error(request, "Choose a JPG or PNG picture (WhatsApp accepts only these).")
+    try:
+        url = save_bot_picture(request.FILES.get("welcome_image"), "welcome")
+    except ValueError as e:
+        messages.error(request, str(e))
         return back
-    if len(data) > WELCOME_IMAGE_MAX:
-        messages.error(request, "The picture must be under 5 MB.")
-        return back
-    path = default_storage.save(f"wa_bot/liafi/welcome_{timezone.now():%Y%m%d%H%M%S}.{'jpg' if kind == 'jpeg' else 'png'}",
-                                ContentFile(data))
-    url = bot_site_url() + default_storage.url(path)  # absolute: WhatsApp fetches it
     SiteSetting.set_value(liafi_flow.SETTING_WELCOME_IMAGE, url, group="whatsapp")
     _delete_welcome_file(old_url)
     _log_admin_action(request, "set_liafi_welcome_image", "System", 0, url[:200])
@@ -405,6 +393,26 @@ def wa_bot_liafi_welcome_image(request):
             "(text too) when it cannot fetch the picture: check the link opens from outside, or remove the picture.",
         )
     return back
+
+
+def save_bot_picture(upload, prefix):
+    """Validate (real JPEG/PNG, under 5 MB) and store a picture the bot sends; returns its absolute URL.
+    Stored under wa_bot/liafi/ so _delete_welcome_file can remove it when replaced."""
+    from django.core.files.base import ContentFile
+    from django.core.files.storage import default_storage
+
+    from apps.agents.utils.file_validation import _decode_image, detect_binary_kind
+    from apps.wa_agent_bot.services.site_url import bot_site_url
+
+    data = upload.read(WELCOME_IMAGE_MAX + 1) if upload else b""
+    kind = detect_binary_kind(data)
+    if kind not in ("jpeg", "png") or _decode_image(data) != kind:  # full decode: a PNG header alone is not a picture
+        raise ValueError("Choose a JPG or PNG picture (WhatsApp accepts only these).")
+    if len(data) > WELCOME_IMAGE_MAX:
+        raise ValueError("The picture must be under 5 MB.")
+    path = default_storage.save(f"wa_bot/liafi/{prefix}_{timezone.now():%Y%m%d%H%M%S}.{'jpg' if kind == 'jpeg' else 'png'}",
+                                ContentFile(data))
+    return bot_site_url() + default_storage.url(path)  # absolute: WhatsApp fetches it
 
 
 def _delete_welcome_file(url):

@@ -31,6 +31,7 @@
     </div>
     <div class="d-flex gap-2 flex-wrap">
         <a href="{% url 'admin_wa_liafi_flow' %}" class="btn btn-sm btn-outline-dark fw-bold"><i class="fa-solid fa-diagram-project me-1"></i> LIAFI flow</a>
+        <a href="{% url 'admin_wa_mdrt2027_desk' %}" class="btn btn-sm btn-warning fw-bold"><i class="fa-solid fa-store me-1"></i> Stall Desk</a>
         <a href="{% url 'admin_wa_mdrt2027_export' %}?{{ params }}" class="btn btn-sm btn-success fw-bold"><i class="fa-solid fa-file-csv me-1"></i> Export CSV</a>
         <button class="btn btn-sm btn-outline-secondary fw-bold" type="button" data-bs-toggle="collapse" data-bs-target="#mdrtSettings"><i class="fa-solid fa-gear me-1"></i> Page settings</button>
     </div>
@@ -39,7 +40,7 @@
 {% if not cfg.enabled %}<div class="alert alert-warning py-2">The page is <b>switched off</b>: visitors get “page not found”. Turn it on in Page settings.</div>{% endif %}
 
 <!-- Settings -->
-<div class="collapse mb-4" id="mdrtSettings">
+<div class="collapse mb-4{% if request.GET.settings %} show{% endif %}" id="mdrtSettings">
     <form method="post" action="{% url 'admin_wa_mdrt2027_settings' %}" class="card border-0 shadow-sm rounded-4">
         {% csrf_token %}
         <div class="card-body p-4">
@@ -81,12 +82,24 @@
             <button class="btn btn-sm btn-success fw-bold"><i class="fa-solid fa-floppy-disk me-1"></i> Save settings</button>
         </div>
     </form>
+    <div class="card border-0 shadow-sm rounded-4 mt-3"><div class="card-body p-4">
+        <h6 class="fw-bold mb-1"><i class="fa-brands fa-whatsapp text-success me-1"></i> Auto-reply when a visitor's request arrives</h6>
+        <p class="small text-muted mb-3">Message 1 (congratulations) and Message 2 (this stall picture + caption) go out in the visitor's chosen language. Edit the texts and translations in
+            <a href="{% url 'admin_wa_messages' %}#tpl-mdrt_reply1">Messages &amp; Keywords</a> ("MDRT 2027 · Auto-reply").</p>
+        <form method="post" action="{% url 'admin_wa_mdrt2027_stall_image' %}" enctype="multipart/form-data" class="d-flex flex-wrap align-items-center gap-2">
+            {% csrf_token %}
+            {% if stall_image %}<img src="{{ stall_image }}" alt="Stall picture" style="height:64px;border-radius:8px">{% endif %}
+            <input type="file" name="stall_image" accept="image/jpeg,image/png" class="form-control form-control-sm" style="max-width:280px">
+            <button class="btn btn-sm btn-success fw-bold">Upload stall picture</button>
+            {% if stall_image %}<button class="btn btn-sm btn-outline-danger" name="remove" value="1">Remove</button>{% endif %}
+        </form>
+    </div></div>
 </div>
 
 <!-- Bulk: 121-page playbook + calendar -->
 <div class="card border-0 shadow-sm rounded-4 mb-3"><div class="card-body p-3">
     <div class="d-flex flex-wrap align-items-center gap-2">
-        <h6 class="fw-bold mb-0 me-2"><i class="fa-solid fa-file-pdf text-danger me-1"></i> Send 121-page playbook + calendar to everyone who submitted</h6>
+        <h6 class="fw-bold mb-0 me-2"><i class="fa-solid fa-file-pdf text-danger me-1"></i> Send playbook (English + chosen language) to everyone who submitted</h6>
         <select class="form-select form-select-sm" style="width:auto" id="bkLang">{% for code, name, native in report_langs %}<option value="{{ code }}"{% if code == 'gu' %} selected{% endif %}>{{ name }}{% if code != 'en' %} · {{ native }}{% endif %}</option>{% endfor %}</select>
         <label class="small"><input type="checkbox" id="bkWa" checked> WhatsApp</label>
         <label class="small"><input type="checkbox" id="bkEm" checked> Email</label>

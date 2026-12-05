@@ -109,7 +109,9 @@ def get_config():
     cfg = copy.deepcopy(DEFAULTS)
     if isinstance(saved, dict):
         cfg["enabled"] = saved.get("enabled", True) is not False
-        cfg["callback_number"] = str(saved.get("callback_number") or cfg["callback_number"])[:15]  # empty → default
+        cfg["callback_number"] = str(
+            saved.get("callback_number") or cfg["callback_number"]
+        )[:15]  # empty → default
         cfg["stall"] = str(saved.get("stall") or "")[:120]
         by_key = {
             p.get("key"): p for p in saved.get("plans") or [] if isinstance(p, dict)
@@ -128,7 +130,12 @@ def get_config():
 def save_config(enabled, callback_number, plans, stall=""):
     SiteSetting.set_value(
         SETTING,
-        {"enabled": bool(enabled), "callback_number": callback_number, "plans": plans, "stall": stall},
+        {
+            "enabled": bool(enabled),
+            "callback_number": callback_number,
+            "plans": plans,
+            "stall": stall,
+        },
         group="whatsapp",
     )
 
@@ -161,7 +168,11 @@ def sign_session(session_id):
 
 def session_id_from(ref):
     try:
-        return int(signing.TimestampSigner(salt=SIGN_SALT).unsign(ref or "", max_age=REF_MAX_AGE))
+        return int(
+            signing.TimestampSigner(salt=SIGN_SALT).unsign(
+                ref or "", max_age=REF_MAX_AGE
+            )
+        )
     except (signing.BadSignature, ValueError):
         return None
 
@@ -222,13 +233,36 @@ def apply_answers(journey, data):
 
 
 # Answer keys the page sends with every event, and the journey fields they fill.
-ANSWER_KEYS = ("current", "target", "intl", "avg", "missing", "customers", "recommended", "plan")
-ANSWER_FIELDS = ("current_club", "target_club", "intl_target", "avg_fyp", "missing", "customers_needed",
-                 "recommended_plan", "chosen_plan")
+ANSWER_KEYS = (
+    "current",
+    "target",
+    "intl",
+    "avg",
+    "missing",
+    "customers",
+    "recommended",
+    "plan",
+)
+ANSWER_FIELDS = (
+    "current_club",
+    "target_club",
+    "intl_target",
+    "avg_fyp",
+    "missing",
+    "customers_needed",
+    "recommended_plan",
+    "chosen_plan",
+)
 
 
 BRANCH_RE = re.compile(r"^[A-Za-z0-9 /-]{2,30}$")
-FIELD_TARGETS = {"name": "name", "mobile": "mobile", "email": "email", "branch": "branch_code", "lang": "language"}
+FIELD_TARGETS = {
+    "name": "name",
+    "mobile": "mobile",
+    "email": "email",
+    "branch": "branch_code",
+    "lang": "language",
+}
 FIELD_CHECKS = {
     "lang": lambda v: v in _lang_codes(),
     "name": lambda v: 2 <= len(v) <= 120,
@@ -264,27 +298,58 @@ REF_RE = re.compile(r"\bMDRT-(\d{1,8})\b", re.IGNORECASE)
 def contact_errors(name, mobile, email, branch, lang=None):
     """Mobile is optional (the Claim Freebies form has none: the number arrives with their WhatsApp
     message); language is checked only when the form sends one."""
-    values = {"name": name, "mobile": mobile, "email": email, "branch": branch, "lang": lang}
+    values = {
+        "name": name,
+        "mobile": mobile,
+        "email": email,
+        "branch": branch,
+        "lang": lang,
+    }
     skip = set()
     if not mobile:
         skip.add("mobile")
     if lang is None:
         skip.add("lang")
-    return {f: FIELD_ERRORS[f] for f, ok in FIELD_CHECKS.items() if f not in skip and not ok(values[f])}
+    return {
+        f: FIELD_ERRORS[f]
+        for f, ok in FIELD_CHECKS.items()
+        if f not in skip and not ok(values[f])
+    }
 
 
 # Club targets (FYC is 25% of FYP when FYP is not stated).
 CLUB_TARGETS = {name: (fyp, fyc) for name, fyp, fyc, _ in CLUB_LADDER}
-# Share of the year's customers per month (page and 1-page PDF): a Jan–Mar sprint (50%), then even.
-MONTH_SHARE = [0.15, 0.17, 0.18] + [0.5 / 9] * 9
-MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+# Share of the year's customers per month: peak seasons Jan–Mar (tax saving) and Nov–Dec (festive), the same
+# split as the page and the playbook (SW in templates/public/mission_mdrt_2027.html).
+MONTH_SHARE = [0.12, 0.13, 0.17, 0.04, 0.05, 0.05, 0.05, 0.06, 0.06, 0.07, 0.09, 0.11]
+PEAK_MONTHS = (0, 1, 2, 10, 11)
+MONTHS = [
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "May",
+    "Jun",
+    "Jul",
+    "Aug",
+    "Sep",
+    "Oct",
+    "Nov",
+    "Dec",
+]
 
 
 def script_data():
     """Club ladder, gap names and month split for the page and the report kit scripts."""
     return {
         "clubs": [
-            {"n": n, "fyp": fyp, "fyc": fyc, "or": 1 if fyp else 0, "life": list(life) if life else None}
+            {
+                "n": n,
+                "fyp": fyp,
+                "fyc": fyc,
+                "or": 1 if fyp else 0,
+                "life": list(life) if life else None,
+            }
             for n, fyp, fyc, life in CLUB_LADDER
         ],
         "noClub": NO_CLUB,
@@ -294,25 +359,33 @@ def script_data():
 
 
 def report_context(journey):
-    """Numbers for the 1-page PDF, worked out again on the server from the saved answers."""
+    """Numbers for the "Goals & Achievements" 1-pager, worked out on the server from the saved answers."""
     import math
 
     fyp, fyc = CLUB_TARGETS.get(journey.target_club, (0, 0))
     goal = fyp or fyc / 0.25
     need = math.ceil(goal / journey.avg_fyp) if goal and journey.avg_fyp else journey.customers_needed
-    per_month = max(1, math.ceil(need / 12))
     cum, months = 0, []
-    for name, share in zip(MONTHS, MONTH_SHARE):
+    for i, (name, share) in enumerate(zip(MONTHS, MONTH_SHARE)):
         cum += share
-        months.append({"name": name, "customers": math.ceil(need * share), "done": min(100, round(cum * 100))})
-    daily = [(label, math.ceil(per_month * k / 22)) for label, k in
-             (("Prospects to contact", 20), ("Appointments", 10), ("Pitches", 5), ("Follow-ups", 4), ("Closures", 1))]
+        months.append({"name": name, "customers": math.ceil(need * share), "done": min(100, round(cum * 100)),
+                       "peak": i in PEAK_MONTHS})
+    peak_month = max(1, max(m["customers"] for m in months))
+    regular = [m["customers"] for i, m in enumerate(months) if i not in PEAK_MONTHS]
+    regular_month = max(1, math.ceil(sum(regular) / len(regular)))
+    daily = [(label, math.ceil(peak_month * k / 22), math.ceil(regular_month * k / 22))
+             for label, k in (("Prospects to contact", 20), ("Appointments", 10), ("Pitches", 5),
+                              ("Follow-ups", 4), ("Closures", 1))]
+    seasons = [(label, sum(months[i]["customers"] for i in idx))
+               for label, idx in (("Peak 1 · Jan–Mar", (0, 1, 2)), ("Regular · Apr–Oct", range(3, 10)),
+                                  ("Peak 2 · Nov–Dec", (10, 11)))]
+
     def money(v):
         return f"Rs. {v / 1e7:.2f} Cr" if v >= 1e7 else f"Rs. {v / 1e5:.1f} L" if v >= 1e5 else f"Rs. {v:,.0f}"
 
-    return {"j": journey, "goal_fyp": money(goal), "fyc": money(fyc), "avg": money(journey.avg_fyp), "need": need, "per_month": per_month,
-            "per_day": math.ceil(per_month / 22), "sprint": math.ceil(need * 0.5), "months": months, "daily": daily,
-            "stall": get_config()["stall"]}
+    return {"j": journey, "goal_fyp": money(goal), "fyc": money(fyc), "avg": money(journey.avg_fyp), "need": need,
+            "peak_month": peak_month, "regular_month": regular_month, "months": months, "daily": daily,
+            "seasons": seasons, "missing": list(journey.missing or []), "stall": get_config()["stall"]}
 
 
 def record(journey, step, action, data, admin=False):
@@ -335,13 +408,19 @@ def record(journey, step, action, data, admin=False):
     before = {f: getattr(journey, f) for f in ANSWER_FIELDS}
     price = journey.plan_price
     apply_answers(journey, data)
-    changed = {f: getattr(journey, f) for f in ANSWER_FIELDS if getattr(journey, f) != before[f]}
+    changed = {
+        f: getattr(journey, f)
+        for f in ANSWER_FIELDS
+        if getattr(journey, f) != before[f]
+    }
     fields.update(changed)
     if journey.plan_price != price:
         fields.add("plan_price")
     if action == "submit":
         journey.name = str(data.get("name", ""))[:120]
-        if data.get("mobile"):  # keep a number already linked from their WhatsApp message
+        if data.get(
+            "mobile"
+        ):  # keep a number already linked from their WhatsApp message
             journey.mobile = str(data["mobile"])[:15]
         journey.email = str(data.get("email", ""))[:190]
         journey.branch_code = str(data.get("branch", ""))[:30]
@@ -349,7 +428,17 @@ def record(journey, step, action, data, admin=False):
             journey.language = str(data["lang"])[:10]
         journey.furthest_step = journey.last_step = "done"
         journey.submitted_at = journey.submitted_at or datetime.datetime.now()
-        fields.update(("name", "mobile", "email", "branch_code", "language", "furthest_step", "submitted_at"))
+        fields.update(
+            (
+                "name",
+                "mobile",
+                "email",
+                "branch_code",
+                "language",
+                "furthest_step",
+                "submitted_at",
+            )
+        )
     elif action == "field" and not journey.submitted_at:
         # A form field the visitor filled but has not submitted yet: keep it only when it is valid.
         field, value = data.get("field"), str(data.get("value", "")).strip()
@@ -358,15 +447,26 @@ def record(journey, step, action, data, admin=False):
         if field in FIELD_TARGETS and FIELD_CHECKS[field](value):
             setattr(journey, FIELD_TARGETS[field], value)
             fields.add(FIELD_TARGETS[field])
-        data = {"field": field if field in FIELD_TARGETS else "?"}  # the value itself stays out of the event log
-    count = journey.event_count + 1  # as loaded: concurrent events may overshoot MAX_EVENTS by a few
+        data = {
+            "field": field if field in FIELD_TARGETS else "?"
+        }  # the value itself stays out of the event log
+    count = (
+        journey.event_count + 1
+    )  # as loaded: concurrent events may overshoot MAX_EVENTS by a few
     journey.event_count = F("event_count") + 1
     journey.save(update_fields=fields)
     journey.event_count = count
     if admin or count <= MAX_EVENTS:
-        extra = {k: v for k, v in data.items() if k not in ANSWER_KEYS and k not in ("mobile", "email")}
+        extra = {
+            k: v
+            for k, v in data.items()
+            if k not in ANSWER_KEYS and k not in ("mobile", "email")
+        }
         MdrtEvent.objects.create(
-            journey=journey, step=step, action=str(action)[:40], data=_clean_data({**changed, **extra})
+            journey=journey,
+            step=step,
+            action=str(action)[:40],
+            data=_clean_data({**changed, **extra}),
         )
 
 
@@ -381,7 +481,9 @@ def prune_abandoned():
     from .mdrt2027_report import report_folder
 
     cutoff = datetime.datetime.now() - datetime.timedelta(days=JOURNEY_RETENTION_DAYS)
-    stale = MdrtJourney.objects.filter(submitted_at=None, status="new", updated_at__lt=cutoff)
+    stale = MdrtJourney.objects.filter(
+        submitted_at=None, status="new", updated_at__lt=cutoff
+    )
     deleted = 0
     while True:
         ids = list(stale.values_list("id", flat=True)[:500])
@@ -401,7 +503,11 @@ def claim_from_whatsapp(session, text):
     match = REF_RE.search(text or "")
     if not match:
         return None
-    journey = MdrtJourney.objects.filter(pk=int(match.group(1))).exclude(submitted_at=None).first()
+    journey = (
+        MdrtJourney.objects.filter(pk=int(match.group(1)))
+        .exclude(submitted_at=None)
+        .first()
+    )
     if journey is None:
         return None
     phone = "".join(c for c in session.phone_number if c.isdigit())[-10:]
@@ -412,6 +518,56 @@ def claim_from_whatsapp(session, text):
         journey.mobile, journey.wa_session = phone, session
         journey.save(update_fields=["mobile", "wa_session", "updated_at"])
         record(journey, "done", "whatsapp_received", {}, admin=True)
-    first = (journey.name or "").split(" ")[0] or "there"
-    return (f"Thank you {first}! 🙏\n\nYour Mission 2027 freebies request ({ref_code(journey)}) is received.\n\n"
-            f"📍 Collect your full report at the PadosiAgent stall. We will also send it to you here on WhatsApp.")
+    return send_auto_reply(journey, session)
+
+
+STALL_IMAGE_SETTING = "mdrt2027_stall_image"
+
+
+def send_auto_reply(journey, session):
+    """Message 1 (congratulations) then Message 2 (stall picture + caption), in the visitor's language;
+    both editable in Admin → WhatsApp → Messages & Keywords. Returns "" so the webhook sends nothing more."""
+    from . import message_templates as mt
+    from .message_sender import send_image_message, send_text_message
+
+    lang = journey.language or "en"
+    first = (journey.name or "").split(" ")[0] or "Agent"
+    phone = session.phone_number
+    from ..simulator_views import SIMULATOR_PHONE
+
+    if (
+        phone == SIMULATOR_PHONE
+    ):  # the admin Web Simulator: show both messages, send nothing
+        return (
+            mt.render("mdrt_reply1", _lang=lang, name=first)
+            + "\n\n"
+            + mt.render("mdrt_reply2", _lang=lang)
+        )
+    one = send_text_message(
+        phone,
+        mt.render("mdrt_reply1", _lang=lang, name=first),
+        category="mdrt2027",
+        session=session,
+    )
+    caption, image = (
+        mt.render("mdrt_reply2", _lang=lang),
+        SiteSetting.get_value(STALL_IMAGE_SETTING, ""),
+    )
+    two = (
+        send_image_message(phone, image, caption, category="mdrt2027", session=session)
+        if image
+        else send_text_message(phone, caption, category="mdrt2027", session=session)
+    )
+    record(
+        journey,
+        "done",
+        "auto_reply_sent",
+        {
+            "lang": lang,
+            "message1": "ok" if one.get("success") else "failed",
+            "message2": "ok" if two.get("success") else "failed",
+            "picture": bool(image),
+        },
+        admin=True,
+    )
+    return ""

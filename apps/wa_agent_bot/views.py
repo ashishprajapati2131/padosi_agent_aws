@@ -364,7 +364,8 @@ def webhook_receiver(request):
         session.save()
 
     # ── Send reply via OpenWA (send_text_message logs it) ───────────
-    send_result = send_text_message(phone, reply, session=session)
+    # An empty reply means the flow already sent its own messages (e.g. the MDRT 2027 auto-reply).
+    send_result = send_text_message(phone, reply, session=session) if reply else {"success": True}
 
     if not send_result["success"]:
         logger.error(

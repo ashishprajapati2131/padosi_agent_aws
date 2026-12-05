@@ -114,36 +114,3 @@ def mission_track(request):
         return JsonResponse({"ok": False}, status=500)
     # The page puts this code in the WhatsApp request; the bot links the sender's number by it.
     return JsonResponse({"ok": True, "ref": mdrt2027.ref_code(journey)} if action == "submit" else {"ok": True})
-
-
-def mission_report(request):
-    """The visitor's 1-page summary PDF. Only for a journey that submitted its details (token is the secret)."""
-    import io
-
-    from django.http import HttpResponse
-    from django.template.loader import render_to_string
-
-    from apps.agents.services.invoice import get_logo_data_uri, link_callback
-
-    token = request.GET.get("t", "")
-    ip = ThreatMonitorMiddleware.get_client_ip(request) or ""
-    if not mdrt2027.TOKEN_RE.match(token) or _rate_limited(f"mdrt2027:pdf:{ip}", 30, 3600):
-        raise Http404
-    journey = MdrtJourney.objects.filter(token=token).exclude(submitted_at=None).first()
-    if journey is None:
-        raise Http404
-    html = render_to_string("pdf/mdrt2027_report.html", {
-        **mdrt2027.report_context(journey),
-        "logo_src": get_logo_data_uri(),
-    })
-    from xhtml2pdf import pisa  # imported here: heavy, only PDFs need it
-
-    out = io.BytesIO()
-    if pisa.CreatePDF(html, dest=out, link_callback=link_callback, encoding="utf-8").err:
-        logger.error("MDRT 2027 report PDF failed for journey %s", journey.pk)
-        raise Http404
-    mdrt2027.record(journey, "done", "report_download", {})
-    response = HttpResponse(out.getvalue(), content_type="application/pdf")
-    response["Content-Disposition"] = 'attachment; filename="Mission-MDRT-2027-report.pdf"'
-    response["Cache-Control"] = "no-store"
-    return response

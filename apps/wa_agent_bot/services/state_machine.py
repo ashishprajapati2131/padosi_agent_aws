@@ -300,7 +300,7 @@ def process_message(session, user_text):
     from .mdrt2027 import claim_from_whatsapp
 
     mdrt_reply = claim_from_whatsapp(session, text)
-    if mdrt_reply:
+    if mdrt_reply is not None:  # "" = the auto-reply already went out
         return mdrt_reply
 
     # ── Deliver pending credentials if previous WhatsApp send had failed ──
