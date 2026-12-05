@@ -304,6 +304,33 @@ class SalesTicketTests(_Base):
         self.assertTrue(ctx["ai_self_hire"])
 
 
+    def test_hired_agents_open_their_desks_without_the_ticket_flow(self):
+        import datetime
+
+        from django.template.loader import render_to_string
+
+        from apps.agents.models import ArthaAgentHire
+        from apps.agents.views.dashboard_common import ai_agents_context
+
+        _flag(False)
+        ends = datetime.datetime(2026, 12, 21)
+        ArthaAgentHire.objects.create(agent=self.agent, artha_agent_id="team", days=15, source="trial",
+                                      status="active", ends_at=ends, request_id="t-team")
+        ArthaAgentHire.objects.create(agent=self.agent, artha_agent_id="calling", days=30, source="admin",
+                                      status="active", ends_at=datetime.datetime(2027, 1, 16), request_id="t-call")
+        ctx = ai_agents_context(self.agent)
+        cards = {r["key"]: r for r in ctx["ai_agents_catalog"]}
+        self.assertEqual(cards["vaani"]["hire"].artha_agent_id, "calling")  # its own hire wins over the team
+        self.assertEqual(cards["arjun"]["hire"].artha_agent_id, "team")
+        self.assertTrue(cards["arjun"]["desk_url"].endswith("#desk-sales"))
+        self.assertFalse(cards["kriti"]["desk_url"].endswith("#desk-google"))  # no desk of her own yet
+        html = render_to_string("agents/partials/ai_agents_hire.html", {**ctx, "agent": self.agent})
+        self.assertIn("Your AI team", html)
+        self.assertIn('href="/agent/ai-command-center/#desk-whatsapp"', html)
+        self.assertIn("Valid until 16 Jan 2027", html)
+        self.assertIn("Free trial", html)
+        self.assertNotIn("data-aih-hire=", html)  # no request-a-ticket button anywhere
+
 class GrowthPlanAutoHireTests(_Base):
     @patch("apps.agents.services.ai_agents._start")
     @patch(

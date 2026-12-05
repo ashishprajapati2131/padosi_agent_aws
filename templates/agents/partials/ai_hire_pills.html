@@ -1,0 +1,1 @@
+<span class="aih-pill aih-pill-{{ h.status }}">{% if h.status == 'pending' %}Setting up{% else %}{{ h.get_status_display }}{% endif %}</span>{% if h.source == 'trial' %}<span class="aih-pill aih-pill-trial">Free trial</span>{% endif %}

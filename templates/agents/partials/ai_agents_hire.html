@@ -16,7 +16,18 @@
 </div>
 {% else %}
 <div id="aiagents-content" class="tab-panel" style="display: none;">
-    <div class="px-2 pb-5 aih-wrap">
+    <div class="px-2 pb-5 aih-wrap"{% if ai_has_hires %} id="aihMine" data-status-url="{% url 'agents:ai_agent_status' %}"{% endif %}>
+        {# An agent with a running hire sees its team; the request-a-ticket flow is for agents without one. #}
+        {% if ai_has_hires %}
+        <header class="aih-head">
+            <div>
+                <span class="aih-eyebrow">AI Agents</span>
+                <h2>Your AI team</h2>
+                <p class="aih-muted">Tap an agent to open its dashboard.</p>
+            </div>
+            {% if not ai_team_hire %}<a class="aih-btn aih-team-btn aih-hired-link" href="{% url 'agents:ai_command_center' %}">Open AI Command Center</a>{% endif %}
+        </header>
+        {% else %}
         <header class="aih-head">
             <div>
                 <span class="aih-eyebrow">AI Agents</span>
@@ -29,26 +40,24 @@
                 <li><span>3</span>We set it up</li>
             </ol>
         </header>
-
-        {% if my_ai_agents %}
-        <section class="aih-mine" aria-labelledby="aihMineTitle">
-            <h3 id="aihMineTitle">My AI agents</h3>
-            <div class="aih-mine-list" id="aihMine" data-status-url="{% url 'agents:ai_agent_status' %}">
-                {% for h in my_ai_agents %}
-                <div class="aih-mine-row" data-artha="{{ h.artha_agent_id }}">
-                    <div><b>{{ h.display_name }}</b>
-                        <span class="aih-pill aih-pill-{{ h.status }}">{% if h.status == 'pending' %}Setting up{% else %}{{ h.get_status_display }}{% endif %}</span>{% if h.source == 'trial' %}<span class="aih-pill aih-pill-trial">Free trial</span>{% endif %}</div>
-                    <div class="aih-muted">{% if h.ends_at %}Valid until {{ h.ends_at|date:"d M Y" }}{% else %}Starts once our team finishes setup{% endif %}</div>
-                    {% if h.limits %}<div class="aih-muted">Plan: {% for k, v in h.limits.items %}{{ v }} {{ k }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
-                    <div class="aih-muted aih-usage" aria-live="polite"></div>
-                </div>
-                {% endfor %}
-            </div>
-            <a class="aih-link" href="{% url 'agents:ai_command_center' %}">Open AI Command Center <i class="fas fa-arrow-right"></i></a>
-            <p class="aih-muted aih-wa" id="aihWa" hidden></p>
-        </section>
         {% endif %}
 
+        {% if ai_team_hire %}
+        <a class="aih-team aih-hired" href="{% url 'agents:ai_command_center' %}" data-artha="team" aria-label="Open the full AI team in the AI Command Center">
+            <div class="aih-stack" aria-hidden="true">
+                {% for a in ai_agents_catalog %}
+                <span class="aih-face">{% if a.photo %}<img src="{% static a.photo %}" alt="" loading="lazy">{% else %}{{ a.name|slice:":1" }}{% endif %}</span>
+                {% endfor %}
+            </div>
+            <div class="aih-team-text">
+                <span class="aih-eyebrow">Your plan</span>
+                <h3>Full AI team {% include "agents/partials/ai_hire_pills.html" with h=ai_team_hire %}</h3>
+                <p class="aih-muted">{% include "agents/partials/ai_hire_dates.html" with h=ai_team_hire %}</p>
+                <p class="aih-muted aih-usage" aria-live="polite"></p>
+            </div>
+            <span class="aih-btn aih-team-btn">Open AI Command Center <i class="fas fa-arrow-right" aria-hidden="true"></i></span>
+        </a>
+        {% elif not ai_has_hires or ai_self_hire %}
         <div class="aih-team">
             <div class="aih-stack" aria-hidden="true">
                 {% for a in ai_agents_catalog %}
@@ -70,9 +79,33 @@
             <button type="button" class="aih-btn aih-team-btn" data-aih-hire="Full AI Team (all {{ ai_agents_catalog|length }} agents)">Hire full team</button>
             {% endif %}
         </div>
+        {% endif %}
 
         <div class="aih-grid">
             {% for a in ai_agents_catalog %}
+            {% if a.hire %}
+            <a class="aih-card aih-hired" href="{{ a.desk_url }}" data-artha="{{ a.hire.artha_agent_id }}" aria-label="Open {{ a.name }}'s dashboard">
+                <div class="aih-card-top">
+                    <span class="aih-face">
+                        {% if a.photo %}<img src="{% static a.photo %}" alt="" loading="lazy">{% else %}{{ a.name|slice:":1" }}{% endif %}
+                        <span class="aih-channel" style="color: {{ a.color }};"><i class="{{ a.icon }}" aria-hidden="true"></i></span>
+                    </span>
+                    <div>
+                        <h3>{{ a.name }}</h3>
+                        <div class="aih-role">{{ a.role }}</div>
+                    </div>
+                    <span class="aih-pills">{% include "agents/partials/ai_hire_pills.html" with h=a.hire %}</span>
+                </div>
+                <p class="aih-desc">{{ a.desc }}</p>
+                <div class="aih-plan-box">
+                    <div><i class="far fa-calendar-check" aria-hidden="true"></i> {% include "agents/partials/ai_hire_dates.html" with h=a.hire %}{% if a.hire.artha_agent_id == "team" %} · in your full AI team{% endif %}</div>
+                    {% if a.hire.limits and a.hire.artha_agent_id != "team" %}<div>Plan: {% for k, v in a.hire.limits.items %}{{ v }} {{ k }}{% if not forloop.last %}, {% endif %}{% endfor %}</div>{% endif %}
+                    <div class="aih-usage" aria-live="polite"></div>
+                    {% if a.artha_id == "whatsapp" %}<div class="aih-wa" id="aihWa" hidden></div>{% endif %}
+                </div>
+                <span class="aih-btn">Open dashboard <i class="fas fa-arrow-right" aria-hidden="true"></i></span>
+            </a>
+            {% else %}
             <article class="aih-card">
                 <div class="aih-card-top">
                     <span class="aih-face">
@@ -93,16 +126,21 @@
                 <label class="visually-hidden" for="aihPlan-{{ a.key }}">Plan for {{ a.name }}</label>
                 <select id="aihPlan-{{ a.key }}" class="aih-plan">{% for o in a.prices %}<option value="{{ o.days }}">{{ o.label }}: ₹{{ o.total }} incl. GST</option>{% endfor %}</select>
                 <button type="button" class="aih-btn" data-aih-buy="{{ a.key }}" data-aih-plan="aihPlan-{{ a.key }}">Hire {{ a.name }}</button>
+                {% elif ai_has_hires %}
+                <p class="aih-muted aih-not-in">Not in your plan yet.</p>
                 {% else %}
                 <button type="button" class="aih-btn" data-aih-hire="{{ a.name }} - {{ a.role }}">
                     Hire {{ a.name }}
                 </button>
                 {% endif %}
             </article>
+            {% endif %}
             {% endfor %}
         </div>
 
+        {% if not ai_has_hires or ai_self_hire %}
         <p class="aih-foot aih-muted"><i class="fas fa-shield-alt" aria-hidden="true"></i> {% if ai_self_hire %}Secure payment by Razorpay. Questions? <button type="button" class="aih-linkbtn" data-aih-hire="Full AI Team (all {{ ai_agents_catalog|length }} agents)">Ask our sales team</button>.{% else %}No payment now. Our sales team explains the plan on the call.{% endif %}</p>
+        {% endif %}
     </div>
 </div>
 
@@ -163,10 +201,19 @@
 </style>
 {% endif %}
 <style>
-.aih-mine{border:1px solid #e5e7eb;border-radius:12px;padding:14px 16px;margin-bottom:18px;background:#fff}
-.aih-mine h3{font-size:16px;font-weight:700;margin:0 0 10px}
-.aih-mine-list{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(220px,1fr))}
-.aih-mine-row{border:1px solid #eef2f7;border-radius:10px;padding:10px 12px;font-size:14px}
+.aih-hired{text-decoration:none;color:inherit;border-color:#bbf7d0;background:linear-gradient(180deg,#f0fdf4 0,#fff 90px)}
+.aih-hired:hover{border-color:#4ade80;box-shadow:0 8px 22px rgba(22,101,52,.12);color:inherit;text-decoration:none}
+.aih-hired:focus-visible{outline:2px solid #18529d;outline-offset:2px}
+.aih-hired-link{text-decoration:none;text-align:center}.aih-hired-link:hover{color:#fff;text-decoration:none}
+.aih-hired .aih-btn{box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:8px;text-align:center}
+.aih-hired:hover .aih-btn{background:#134482}
+.aih-team.aih-hired .aih-team-btn{width:auto}@media (max-width:576px){.aih-team.aih-hired .aih-team-btn{width:100%}}
+.aih-pills{margin-left:auto;align-self:flex-start;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.aih-pills .aih-pill{margin-left:0}
+.aih-plan-box{border:1px solid #dcfce7;background:#fff;border-radius:10px;padding:10px 12px;margin:0 0 16px;font-size:13px;color:#374151;display:grid;gap:4px}
+.aih-plan-box i{color:#16a34a;margin-right:4px}
+.aih-plan-box .aih-usage:empty,.aih-team .aih-usage:empty{display:none}
+.aih-not-in{margin:auto 0 0;font-size:13px}
 .aih-pill{display:inline-block;font-size:12px;font-weight:600;border-radius:999px;padding:1px 8px;margin-left:6px;background:#f3f4f6;color:#374151}
 .aih-pill-active{background:#dcfce7;color:#166534}.aih-pill-trial{background:#ede9fe;color:#5b21b6}.aih-pill-pending{background:#fef3c7;color:#92400e}
 .aih-plan{display:block;width:100%;margin:0 0 8px;border:1px solid #d1d5db;border-radius:8px;padding:7px 9px;font-size:14px;background:#fff}
@@ -338,8 +385,8 @@
                 var lines = Array.isArray(d.usage[id]) ? d.usage[id] : [];
                 if (row && lines.length) row.textContent = lines.join(' · ');
             });
-            if (d.whatsapp) {
-                var wa = document.getElementById('aihWa');
+            var wa = document.getElementById('aihWa');
+            if (d.whatsapp && wa) {
                 wa.textContent = 'WhatsApp: ' + d.whatsapp.status;
                 wa.hidden = false;
             }

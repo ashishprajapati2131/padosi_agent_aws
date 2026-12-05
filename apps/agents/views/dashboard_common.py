@@ -2,6 +2,8 @@
 plan resolution (PlanFeatureProxy, _resolve_agent_plan) and the dashboard logger."""
 
 import logging
+
+from django.urls import reverse
 from apps.agents.services.feature_unlock import (
     EDIT_PROFILE_CHILD_FEATURES,
     FEATURE_ATTR_MAP,
@@ -300,15 +302,35 @@ AI_AGENTS_CATALOG = [
 ]
 
 
+# Agents with their own desk in the AI Command Center (Kriti has none yet: her card opens the center).
+AI_DESKS = frozenset({"sales", "whatsapp", "calling", "crm", "social"})
+
+
 def ai_agents_context(agent):
     """AI Agents tab: catalog (+ prices while self-hire is on) and the agent's own AI agents."""
     from apps.agents.services import ai_agents
     from apps.agents.services.artha_client import AGENT_MAP
 
-    rows = [dict(a, key=a["name"].lower(), prices=[]) for a in AI_AGENTS_CATALOG]
-    ctx = {"ai_agents_catalog": rows, "ai_self_hire": False, "ai_team_prices": [], "my_ai_agents": []}
+    rows = [dict(a, key=a["name"].lower(), prices=[], hire=None) for a in AI_AGENTS_CATALOG]
+    ctx = {
+        "ai_agents_catalog": rows,
+        "ai_self_hire": False,
+        "ai_team_prices": [],
+        "my_ai_agents": [],
+        "ai_team_hire": None,
+        "ai_has_hires": False,
+    }
     try:
         ctx["my_ai_agents"] = ai_agents.my_agents(agent)
+        # Each card shows its own hire, or the full team's, and opens that agent's desk.
+        live = {h.artha_agent_id: h for h in ctx["my_ai_agents"] if h.status in ("active", "pending")}
+        center = reverse("agents:ai_command_center")
+        ctx["ai_team_hire"] = live.get("team")
+        ctx["ai_has_hires"] = bool(live)
+        for row in rows:
+            row["artha_id"] = AGENT_MAP[row["key"]]
+            row["hire"] = live.get(row["artha_id"]) or ctx["ai_team_hire"]
+            row["desk_url"] = f"{center}#desk-{row['artha_id']}" if row["artha_id"] in AI_DESKS else center
         if ai_agents.self_hire_enabled():
             cat = ai_agents.catalog()
             for row in rows:
