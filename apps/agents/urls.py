@@ -3,6 +3,7 @@ from django.views.decorators.csrf import csrf_exempt
 from .views import ai_agents as ai_agents_views
 from .views import ai_pipeline as ai_pipeline_views
 from .views import ai_desks as ai_desk_views
+from .views import dashboard_account
 from .views import registration, auth, dashboard, gbp as gbp_views, bio_generator, favorites, participants, career_timeline as career_timeline_views, qr as qr_views, analytics as analytics_views, renewal as renewal_views, quick_registration
 
 
@@ -64,6 +65,7 @@ urlpatterns = [
     path('agent/edit-profile/', dashboard.edit_profile,         name='agent_edit_profile'),
     path('agent/update-profile/', dashboard.update_profile,     name='agent_update_profile'),
     path('agent/push-token/',   dashboard.agent_push_token,      name='agent_push_token'),
+    path('agent/whats-new/seen/', dashboard_account.whats_new_seen, name='agent_whats_new_seen'),
     path('agent/upgrade-plan/', dashboard.agent_upgrade_plan,    name='agent_upgrade_plan'),
     path('agent/ai-agents/buy/',     ai_agents_views.ai_agent_buy,     name='ai_agent_buy'),
     path('agent/ai-agents/verify/',  ai_agents_views.ai_agent_verify,  name='ai_agent_verify'),

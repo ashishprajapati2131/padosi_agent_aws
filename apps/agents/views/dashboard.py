@@ -940,6 +940,10 @@ def agent_dashboard(request):
             upgrade_options(agent, is_trial_or_unpaid, held=held_growth or False, config=growth_config)
         )
 
+    from apps.agents.services.whats_new import popup_for
+
+    context["whats_new"] = popup_for(agent)
+
     return render(request, "agents/dashboard.html", context)
 
 

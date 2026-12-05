@@ -205,6 +205,7 @@ ROUTE_PERMISSIONS = {
     "agent_notify": "notifications",
     "agent_notify_send": "notifications",
     "agent_notify_broadcast": "notifications",
+    "admin_whats_new": "notifications",
     "broadcast_index": "notifications",
     "broadcast_send": "notifications",
     # ── Content & CMS (incl. homepage + hero editors) ─────────────

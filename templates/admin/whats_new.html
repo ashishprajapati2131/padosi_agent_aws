@@ -1,0 +1,46 @@
+{% extends 'admin/base.html' %}
+
+{% block title %}What's New Popup — PadosiAgent Admin{% endblock %}
+{% block breadcrumb %}Communications &rsaquo; What's New Popup{% endblock %}
+
+{% block content %}
+<div class="mb-4">
+    <h5 class="fw-bold mb-1"><i class="fa-solid fa-gift me-2" style="color: var(--primary);"></i> What's New Popup</h5>
+    <span class="text-muted" style="font-size: 13px;">Shown once to each agent on their dashboard until the stop time. Changing the title or the features shows it again to everyone.</span>
+</div>
+
+<div class="card border-0 shadow-sm" style="max-width: 760px; border-radius: 14px;">
+    <div class="card-body p-4">
+        <p class="mb-3" style="font-size: 13px;">
+            Status:
+            {% if live %}<span class="badge bg-success">Showing to agents</span>
+            {% elif cfg.enabled %}<span class="badge bg-warning text-dark">On, but past its stop time</span>
+            {% else %}<span class="badge bg-secondary">Off</span>{% endif %}
+        </p>
+        <form method="POST" action="{% url 'admin_whats_new' %}">
+            {% csrf_token %}
+            <div class="form-check form-switch mb-3">
+                <input class="form-check-input" type="checkbox" role="switch" id="wn_enabled" name="enabled" {% if cfg.enabled %}checked{% endif %}>
+                <label class="form-check-label fw-semibold" for="wn_enabled">Show the popup to agents</label>
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-semibold" for="wn_title">Title</label>
+                <input type="text" class="form-control" id="wn_title" name="title" maxlength="120" required
+                    value="{{ cfg.title }}" placeholder="What's new on PadosiAgent">
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-semibold" for="wn_items">New features</label>
+                <textarea class="form-control" id="wn_items" name="items" rows="7" required aria-describedby="wn_items_help"
+                    placeholder="Share your digital card on WhatsApp in one tap | /agent/dashboard/">{{ items_text }}</textarea>
+                <div id="wn_items_help" class="form-text">One feature per line, up to {{ max_items }}. To add a link, write <code>Feature text | /agent/page/</code> (a site path or an https:// link).</div>
+            </div>
+            <div class="mb-4">
+                <label class="form-label fw-semibold" for="wn_expires">Stop showing after</label>
+                <input type="datetime-local" class="form-control" id="wn_expires" name="expires_at" required
+                    value="{{ cfg.expires_at }}" style="max-width: 260px;">
+            </div>
+            <button type="submit" class="btn btn-primary px-5" style="border-radius: 10px; font-weight: 600;">Save</button>
+        </form>
+    </div>
+</div>
+{% endblock %}

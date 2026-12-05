@@ -529,3 +529,17 @@ def agent_log_trial_activity(request):
     except Exception as e:
         logger.warning("agent_log_trial_activity error: %s", e)
         return JsonResponse({"ok": False})
+
+
+@require_POST
+def whats_new_seen(request):
+    """The agent closed the "What's new" popup: remember the version they saw (services/whats_new.py)."""
+    from apps.agents.services.account_auth import resolve_agent_for_user
+
+    agent = resolve_agent_for_user(request.user) if request.user.is_authenticated else None
+    if not agent:
+        return JsonResponse({"ok": False}, status=401)
+    # The version the page showed, so a popup republished meanwhile still shows next time.
+    version = request.POST.get("version", "")[:32]
+    Agent.objects.filter(pk=agent.pk).update(whats_new_seen=version)
+    return JsonResponse({"ok": True})

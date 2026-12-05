@@ -219,6 +219,10 @@
                 <i class="fa-solid fa-bell"></i> Custom Notification
             </a>{% endif %}
 
+            {% if 'admin_whats_new' in nav_open %}<a href="{% url 'admin_whats_new' %}" class="menu-item {% if '/admin/agent/whats-new/' in request.path %}active{% endif %}">
+                <i class="fa-solid fa-gift"></i> What's New Popup
+            </a>{% endif %}
+
             {% if 'broadcast_index' in nav_open %}<a href="/admin/broadcast/" class="menu-item {% if '/admin/broadcast/' in request.path %}active{% endif %}">
                 <i class="fa-solid fa-paper-plane"></i> Broadcast
             </a>{% endif %}

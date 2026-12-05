@@ -657,6 +657,7 @@
         if (!force) {
             if (window.sessionStorage && sessionStorage.getItem(storageKey + '_session')) return;
             if (window.localStorage && localStorage.getItem(storageKey)) return;
+            if (document.querySelector('.swal2-container')) return;  // a startup popup (e.g. What's new) is open
         }
         var el = document.getElementById('reviewShareModal');
         if (!el) return;

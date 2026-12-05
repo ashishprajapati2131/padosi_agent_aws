@@ -2542,6 +2542,16 @@
 {% if not admin_lock_preview %}
 {% include 'agents/partials/pwa_install_ios_modal.html' %}
 {% endif %}
+{% if whats_new and not admin_lock_preview %}
+{# Admin-written text, escaped here; the popup below moves this element into a SweetAlert dialog. #}
+<div id="whatsNewContent" hidden data-title="{{ whats_new.title }}" data-version="{{ whats_new.version }}">
+    <ul style="text-align:left;margin:4px 0 0;padding-left:20px;color:#334155;font-size:15px;line-height:1.6;">
+        {% for item in whats_new.items %}
+        <li>{% if item.url %}<a href="{{ item.url }}"{% if item.url|slice:":8" == "https://" %} target="_blank" rel="noopener"{% endif %}>{{ item.text }}</a>{% else %}{{ item.text }}{% endif %}</li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}
 {% endblock %}
 
 {% block extra_js %}
@@ -3201,15 +3211,50 @@
             }
         }
 
-        if (notifications && notifications.length > 0) {
-            if (typeof Swal === 'undefined') {
+        function withSwal(run) {
+            if (typeof Swal !== 'undefined') return run();
+            return new Promise(function(resolve) {
                 const script = document.createElement('script');
                 script.src = 'https://cdn.jsdelivr.net/npm/sweetalert2@11';
-                script.onload = showPopups;
+                script.onload = function() { resolve(run()); };
                 document.head.appendChild(script);
-            } else {
-                showPopups();
+            });
+        }
+
+        // "What's new" (Admin → Communications): once per version, after the notification popups.
+        async function showWhatsNew() {
+            const box = document.getElementById('whatsNewContent');
+            let sent = false;
+            function markSeen() {
+                if (sent) return;
+                sent = true;
+                // keepalive: a link click in the popup leaves the page before this finishes.
+                fetch("{% url 'agents:agent_whats_new_seen' %}", {
+                    method: 'POST',
+                    keepalive: true,
+                    headers: { 'X-CSRFToken': '{{ csrf_token }}' },
+                    body: new URLSearchParams({ version: box.dataset.version })
+                }).catch(function(err) { console.error(err); });
             }
+            box.hidden = false;
+            box.addEventListener('click', function(e) { if (e.target.closest('a')) markSeen(); });
+            // Every way of closing (button, Esc, backdrop) counts as seen.
+            await Swal.fire({
+                iconHtml: '<i class="fas fa-gift" style="font-size:2rem;color:#273c8e;"></i>',
+                titleText: box.dataset.title,
+                html: box,
+                confirmButtonText: 'Got it',
+                confirmButtonColor: '#273c8e',
+                customClass: { popup: 'rounded-3 shadow-lg border-0', title: 'fw-bold text-dark' }
+            });
+            markSeen();
+        }
+
+        if (notifications && notifications.length > 0) {
+            await withSwal(showPopups);
+        }
+        if (document.getElementById('whatsNewContent')) {
+            await withSwal(showWhatsNew);
         }
 
     // Handle SubscriptionPlan Feature Locks Dynamically for Dashboard

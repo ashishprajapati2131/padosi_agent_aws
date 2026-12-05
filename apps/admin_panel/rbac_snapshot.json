@@ -161,6 +161,12 @@
   ],
   "name": "agent_notify_send"
  },
+ "admin/agent/whats-new/": {
+  "access": [
+   "notifications"
+  ],
+  "name": "admin_whats_new"
+ },
  "admin/agents/": {
   "access": [
    "agents"

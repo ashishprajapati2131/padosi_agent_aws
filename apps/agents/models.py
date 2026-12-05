@@ -376,6 +376,9 @@ class Agent(models.Model):
         blank=True,
         related_name="recorded_agent_payments",
     )
+    # Version of the dashboard "What's new" popup this agent closed (services/whats_new.py).
+    # Nullable: FastAPI's SQLAlchemy inserts into this table do not set it.
+    whats_new_seen = models.CharField(max_length=32, null=True, blank=True)
 
     class Meta:
         db_table = "agents"
