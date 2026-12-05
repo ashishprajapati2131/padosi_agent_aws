@@ -516,6 +516,8 @@ def claim_from_whatsapp(session, text):
 
 
 STALL_IMAGE_SETTING = "mdrt2027_stall_image"
+# Optional picture per auto-reply (template key → SiteSetting); a reply with a picture goes as its caption.
+REPLY_IMAGE_SETTINGS = {"mdrt_reply1": "mdrt2027_reply1_image", "mdrt_reply2": STALL_IMAGE_SETTING}
 
 
 def send_auto_reply(journey, session):
@@ -537,21 +539,14 @@ def send_auto_reply(journey, session):
             + "\n\n"
             + mt.render("mdrt_reply2", _lang=lang)
         )
-    one = send_text_message(
-        phone,
-        mt.render("mdrt_reply1", _lang=lang, name=first),
-        category="mdrt2027",
-        session=session,
-    )
-    caption, image = (
-        mt.render("mdrt_reply2", _lang=lang),
-        SiteSetting.get_value(STALL_IMAGE_SETTING, ""),
-    )
-    two = (
-        send_image_message(phone, image, caption, category="mdrt2027", session=session)
-        if image
-        else send_text_message(phone, caption, category="mdrt2027", session=session)
-    )
+
+    def reply(key, **context):
+        text, image = mt.render(key, _lang=lang, **context), SiteSetting.get_value(REPLY_IMAGE_SETTINGS[key], "")
+        if image:
+            return send_image_message(phone, image, text, category="mdrt2027", session=session)
+        return send_text_message(phone, text, category="mdrt2027", session=session)
+
+    one, two = reply("mdrt_reply1", name=first), reply("mdrt_reply2")
     record(
         journey,
         "done",
@@ -560,7 +555,7 @@ def send_auto_reply(journey, session):
             "lang": lang,
             "message1": "ok" if one.get("success") else "failed",
             "message2": "ok" if two.get("success") else "failed",
-            "picture": bool(image),
+            "picture": bool(SiteSetting.get_value(STALL_IMAGE_SETTING, "")),
         },
         admin=True,
     )

@@ -99,24 +99,24 @@
                         {% endif %}
                     </div>
                 </form>
-                {% if tpl.key == "mdrt_reply2" %}
+                {% if tpl.image_slot %}
                 <div class="border rounded-3 p-3 mt-3">
-                    <div class="fw-bold small mb-2"><i class="fa-regular fa-image me-1"></i> Stall picture sent with this caption</div>
+                    <div class="fw-bold small mb-2"><i class="fa-regular fa-image me-1"></i> Picture sent with this message (optional)</div>
                     <div class="d-flex gap-3 flex-wrap align-items-start">
-                        {% if stall_image %}<img src="{{ stall_image }}" alt="Stall picture" class="rounded-3 border" style="width:160px;max-height:120px;object-fit:cover">
-                        {% else %}<span class="small text-muted">No picture yet: the caption goes as text only.</span>{% endif %}
+                        {% if tpl.image %}<img src="{{ tpl.image }}" alt="Picture sent with this message" class="rounded-3 border" style="width:160px;max-height:120px;object-fit:cover">
+                        {% else %}<span class="small text-muted">No picture: the message goes as text only.</span>{% endif %}
                         <div>
                             <form method="post" enctype="multipart/form-data" action="{% url 'admin_wa_mdrt2027_stall_image' %}" class="d-flex gap-2 flex-wrap">
                                 {% csrf_token %}
-                                <input type="hidden" name="next" value="messages">
-                                <input type="file" name="stall_image" accept="image/jpeg,image/png" class="form-control form-control-sm" style="max-width:280px" aria-label="Stall picture (JPG or PNG)" required>
-                                <button type="submit" class="btn btn-sm btn-success fw-bold">{% if stall_image %}Replace{% else %}Upload{% endif %}</button>
+                                <input type="hidden" name="next" value="messages"><input type="hidden" name="slot" value="{{ tpl.key }}">
+                                <input type="file" name="stall_image" accept="image/jpeg,image/png" class="form-control form-control-sm" style="max-width:280px" aria-label="Picture for this message (JPG or PNG)" required>
+                                <button type="submit" class="btn btn-sm btn-success fw-bold">{% if tpl.image %}Replace{% else %}Upload{% endif %}</button>
                             </form>
-                            {% if stall_image %}
+                            {% if tpl.image %}
                             <form method="post" action="{% url 'admin_wa_mdrt2027_stall_image' %}" class="mt-2">
                                 {% csrf_token %}
-                                <input type="hidden" name="next" value="messages">
-                                <button type="submit" name="remove" value="1" class="btn btn-sm btn-outline-danger" onclick="return confirm('Remove the stall picture?')">Remove picture</button>
+                                <input type="hidden" name="next" value="messages"><input type="hidden" name="slot" value="{{ tpl.key }}">
+                                <button type="submit" name="remove" value="1" class="btn btn-sm btn-outline-danger" onclick="return confirm('Remove this picture?')">Remove picture</button>
                             </form>
                             {% endif %}
                         </div>

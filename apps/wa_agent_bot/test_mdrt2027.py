@@ -867,6 +867,19 @@ class MdrtClaimFreebiesTests(TestCase):
             ("hi", "88A", "", "done"),
         )
 
+    def test_auto_reply_1_goes_as_a_picture_when_one_is_set(self):
+        self.submit()
+        j = MdrtJourney.objects.get(token=TOKEN)
+        mdrt2027.SiteSetting.set_value(mdrt2027.REPLY_IMAGE_SETTINGS["mdrt_reply1"], "https://example.com/one.jpg")
+        with (
+            patch("apps.wa_agent_bot.services.message_sender.send_text_message", return_value={"success": True}) as txt,
+            patch("apps.wa_agent_bot.services.message_sender.send_image_message", return_value={"success": True}) as img,
+        ):
+            mdrt2027.send_auto_reply(j, WaBotSession.objects.create(phone_number="919811122233"))
+        self.assertEqual(img.call_args_list[0].args[1], "https://example.com/one.jpg")
+        self.assertIn("Kiran", img.call_args_list[0].args[2])  # Message 1 is the caption
+        self.assertIn("Stall", txt.call_args.args[1])  # no stall picture: Message 2 stays text
+
     def test_bot_links_whatsapp_number_by_ref_once(self):
         from apps.wa_agent_bot.services.state_machine import process_message
 

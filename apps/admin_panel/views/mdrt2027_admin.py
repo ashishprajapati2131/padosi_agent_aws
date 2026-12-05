@@ -408,30 +408,32 @@ def mdrt_report_queue(request):
 
 @require_POST
 def mdrt_stall_image(request):
-    """Upload or remove the stall picture sent with auto-reply Message 2."""
+    """Upload or remove the picture sent with an auto-reply: POST slot=mdrt_reply1, else Message 2's stall picture."""
     from django.urls import reverse
 
     from apps.admin_panel.views.wa_bot_admin import _delete_welcome_file, _public_image_reachable, save_bot_picture
     if not _get_admin_from_session(request):
         return redirect("admin_login")
-    # Uploaded from MDRT page settings or from the Auto-reply 2 message on Messages & Keywords.
-    back = redirect(reverse("admin_wa_messages") + "#tpl-mdrt_reply2" if request.POST.get("next") == "messages"
+    slot = "mdrt_reply1" if request.POST.get("slot") == "mdrt_reply1" else "mdrt_reply2"
+    setting, n = mdrt2027.REPLY_IMAGE_SETTINGS[slot], slot[-1]
+    # Uploaded from MDRT page settings or from the auto-reply message on Messages & Keywords.
+    back = redirect(reverse("admin_wa_messages") + f"#tpl-{slot}" if request.POST.get("next") == "messages"
                     else reverse("admin_wa_mdrt2027") + "?settings=1")
-    old = SiteSetting.get_value(mdrt2027.STALL_IMAGE_SETTING, "")
+    old = SiteSetting.get_value(setting, "")
     if request.POST.get("remove"):
-        SiteSetting.set_value(mdrt2027.STALL_IMAGE_SETTING, "", group="whatsapp")
+        SiteSetting.set_value(setting, "", group="whatsapp")
         _delete_welcome_file(old)
-        messages.success(request, "Stall picture removed: Message 2 is sent as text only.")
+        messages.success(request, f"Picture removed: auto-reply Message {n} is sent as text only.")
         return back
     try:
-        url = save_bot_picture(request.FILES.get("stall_image"), "mdrt_stall")
+        url = save_bot_picture(request.FILES.get("stall_image"), "mdrt_stall" if n == "2" else "mdrt_reply1")
     except ValueError as e:
         messages.error(request, str(e))
         return back
-    SiteSetting.set_value(mdrt2027.STALL_IMAGE_SETTING, url, group="whatsapp")
+    SiteSetting.set_value(setting, url, group="whatsapp")
     _delete_welcome_file(old)
-    AdminActivityLog.log("mdrt2027_stall_image", "SiteSetting", 0, details=url[:200], request=request)
-    messages.success(request, "Stall picture saved: it goes with auto-reply Message 2.")
+    AdminActivityLog.log("mdrt2027_stall_image", "SiteSetting", 0, details=f"{slot}: {url}"[:200], request=request)
+    messages.success(request, f"Picture saved: it goes with auto-reply Message {n}.")
     if not _public_image_reachable(url):
         messages.warning(request, f"The picture did not open as an image at {url}. WhatsApp cannot send it until that link works from outside.")
     return back

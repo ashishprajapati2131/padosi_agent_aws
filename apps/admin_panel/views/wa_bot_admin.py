@@ -1246,6 +1246,8 @@ def wa_bot_messages(request):
             "text": overrides.get(key) or spec["default"],
             "customized": key in overrides,
             "i18n": i18n.get(key) or {},
+            "image_slot": key in mdrt2027.REPLY_IMAGE_SETTINGS,
+            "image": SiteSetting.get_value(mdrt2027.REPLY_IMAGE_SETTINGS[key], "") if key in mdrt2027.REPLY_IMAGE_SETTINGS else "",
         }
         for key, spec in mt.TEMPLATES.items()
     ]
@@ -1258,7 +1260,6 @@ def wa_bot_messages(request):
             "max_len": mt.MAX_TEMPLATE_LEN,
             "bot_language": mt.get_language(),
             "price": liafi_flow.message_prices(),
-            "stall_image": SiteSetting.get_value(mdrt2027.STALL_IMAGE_SETTING, ""),
         },
     )
 
