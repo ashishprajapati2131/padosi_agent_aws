@@ -44,7 +44,19 @@
   .deck:fullscreen .gp-panel { max-height: 78vh; }
   .gp-panel .gp-wrap { width: auto; left: auto; transform: none; }
   .gp-panel .gp-choose, .gp-panel .gp-choose-row, .gp-panel .gp-trial { display: none !important; }
-  .qr-box { background: #fff; border-radius: 16px; padding: 14px; display: inline-block; }
+  .qr-box { background: #fff; border-radius: 16px; padding: 12px; width: 200px; aspect-ratio: 1; margin: 0 auto; }
+  .qr-box svg { display: block; width: 100%; height: 100%; }
+  .join-slide { text-align: center; }
+  .join { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 300px)); gap: 20px; justify-content: center; }
+  .join-card { background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.18); border-radius: 20px; padding: 18px; text-align: center; }
+  .join-card.main { border-color: #f6d78f; box-shadow: 0 0 0 1px #f6d78f inset, 0 12px 32px rgba(0,0,0,.22); }
+  .join-card h3 { font-size: 19px; font-weight: 800; margin: 14px 0 4px; display: flex; gap: 8px; align-items: center; justify-content: center; }
+  .join-card h3 i { color: #f6d78f; } .join-card h3 .fa-whatsapp { color: #4ade80; }
+  .join-card p { color: #c8d7ee; font-size: 14px; margin: 0; }
+  .join-card .url { display: inline-block; margin-top: 10px; padding: 4px 10px; border-radius: 999px; background: rgba(0,0,0,.25); color: #fff; font: 600 12.5px/1.4 ui-monospace, monospace; word-break: break-all; }
+  .join-hint { color: #c8d7ee; font-size: 13.5px; margin-top: 18px; display: flex; gap: 8px; align-items: center; justify-content: center; }
+  .deck:fullscreen .join { grid-template-columns: repeat(2, 340px); justify-content: center; }
+  .deck:fullscreen .qr-box { width: 280px; }
   .deck-progress { position: absolute; top: 0; left: 0; right: 0; padding: 10px 40px; background: rgba(0,0,0,.18); display: none; font-size: 14px; }
   .deck-progress.show { display: block; }
   .deck-progress .pbar { background: rgba(255,255,255,.2); height: 8px; margin-top: 5px; }
@@ -122,14 +134,25 @@
     </table>
   </div>
 
-  <div class="slide" data-s="4">
+  <div class="slide join-slide" data-s="4">
     <div class="kick">Next step</div>
     <h2>Join PadosiAgent today</h2>
     <p class="lead">Scan to register, or talk to our sales team on WhatsApp.</p>
-    <div class="d-flex flex-wrap gap-4">
-      <div class="text-center"><div class="qr-box" id="qrReg"></div><div class="fw-bold mt-2">Register now</div></div>
-      <div class="text-center"><div class="qr-box" id="qrSales"></div><div class="fw-bold mt-2">Talk to sales</div></div>
+    <div class="join">
+      <div class="join-card main">
+        <div class="qr-box" id="qrReg" role="img" aria-label="QR code to register on PadosiAgent"></div>
+        <h3><i class="fa-solid fa-user-plus" aria-hidden="true"></i>Register now</h3>
+        <p>Create your agent profile on PadosiAgent.</p>
+        <span class="url">{{ reg_url|cut:"https://"|cut:"http://"|cut:"www." }}</span>
+      </div>
+      <div class="join-card">
+        <div class="qr-box" id="qrSales" role="img" aria-label="QR code to chat with our sales team on WhatsApp"></div>
+        <h3><i class="fa-brands fa-whatsapp" aria-hidden="true"></i>Talk to sales</h3>
+        <p>Ask our team anything on WhatsApp.</p>
+        <span class="url">Opens WhatsApp chat</span>
+      </div>
     </div>
+    <div class="join-hint"><i class="fa-solid fa-mobile-screen" aria-hidden="true"></i>Open your phone camera and point it at a code.</div>
   </div>
 
   <div class="nav-dots" id="dots"></div>
