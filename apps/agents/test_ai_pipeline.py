@@ -184,6 +184,20 @@ class SearchNowTests(_Base):
         self.assertEqual(res.json(), {"success": True})
         search.assert_called_once_with(CUSTOMER, {"query": "gym"})
 
+    def test_passes_arthas_search_options_cleaned(self):
+        with patch(f"{CLIENT}.search_pipeline_now", return_value={"running": True}) as search:
+            self.post(
+                "ai_pipeline_search",
+                {"query": "agent", "source": "google", "radiusKm": "500", "cellKm": "x", "grid": True,
+                 "expand": "yes", "areas": " Vesu, 395007 ,,Vesu"},
+            )
+            self.post("ai_pipeline_search", {"query": "agent", "source": "everything", "areas": ["Adajan", 7]})
+        self.assertEqual(
+            search.call_args_list[0].args[1],
+            {"query": "agent", "source": "google", "radiusKm": 100, "grid": True, "areas": ["Vesu", "395007"]},
+        )
+        self.assertEqual(search.call_args_list[1].args[1], {"query": "agent", "areas": ["Adajan"]})
+
     def test_passes_on_arthas_reason(self):
         error = ArthaError("A search is already running", status=400)
         with patch(f"{CLIENT}.search_pipeline_now", side_effect=error):

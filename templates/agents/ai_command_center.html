@@ -116,6 +116,7 @@ main{padding:22px 0 64px}
 .thread{display:grid;gap:6px;max-height:220px;overflow:auto}
 .thread p{margin:0;padding:8px 10px;border-radius:10px;background:rgba(148,163,184,.1);font-size:14px}
 .thread p.me{background:var(--run-bg);justify-self:end}
+.check{display:inline-flex;gap:8px;align-items:center;min-height:42px;font-size:14px;cursor:pointer}.check input{width:18px;height:18px;accent-color:var(--run)}
 .ctrl input[type=text],.desk-card input:not([type=checkbox]),.desk-card select{height:42px;padding:0 12px;border-radius:11px;border:1px solid var(--line-2);background:rgba(2,6,23,.6);flex:1 1 140px;min-width:0}
 .st.working{border-color:rgba(34,197,94,.3)}
 .st.blocked{border-color:rgba(248,113,113,.4)}
@@ -631,6 +632,9 @@ main{padding:22px 0 64px}
   const empty = text => el('div', { class: 'empty', text });
   const input = (name, placeholder, extra) => el('input', { type: 'text', name, placeholder, 'aria-label': placeholder, maxlength: 200, ...extra });
   const choose = (name, label, options, value) => el('select', { name, 'aria-label': label }, options.map(([v, t]) => el('option', { value: v, text: t, selected: v === value })));
+  const check = (name, label, on) => el('label', { class: 'check' }, el('input', { type: 'checkbox', name, checked: !!on }), label);
+  // Artha's map sources; "All" tries each one that has a key on Artha, in turn.
+  const SEARCH_SOURCES = [['all', 'All sources (recommended)'], ['osm', 'OpenStreetMap'], ['tomtom', 'TomTom'], ['here', 'HERE'], ['google', 'Google Maps'], ['foursquare', 'Foursquare'], ['serpapi', 'Google Maps (SerpApi)'], ['apify', 'Google Maps (Apify)'], ['web', 'Web search'], ['outscraper', 'Google Maps (Outscraper)']];
   const iso = local => (local ? new Date(local).toISOString() : '');
   // A button that runs one change, then redraws the desk when it worked.
   const doBtn = (label, cls, run) => el('button', { type: 'button', class: `btn ${cls || ''}`, onclick: async e => {
@@ -754,7 +758,11 @@ main{padding:22px 0 64px}
           const running = job && job.running;
           if (running) deskPoll = setTimeout(() => state.desk && state.deskTab === 'find' && renderDesk(), 5000);
           return [
-            deskForm('What should Arjun look for?', [input('query', p.queries[0] || 'Kind of business, e.g. dentist', { maxlength: 100, required: true }), input('location', p.locations[0] || 'Place, e.g. Surat', { maxlength: 100 })], 'Search now',
+            deskForm('What should Arjun look for?', [input('query', p.queries[0] || 'Kind of business, e.g. dentist', { maxlength: 100, required: true }), input('location', p.locations[0] || 'Place, e.g. Surat', { maxlength: 100 }),
+              choose('source', 'Where to search', SEARCH_SOURCES, 'all'),
+              input('radiusKm', 'Radius in km', { type: 'number', min: 1, max: 100, value: 10 }),
+              input('areas', 'More areas or pincodes, comma separated', { maxlength: 2000 }),
+              check('expand', 'Also similar words', true), check('grid', 'Search block by block (finds more, slower)')], 'Search now',
               async body => (await post(api.searchUrl, body)) && (toast('Arjun started searching.'), true), 'Each new business becomes a lead. Ones found before are skipped.'),
             running ? el('div', { class: 'desk-card' }, liveSearch({ work: { sales: { live: job } } }),
               el('div', null, doBtn('Stop this search', 'btn-danger', async () => (await act('stop')) && (toast('Stopping. What it found so far is kept.'), true)))) : null,

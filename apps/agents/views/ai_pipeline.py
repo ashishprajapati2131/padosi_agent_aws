@@ -36,6 +36,19 @@ NUMBER_SETTINGS = (
     ("maxFollowUps", 0, 10),
 )
 FOLLOW_UP_DAYS = (("hot", 1, 30), ("warm", 1, 60))
+# Artha's map sources for Arjun's search; "all" tries each one that has a key on Artha, in turn.
+SEARCH_SOURCES = (
+    "all",
+    "osm",
+    "tomtom",
+    "here",
+    "google",
+    "foursquare",
+    "serpapi",
+    "apify",
+    "web",
+    "outscraper",
+)
 # Agents with their own on/off switch; Meera's posts are run from her own page.
 SWITCHABLE = ("sales", "whatsapp", "email", "calling", "crm")
 
@@ -122,12 +135,42 @@ def clean_settings(data):
     return body
 
 
+def clean_search(data):
+    """Arjun's search options in the types Artha expects; anything else is dropped."""
+    body = {
+        k: data[k].strip()[:100]
+        for k in ("query", "location")
+        if isinstance(data.get(k), str) and data[k].strip()
+    }
+    if data.get("source") in SEARCH_SOURCES:
+        body["source"] = data["source"]
+    for key, high in (("radiusKm", 100), ("cellKm", 50)):
+        number = _number(data.get(key), 1, high)
+        if number is not None:
+            body[key] = number
+    for key in ("grid", "expand"):
+        if isinstance(data.get(key), bool):
+            body[key] = data[key]
+    areas = data.get("areas")
+    if isinstance(areas, str):
+        areas = re.split(r"[,\n]", areas)
+    if isinstance(areas, list):
+        cleaned = [a.strip()[:100] for a in areas if isinstance(a, str) and a.strip()]
+        if cleaned:
+            body["areas"] = list(dict.fromkeys(cleaned))[:100]
+    return body
+
+
 def _too_many(agent, kind="actions", limit=ACTIONS_PER_MINUTE):
     key = f"artha:pipeline-{kind}:{agent.pk}"
     used = cache.get(key, 0)
     if used >= limit:
         return JsonResponse(
-            {"success": False, "message": "Too many changes at once. Please wait a minute."}, status=429
+            {
+                "success": False,
+                "message": "Too many changes at once. Please wait a minute.",
+            },
+            status=429,
         )
     cache.set(key, used + 1, 60)
     return None
@@ -143,8 +186,12 @@ def _action_customer(request):
         return agent, None, limited
     customer_id = _customer_id(agent)
     if not customer_id:
-        return agent, None, JsonResponse(
-            {"success": False, "message": "Hire your AI team first."}, status=400
+        return (
+            agent,
+            None,
+            JsonResponse(
+                {"success": False, "message": "Hire your AI team first."}, status=400
+            ),
         )
     return agent, customer_id, None
 
@@ -156,7 +203,8 @@ def _artha_failure(exc, action):
     if status and 400 <= status < 500 and status != 401:
         logger.warning("[Artha] pipeline %s refused: %s (HTTP %s)", action, exc, status)
         return JsonResponse(
-            {"success": False, "message": str(exc)}, status=429 if status == 429 else 400
+            {"success": False, "message": str(exc)},
+            status=429 if status == 429 else 400,
         )
     logger.error("[Artha] pipeline %s failed: %s (HTTP %s)", action, exc, status)
     return JsonResponse({"success": False, "message": UNREACHABLE}, status=502)
@@ -238,9 +286,7 @@ def ai_pipeline_agent(request):
     data = _body(request)
     name, on = data.get("agent"), data.get("on")
     if name not in SWITCHABLE or not isinstance(on, bool):
-        return JsonResponse(
-            {"success": False, "message": "Unknown agent."}, status=400
-        )
+        return JsonResponse({"success": False, "message": "Unknown agent."}, status=400)
     try:
         artha_client.switch_pipeline_agent(customer_id, name, on)
     except ArthaError as exc:
@@ -255,14 +301,8 @@ def ai_pipeline_search(request):
     agent, customer_id, error = _action_customer(request)
     if error:
         return error
-    data = _body(request)
-    body = {
-        k: str(data[k]).strip()[:100]
-        for k in ("query", "location")
-        if isinstance(data.get(k), str) and data[k].strip()
-    }
     try:
-        artha_client.search_pipeline_now(customer_id, body)
+        artha_client.search_pipeline_now(customer_id, clean_search(_body(request)))
     except ArthaError as exc:
         return _artha_failure(exc, "search")
     cache.delete(_cache_key(agent))
