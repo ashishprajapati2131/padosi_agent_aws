@@ -59,6 +59,7 @@ DEFAULTS = {
     "enabled": True,
     "callback_number": "919898555437",  # the "Claim all Freebies" WhatsApp number; should be the bot's number
     "stall": "",  # where the event stall is, printed in the playbook
+    "sales_number": "919898555437",  # "Talk to sales" QR on the Stall Desk and in every report
 }
 
 
@@ -72,16 +73,18 @@ def get_config():
             saved.get("callback_number") or cfg["callback_number"]
         )[:15]  # empty → default
         cfg["stall"] = str(saved.get("stall") or "")[:120]
+        cfg["sales_number"] = str(saved.get("sales_number") or cfg["sales_number"])[:15]
     return cfg
 
 
-def save_config(enabled, callback_number, stall=""):
+def save_config(enabled, callback_number, stall="", sales_number=""):
     SiteSetting.set_value(
         SETTING,
         {
             "enabled": bool(enabled),
             "callback_number": callback_number,
             "stall": stall,
+            "sales_number": sales_number,
         },
         group="whatsapp",
     )

@@ -277,8 +277,13 @@ def mdrt_settings(request):
     if not _get_admin_from_session(request):
         return redirect("admin_login")
     p = request.POST
-    number = "".join(c for c in p.get("callback_number", "") if c.isdigit())[:15]
-    mdrt2027.save_config(p.get("enabled") == "on", number, p.get("stall", "").strip()[:120])
+
+    def digits(key):
+        return "".join(c for c in p.get(key, "") if c.isdigit())[:15]
+
+    mdrt2027.save_config(
+        p.get("enabled") == "on", digits("callback_number"), p.get("stall", "").strip()[:120], digits("sales_number")
+    )
     AdminActivityLog.log("mdrt2027_settings", "SiteSetting", 0, request=request)
     messages.success(request, "MDRT 2027 page settings saved.")
     return redirect("admin_wa_mdrt2027")

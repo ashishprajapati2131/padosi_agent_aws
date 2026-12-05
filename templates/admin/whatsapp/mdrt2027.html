@@ -45,19 +45,24 @@
         {% csrf_token %}
         <div class="card-body p-4">
             <div class="row g-3 mb-3">
-                <div class="col-md-4">
+                <div class="col-md-3">
                     <div class="form-check form-switch mt-2">
                         <input class="form-check-input" type="checkbox" name="enabled" id="mEnabled" {% if cfg.enabled %}checked{% endif %}>
                         <label class="form-check-label fw-semibold" for="mEnabled">Page is live</label>
                     </div>
                 </div>
-                <div class="col-md-4">
+                <div class="col-md-3">
                     <label class="form-label small fw-semibold mb-1">Stall location (printed in the playbook)</label>
                     <input class="form-control form-control-sm" name="stall" value="{{ cfg.stall }}" placeholder="Empty = Visit PadosiAgent Stall" maxlength="120">
                 </div>
-                <div class="col-md-4">
+                <div class="col-md-3">
                     <label class="form-label small fw-semibold mb-1">WhatsApp number on the last screen</label>
                     <input class="form-control form-control-sm" name="callback_number" value="{{ cfg.callback_number }}" placeholder="Empty = LIAFI sales number ({{ callback_default }})" maxlength="15">
+                </div>
+                <div class="col-md-3">
+                    <label class="form-label small fw-semibold mb-1" for="mSales">"Talk to sales" WhatsApp number</label>
+                    <input class="form-control form-control-sm" id="mSales" name="sales_number" value="{{ cfg.sales_number }}" placeholder="Empty = 919898555437" maxlength="15" inputmode="numeric">
+                    <small class="text-muted">QR on the Stall Desk and in every report. With country code, e.g. 919898555437.</small>
                 </div>
             </div>
             <button class="btn btn-sm btn-success fw-bold"><i class="fa-solid fa-floppy-disk me-1"></i> Save settings</button>

@@ -9,10 +9,10 @@ import json
 import logging
 import os
 import re
+from urllib.parse import urlencode
 
 from django.conf import settings
 
-from apps.home.models.site_setting import SiteSetting
 from apps.home.services.message_languages import LANGUAGE_CODES, LANGUAGE_NAMES
 
 from ..models import MdrtReportTranslation
@@ -20,7 +20,6 @@ from . import mdrt2027
 
 logger = logging.getLogger(__name__)
 
-SALES_QR_SETTING = "mdrt2027_sales_qr_id"
 MAX_PDF_BYTES = 25 * 1024 * 1024
 BATCH = 40
 
@@ -39,23 +38,13 @@ def site_url():
     )
 
 
-# ── dynamic "Talk to sales" QR (Admin → QR Code Generator → changeable links) ─────────────────
-def sales_qr():
-    """The QrLink printed in every report. Created once; the admin can change its link and message later."""
-    from apps.admin_panel.models.qr_link import QrLink
+# ── "Talk to sales" QR: straight into the sales WhatsApp inbox (number in MDRT settings), no redirect ──
+SALES_TEXT = "Hi PadosiAgent, I came from my Mission MDRT 2027 report. Please call me."
 
-    link = QrLink.objects.filter(
-        pk=SiteSetting.get_value(SALES_QR_SETTING, 0) or 0
-    ).first()
-    if link is None:
-        number = "".join(c for c in mdrt2027.callback_number() if c.isdigit())
-        link = QrLink.objects.create(
-            title="MDRT 2027 report – Talk to sales",
-            target_url=f"https://wa.me/{number}",
-            pre_text="Hi PadosiAgent, I came from my Mission MDRT 2027 report. Please call me.",
-        )
-        SiteSetting.set_value(SALES_QR_SETTING, link.pk, group="whatsapp")
-    return link
+
+def sales_whatsapp_url():
+    number = mdrt2027.get_config()["sales_number"]
+    return f"https://wa.me/{number}?{urlencode({'text': SALES_TEXT})}"
 
 
 # ── live plans for page 17 ───────────────────────────────────────────────────────────
@@ -80,11 +69,11 @@ def live_plans():
 
 
 def report_input_links():
-    """Registration link and the dynamic "Talk to sales" QR link (same in every report and on the Stall Desk)."""
+    """Registration link and the "Talk to sales" WhatsApp link (same in every report and on the Stall Desk)."""
     from django.urls import reverse
 
     return {"regUrl": site_url() + reverse("agents:agent_registration"),
-            "salesQrUrl": site_url() + reverse("qr_link_open", args=[sales_qr().code])}
+            "salesQrUrl": sales_whatsapp_url()}
 
 
 def report_input(journey):

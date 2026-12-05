@@ -185,11 +185,14 @@ class MdrtAdminTests(TestCase):
                     "enabled": "on",
                     "stall": "Stall 12",
                     "callback_number": "+91 98250 00000",
+                    "sales_number": "+91 70000 00001",
                 },
             )
         )
         cfg = mdrt2027.get_config()
-        self.assertEqual((cfg["callback_number"], cfg["stall"]), ("919825000000", "Stall 12"))
+        self.assertEqual(
+            (cfg["callback_number"], cfg["stall"], cfg["sales_number"]), ("919825000000", "Stall 12", "917000000001")
+        )
         self.assertNotIn("plans", cfg)
 
     @patch(
@@ -340,8 +343,7 @@ class MdrtFullReportTests(TestCase):
         r._messages = FallbackStorage(r)
         return r
 
-    def test_report_input_has_growth_plans_links_and_one_sales_qr(self):
-        from apps.admin_panel.models.qr_link import QrLink
+    def test_report_input_has_growth_plans_links_and_the_sales_whatsapp(self):
         from apps.agents.services import growth_plans
         from apps.wa_agent_bot.services import mdrt2027_report as rep
 
@@ -356,10 +358,13 @@ class MdrtFullReportTests(TestCase):
         self.assertTrue(a["plans"][1]["features"]["Social Media"])
         self.assertEqual((a["stall"], a["cur"]), ("Stall 12, Hall B", "ZM Club"))
         self.assertTrue(a["regUrl"].endswith("/agent-registration/"))
-        self.assertIn("/go/", a["salesQrUrl"])
+        # straight into the sales inbox, no redirect through our own site
+        self.assertTrue(a["salesQrUrl"].startswith("https://wa.me/919898555437?text="))
+        self.assertIn("Mission+MDRT+2027+report", a["salesQrUrl"])
         self.assertEqual(a["salesQrUrl"], b["salesQrUrl"])
-        self.assertEqual(QrLink.objects.count(), 1)
-        self.assertIn("Mission MDRT 2027 report", QrLink.objects.get().pre_text)
+        # the admin can change the number in MDRT settings
+        mdrt2027.save_config(True, "", "", "917000000001")
+        self.assertTrue(rep.report_input(self.j)["salesQrUrl"].startswith("https://wa.me/917000000001?text="))
 
     def test_translate_keeps_tokens_and_caches(self):
         from apps.wa_agent_bot.services import mdrt2027_report as rep
