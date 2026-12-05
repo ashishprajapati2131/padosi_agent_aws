@@ -493,7 +493,6 @@ main{padding:22px 0 64px}
       el('button', { type: 'button', class: 'st-more', text: `What is ${s.name} doing? →` }));
   }
   // ── what each agent does, and what it did: the work log Artha keeps per agent ──
-  const SOURCES = { osm: 'OpenStreetMap', tomtom: 'TomTom maps', here: 'HERE maps', google: 'Google Maps', foursquare: 'Foursquare', serpapi: 'Google Maps', apify: 'Google Maps', outscraper: 'Google Maps', web: 'Web search', all: 'every map source' };
   const MSG_STATUS = { sent: ['Sent', 'working'], pending_review: ['Waiting for approval', 'locked'], approved: ['Approved, going out soon', 'idle'], sending: ['Sending', 'idle'], failed: ['Could not send', 'blocked'], rejected: ['Not sent (rejected)', 'blocked'], cancelled: ['Cancelled', 'idle'] };
   const CALL_STATUS = { queued: 'Waiting to call', dialing: 'Dialling', ringing: 'Ringing', in_progress: 'On the call', completed: 'Call done', no_answer: 'No answer', busy: 'Line busy', failed: 'Call failed', canceled: 'Cancelled', skipped: 'Skipped' };
   const HOW = {
@@ -511,8 +510,8 @@ main{padding:22px 0 64px}
     const m = /^(\w+): area (\d+)\/(\d+), word (\d+)\/(\d+) "(.*)", cell (\d+)\/(\d+)$/.exec(live.progress || '');
     let words = 'Getting started…', pct = 4;
     if (m) {
-      const [, src, a, as, w, ws, word, c, cs] = m;
-      words = `Searching “${word}” on ${SOURCES[src] || src}: area ${a} of ${as}, part ${c} of ${cs} of the map`;
+      const [, , a, as, w, ws, word, c, cs] = m;
+      words = `Searching “${word}”`;
       pct = Math.max(4, Math.round((((a - 1) * ws * cs) + ((w - 1) * cs) + Number(c)) / (as * ws * cs) * 100));
     }
     return el('section', { class: 'live', 'aria-live': 'polite', 'aria-label': 'Arjun is searching now' },
@@ -525,10 +524,9 @@ main{padding:22px 0 64px}
   }
   function searchItem(x) {
     return workItem(
-      el('span', null, 'Searched ', el('span', { class: 'q', text: x.query || x.understood || 'businesses' })), x.at,
-      el('p', { class: 'muted', text: [x.understood && x.understood !== x.query ? `Understood as: ${x.understood}` : '', x.place && `Area: ${x.place}`, x.radiusKm ? `${x.radiusKm} km around it` : ''].filter(Boolean).join(' · ') }),
-      x.sources.length ? el('div', { class: 'srcs' }, x.sources.map(r => el('span', { class: r.failed ? 'bad' : '', text: `${SOURCES[r.source] || r.source}: ${r.failed ? 'not available' : `${num(r.found)} found, ${num(r.added)} new`}` }))) : null,
-      x.running ? statusTag('Running now', 'working') : x.failed ? statusTag('Could not finish', 'blocked') : statusTag(`${num(x.found)} found · ${num(x.added)} new leads added`, x.added ? 'working' : 'idle'));
+      // Only what was searched and how many with a number it found: sources and map details stay out.
+      el('span', { class: 'q', text: [x.query || x.understood || 'Businesses', x.place].filter(Boolean).join(' · ') }), x.at,
+      x.running ? statusTag('Running now', 'working') : x.failed ? statusTag('Could not finish', 'blocked') : statusTag(`${num(x.found)} with a number · ${num(x.added)} new leads`, x.added ? 'working' : 'idle'));
   }
   function statusTag(label, tone) { return el('span', { class: `state ${tone}`, style: 'justify-self:start' }, label); }
   function agentWork(s, d) {
