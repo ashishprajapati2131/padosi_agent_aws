@@ -698,12 +698,39 @@ def ai_agents_mailbox(request, hire_id):
     return redirect("admin_ai_agents_detail", hire_id=hire.pk)
 
 
+def _connect_cloud_whatsapp(request, hire, link):
+    """The agent's own number on the official WhatsApp Cloud API. The token goes to Artha only, never stored here."""
+    p = request.POST
+    token = p.get("access_token", "").strip()
+    phone_id = p.get("phone_number_id", "").strip()
+    waba_id = p.get("waba_id", "").strip()
+    if not (20 <= len(token) <= 1000 and phone_id.isdigit() and (not waba_id or waba_id.isdigit())):
+        messages.error(request, "Paste the access token, and the phone number ID (digits only) from WhatsApp Manager.")
+        return redirect("admin_ai_agents_detail", hire_id=hire.pk)
+    body = {"accessToken": token, "phoneNumberId": phone_id[:30]}
+    if waba_id:
+        body["wabaId"] = waba_id[:30]
+    try:
+        session = artha_client.whatsapp_connect_cloud(link.artha_customer_id, body)
+    except ArthaError as exc:
+        messages.error(request, f"WhatsApp not connected: {exc}")
+        return redirect("admin_ai_agents_detail", hire_id=hire.pk)
+    _log(request, "AI agent WhatsApp Cloud API connected", "ArthaAgentHire", hire.pk, f"agent #{hire.agent_id} phone number ID {phone_id}")
+    cache.delete(f"artha:agent-status:{hire.agent_id}")
+    phone = (session or {}).get("phone")
+    messages.success(request, f"WhatsApp connected on the Cloud API{f' ({phone})' if phone else ''}. Arjun and Saarthi now send from this number.")
+    return redirect("admin_ai_agents_detail", hire_id=hire.pk)
+
+
 @require_POST
 def ai_agents_whatsapp(request, hire_id):
     hire = get_object_or_404(ArthaAgentHire, pk=hire_id)
     link = _customer_link(request, hire)
     if not link:
         return redirect("admin_ai_agents_detail", hire_id=hire.pk)
+    p = request.POST
+    if "phone_number_id" in p:
+        return _connect_cloud_whatsapp(request, hire, link)
     try:
         artha_client.whatsapp_connect(link.artha_customer_id)
     except ArthaError as exc:

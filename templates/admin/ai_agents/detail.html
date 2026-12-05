@@ -69,6 +69,15 @@
             {% endfor %}
             <form method="post" action="{% url 'admin_ai_agents_whatsapp' hire_id=hire.pk %}">{% csrf_token %}
                 <button class="btn btn-success btn-sm" type="submit">Connect / show new QR</button></form>
+            <hr>
+            <p class="fw-semibold mb-1" style="font-size:13px;">Or connect on the official WhatsApp Cloud API (Meta)</p>
+            <p style="font-size:12px;color:#64748b;">From the agent's Meta Business account: WhatsApp Manager → Phone numbers gives the phone number ID and the account ID; Business settings → System users gives a permanent token with <code>whatsapp_business_messaging</code>. Meta checks them before they are saved, and the token is kept only in Artha.</p>
+            <form method="post" action="{% url 'admin_ai_agents_whatsapp' hire_id=hire.pk %}" class="row g-2" autocomplete="off">{% csrf_token %}
+                <div class="col-12"><label class="form-label" for="c-token">Permanent access token</label><input id="c-token" type="password" class="form-control form-control-sm" name="access_token" minlength="20" maxlength="1000" autocomplete="new-password" required></div>
+                <div class="col-md-6"><label class="form-label" for="c-phone">Phone number ID</label><input id="c-phone" class="form-control form-control-sm" name="phone_number_id" inputmode="numeric" pattern="[0-9]{5,30}" required></div>
+                <div class="col-md-6"><label class="form-label" for="c-waba">WhatsApp Business Account ID</label><input id="c-waba" class="form-control form-control-sm" name="waba_id" inputmode="numeric" pattern="[0-9]{5,30}"></div>
+                <div class="col-12 mt-1"><button class="btn btn-primary btn-sm" type="submit">Check and connect</button></div>
+            </form>
         {% endif %}
     </div></div>
 

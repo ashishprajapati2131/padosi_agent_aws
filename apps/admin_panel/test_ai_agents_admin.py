@@ -202,6 +202,27 @@ class AiAgentsAdminTests(_AdminBase):
             resp = self.client.post(url, box, follow=True)
         self.assertContains(resp, "SMTP login failed")
 
+    def test_cloud_api_number_is_sent_to_artha_and_token_never_logged(self):
+        ArthaCustomerLink.objects.create(agent=self.agent, artha_customer_id="cust-1")
+        hire = ArthaAgentHire.objects.create(agent=self.agent, artha_agent_id="team", days=30, source="admin",
+                                             request_id="admin-c", status="active", artha_hire_id="h-4")
+        self._login(self.sales)
+        url = f"/admin/ai-agents/{hire.pk}/whatsapp/"
+        form = {"access_token": "EAA" + "x" * 40, "phone_number_id": "1234567890", "waba_id": ""}
+        with patch(f"{CLIENT}.whatsapp_connect_cloud", return_value={"phone": "919800000000"}) as connect,                 patch(f"{CLIENT}.whatsapp_connect") as qr:
+            self.client.post(url, dict(form, phone_number_id="12ab"))
+            connect.assert_not_called()  # a bad ID never reaches Artha
+            resp = self.client.post(url, form, follow=True)
+        qr.assert_not_called()
+        self.assertEqual(connect.call_args.args,
+                         ("cust-1", {"accessToken": form["access_token"], "phoneNumberId": "1234567890"}))
+        self.assertContains(resp, "919800000000")
+        log = AdminActivityLog.objects.filter(model_type="ArthaAgentHire", model_id=hire.pk).get()
+        self.assertNotIn("EAA", str(log.details) + log.action)
+        with patch(f"{CLIENT}.whatsapp_connect_cloud", side_effect=ArthaError("Meta did not accept this access token")):
+            resp = self.client.post(url, form, follow=True)
+        self.assertContains(resp, "Meta did not accept")
+
     def test_sales_config_is_sent_to_artha(self):
         ArthaCustomerLink.objects.create(agent=self.agent, artha_customer_id="cust-1")
         hire = ArthaAgentHire.objects.create(

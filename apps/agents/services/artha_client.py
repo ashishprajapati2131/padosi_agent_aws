@@ -255,6 +255,12 @@ def whatsapp_connect(customer_id):
     return _request("POST", f"partner/customers/{customer_id}/whatsapp")
 
 
+def whatsapp_connect_cloud(customer_id, body):
+    """The agent's number on the official WhatsApp Cloud API. Body: {accessToken, phoneNumberId, wabaId?};
+    Meta checks the token first, and the token is kept only in Artha."""
+    return _request("POST", f"partner/customers/{customer_id}/whatsapp/cloud", json=body)
+
+
 def get_whatsapp_assistant(customer_id):
     return _request("GET", f"partner/customers/{customer_id}/whatsapp-assistant")
 
