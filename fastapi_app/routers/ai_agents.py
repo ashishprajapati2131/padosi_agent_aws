@@ -3,6 +3,10 @@
 Every route runs the website's own view for the agent of the login token, so the checks (which
 AI agents are hired, cleaned input, rate limits) and the messages are one piece of code for both.
 The agent always comes from the token, never from the request body or path.
+
+Google Play rules shape two things here. Nothing is paid for inside the app: hiring opens the
+website through a one-time link (`/hire-handoff`), as plan upgrades do. And a message an AI agent
+wrote can be reported from inside the app (`/report`).
 """
 
 import json
@@ -10,13 +14,17 @@ import re
 from contextlib import contextmanager
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response, status
+from fastapi.responses import JSONResponse
+from sqlalchemy.orm import Session
 
 from fastapi_app.config import get_base_url
+from fastapi_app.database import get_db
 from fastapi_app.dependencies.auth import get_current_agent
 from fastapi_app.models.agent import Agent
-from fastapi_app.utils.client_ip import get_client_ip
 
 router = APIRouter(prefix="/v1/agents/ai", tags=["AI Agents"])
+whats_new_router = APIRouter(prefix="/v1/agents/whats-new", tags=["What's New"])
+REPORTS_PER_HOUR = 10
 
 # The largest body a desk needs is a pasted contact list; the website's own limit is 2.5 MB.
 MAX_BODY_BYTES = 256 * 1024
@@ -67,19 +75,10 @@ def _run(view, request: Request, agent: Agent, body: dict | None = None, **kwarg
     from django.http import HttpRequest, QueryDict
 
     with _django_thread():
-        host = request.headers.get("host", "")
         django_request = HttpRequest()
         django_request.method = "GET" if body is None else "POST"
         django_request.GET = QueryDict(request.url.query)
         django_request._body = b"" if body is None else json.dumps(body).encode()
-        django_request.META = {
-            "HTTP_HOST": host,
-            "SERVER_NAME": host.split(":")[0] or "localhost",
-            "SERVER_PORT": "443",
-            "REMOTE_ADDR": get_client_ip(request),
-            "HTTP_X_FORWARDED_PROTO": request.headers.get("x-forwarded-proto")
-            or request.url.scheme,
-        }
         # Read by apps.agents.views.ai_agents._agent_or_error in place of a browser session.
         django_request.api_agent = _django_agent(agent)
         result = view(django_request, **kwargs)
@@ -114,7 +113,7 @@ def _hire(hire):
     "/catalog", summary="AI agents to hire, their prices and this agent's own hires"
 )
 def catalog(request: Request, agent: Agent = Depends(get_current_agent)):
-    """`self_hire` true: buy with `/buy` then `/verify`. False: send `/request` to the sales team."""
+    """`self_hire` true: open the `/hire-handoff` link to buy on the website. False: send `/request`."""
     from apps.agents.views.dashboard_common import AI_DESKS, ai_agents_context
 
     with _django_thread():
@@ -184,30 +183,56 @@ def request_agent(
     return _run(ai_agent_request, request, agent, body)
 
 
-@router.post(
-    "/buy", summary="Start a Razorpay order for an AI agent (when self-hire is on)"
-)
-def buy(
-    request: Request,
-    body: dict = Depends(json_body),
-    agent: Agent = Depends(get_current_agent),
-):
-    """Body: `agent`, `days` (one of the catalog's price options). The price is always the server's."""
-    from apps.agents.views.ai_agents import ai_agent_buy
+@router.post("/hire-handoff", summary="A one-time website link where the agent hires and pays")
+def hire_handoff(agent: Agent = Depends(get_current_agent), db: Session = Depends(get_db)):
+    """Open `url` in the phone's browser, not in a web view inside the app. It works once, for 3 minutes,
+    and lands on the AI Agents tab already signed in. Payment happens only on the website."""
+    from fastapi_app.services.plan_upgrade_handoff import issue_ai_agents_handoff
 
-    return _run(ai_agent_buy, request, agent, body)
+    return issue_ai_agents_handoff(db, agent)
 
 
-@router.post("/verify", summary="Finish a paid order and switch the AI agent on")
-def verify(
-    request: Request,
-    body: dict = Depends(json_body),
-    agent: Agent = Depends(get_current_agent),
-):
-    """Body: `razorpay_order_id`, `razorpay_payment_id`. Only the agent who opened the order can finish it."""
-    from apps.agents.views.ai_agents import ai_agent_verify
+@router.post("/report", summary="Report a message an AI agent wrote")
+def report(body: dict = Depends(json_body), agent: Agent = Depends(get_current_agent)):
+    """Body: `text` (the message, required), optional `agent` (which AI agent), `reason` and `id`.
 
-    return _run(ai_agent_verify, request, agent, body)
+    Our team gets it as a ticket. Google Play asks for this in apps with AI-written content.
+    """
+    from django.core.cache import cache
+
+    from apps.admin_panel.models import ContactSubmission
+
+    text = str(body.get("text") or "").strip()[:2000]
+    if not text:
+        return JSONResponse({"success": False, "message": "Tell us which message to look at."}, status_code=400)
+    with _django_thread():
+        owner = _django_agent(agent)
+        key = f"ai-agent-report:{owner.pk}"
+        used = cache.get(key, 0)
+        if used >= REPORTS_PER_HOUR:
+            return JSONResponse(
+                {"success": False, "message": "We already have your reports. Our team is looking at them."},
+                status_code=429,
+            )
+        cache.set(key, used + 1, 60 * 60)
+        lines = [
+            f"AI agent: {str(body.get('agent') or 'not given')[:40]}",
+            f"Reason: {str(body.get('reason') or 'not given')[:200]}",
+            f"Message id: {str(body.get('id') or 'not given')[:64]}",
+            f"Padosi agent #{owner.pk}",
+            "",
+            text,
+        ]
+        ticket = ContactSubmission.objects.create(
+            name=(owner.fullname or "Insurance agent")[:100],
+            email=owner.email or "",
+            mobile="".join(ch for ch in str(owner.mobile or "") if ch.isdigit())[-10:],
+            company="Insurance agent",
+            subject="AI content report",
+            message="\n".join(lines),
+            agent_id=owner.pk,
+        )
+        return {"success": True, "reference_id": ticket.reference_id}
 
 
 @router.get(
@@ -334,3 +359,29 @@ def desk_do(
     from apps.agents.views.ai_desks import desk_action
 
     return _run(desk_action, request, agent, body, name=name, action=action)
+
+
+@whats_new_router.get("", summary="The \"What's new\" popup, when this agent has not closed it yet")
+def whats_new(request: Request, agent: Agent = Depends(get_current_agent)):
+    """`popup` is null when there is nothing to show. Send its `version` to `/seen` when the agent closes it."""
+    from apps.agents.services.whats_new import popup_for
+
+    with _django_thread():
+        popup = popup_for(_django_agent(agent))
+    if not popup:
+        return {"success": True, "popup": None}
+    items = [
+        {"text": i["text"], "url": get_base_url(request, i["url"]) if str(i.get("url") or "").startswith("/") else i.get("url") or ""}
+        for i in popup["items"]
+    ]
+    return {"success": True, "popup": {"title": popup["title"], "version": popup["version"], "items": items}}
+
+
+@whats_new_router.post("/seen", summary="The agent closed the popup")
+def whats_new_seen(body: dict = Depends(json_body), agent: Agent = Depends(get_current_agent)):
+    """Body: `version` (the one `/whats-new` returned), so a popup published since still shows next time."""
+    from apps.agents.models import Agent as DjangoAgent
+
+    with _django_thread():
+        DjangoAgent.objects.filter(pk=agent.id).update(whats_new_seen=str(body.get("version") or "")[:32])
+    return {"success": True}

@@ -407,14 +407,16 @@ def app_upgrade_handoff(request):
         mark_plan_upgrade_handoff_used,
         peek_plan_upgrade_handoff,
     )
-    from plan_upgrade_handoff import ALLOWED_UPGRADE_SLUGS
+    from plan_upgrade_handoff import AI_AGENTS_HANDOFF, ALLOWED_UPGRADE_SLUGS
 
     raw = request.POST.get('token') if request.method == 'POST' else request.GET.get('token')
     row = peek_plan_upgrade_handoff(raw)
     from apps.agents.services.growth_plans import checkout_plan as growth_checkout_plan
 
     slug_ok = row is not None and (
-        row.plan_slug in ALLOWED_UPGRADE_SLUGS or growth_checkout_plan(row.plan_slug) is not None
+        row.plan_slug in ALLOWED_UPGRADE_SLUGS
+        or row.plan_slug == AI_AGENTS_HANDOFF
+        or growth_checkout_plan(row.plan_slug) is not None
     )
     if row is None or row.agent is None or not slug_ok:
         return _upgrade_link_expired(request)
@@ -491,10 +493,14 @@ def app_upgrade_handoff(request):
 
     logger.info("App upgrade handoff logged in agent #%s for plan %s.", agent.pk, row.plan_slug)
 
-    request.session['app_upgrade_handoff_plan'] = row.plan_slug
+    if row.plan_slug == AI_AGENTS_HANDOFF:
+        landing = '#aiagents'
+    else:
+        request.session['app_upgrade_handoff_plan'] = row.plan_slug
+        landing = '?upgrade=' + row.plan_slug
 
     if agent_can_access_dashboard(agent):
-        destination = reverse('agents:agent_dashboard') + '?upgrade=' + row.plan_slug
+        destination = reverse('agents:agent_dashboard') + landing
     else:
         destination = reverse('agents:chooseplan')
     return _clear_admin_session_on(redirect(destination), request)

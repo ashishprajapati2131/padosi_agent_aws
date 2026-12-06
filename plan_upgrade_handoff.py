@@ -10,6 +10,8 @@ from urllib.parse import quote
 
 HANDOFF_TTL_SECONDS = 180
 ALLOWED_UPGRADE_SLUGS = ('starter', 'professional')
+# Not a plan: this handoff opens the dashboard's AI Agents tab, where AI agents are hired and paid for.
+AI_AGENTS_HANDOFF = 'ai-agents'
 PLAN_RANK = {
     '': 0,
     'free_trial': 0,

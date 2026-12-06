@@ -148,3 +148,61 @@ class MobileAiAgentsApiTests(TransactionTestCase):
         from apps.admin_panel.models import ContactSubmission
 
         self.assertEqual(ContactSubmission.objects.get().agent_id, self.agent.pk)
+
+    def test_nothing_is_paid_for_inside_the_app(self):
+        for path in ("buy", "verify"):
+            self.assertIn(self.api.post(f"{BASE}/{path}", json={"agent": "arjun"}).status_code, (404, 405))
+
+    def test_hire_handoff_gives_a_one_time_website_link_for_the_token_agent(self):
+        from apps.agents.test_plan_upgrade_handoff import _FakeDB
+        from fastapi_app.database import get_db
+        from plan_upgrade_handoff import AI_AGENTS_HANDOFF, hash_handoff_token
+
+        db = _FakeDB()
+        app.dependency_overrides[get_db] = lambda: db
+        body = self.api.post(f"{BASE}/hire-handoff").json()
+        token = body["url"].split("/agent/app-upgrade/?token=")[1]
+        self.assertTrue(db.committed)
+        self.assertEqual(db.added[0].agent_id, self.agent.pk)
+        self.assertEqual(db.added[0].plan_slug, AI_AGENTS_HANDOFF)
+        self.assertEqual(db.added[0].token_hash, hash_handoff_token(token))
+
+    def test_hire_handoff_is_rate_limited(self):
+        from apps.agents.test_plan_upgrade_handoff import _FakeDB
+        from fastapi_app.database import get_db
+
+        app.dependency_overrides[get_db] = lambda: _FakeDB(count=5)
+        self.assertEqual(self.api.post(f"{BASE}/hire-handoff").status_code, 429)
+
+    def test_report_makes_a_ticket_and_stops_a_flood(self):
+        from apps.admin_panel.models import ContactSubmission
+        from fastapi_app.routers.ai_agents import REPORTS_PER_HOUR
+
+        self.assertEqual(self.api.post(f"{BASE}/report", json={"text": "  "}).status_code, 400)
+        res = self.api.post(f"{BASE}/report", json={"text": "Rude reply", "agent": "whatsapp", "reason": "offensive"})
+        self.assertEqual(res.status_code, 200)
+        ticket = ContactSubmission.objects.get()
+        self.assertEqual(res.json()["reference_id"], ticket.reference_id)
+        self.assertEqual(ticket.agent_id, self.agent.pk)
+        self.assertIn("Rude reply", ticket.message)
+        for _ in range(REPORTS_PER_HOUR - 1):
+            self.api.post(f"{BASE}/report", json={"text": "again"})
+        self.assertEqual(self.api.post(f"{BASE}/report", json={"text": "again"}).status_code, 429)
+        self.assertEqual(ContactSubmission.objects.count(), REPORTS_PER_HOUR)
+
+    def test_whats_new_is_read_and_closed_for_the_token_agent(self):
+        popup = {"title": "New", "version": "v7", "items": [{"text": "AI team", "url": "/agent/ai/"}, {"text": "Plain", "url": ""}]}
+        with patch("apps.agents.services.whats_new.popup_for", return_value=popup) as popup_for:
+            data = self.api.get("/v1/agents/whats-new").json()
+        self.assertEqual(popup_for.call_args.args[0].pk, self.agent.pk)
+        self.assertEqual(data["popup"]["version"], "v7")
+        self.assertTrue(data["popup"]["items"][0]["url"].startswith("http"))
+        self.assertEqual(data["popup"]["items"][1]["url"], "")
+        with patch("apps.agents.services.whats_new.popup_for", return_value=None):
+            self.assertIsNone(self.api.get("/v1/agents/whats-new").json()["popup"])
+        self.assertEqual(self.api.post("/v1/agents/whats-new/seen", json={"version": "v7"}).status_code, 200)
+        self.agent.refresh_from_db()
+        self.other.refresh_from_db()
+        self.assertEqual(self.agent.whats_new_seen, "v7")
+        self.assertNotEqual(self.other.whats_new_seen, "v7")
+

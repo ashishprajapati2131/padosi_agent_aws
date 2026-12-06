@@ -8,6 +8,7 @@ from fastapi_app.config import settings
 from fastapi_app.models.plan_upgrade_handoff import PlanUpgradeHandoff
 from fastapi_app.services import growth_plans
 from plan_upgrade_handoff import (
+    AI_AGENTS_HANDOFF,
     ALLOWED_UPGRADE_SLUGS,
     HANDOFF_TTL_SECONDS,
     allowed_handoff_targets,
@@ -101,7 +102,15 @@ def issue_plan_upgrade_handoff(db, agent, plan_slug=None) -> dict:
             status_code=status.HTTP_409_CONFLICT,
             detail="You are already on this plan or a higher plan.",
         )
+    return _issue_handoff(db, agent, target)
 
+
+def issue_ai_agents_handoff(db, agent) -> dict:
+    """A one-time link that opens the website's AI Agents tab for this agent, where AI agents are paid for."""
+    return _issue_handoff(db, agent, AI_AGENTS_HANDOFF)
+
+
+def _issue_handoff(db, agent, target) -> dict:
     now = datetime.now()
     recent = (
         db.query(PlanUpgradeHandoff)

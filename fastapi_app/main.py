@@ -72,6 +72,7 @@ app.include_router(digital_card.router)
 app.include_router(digital_card.invite_router)
 app.include_router(public_digital_card.router)
 app.include_router(ai_agents.router)
+app.include_router(ai_agents.whats_new_router)
 
 
 class RestrictedStaticFiles(StaticFiles):

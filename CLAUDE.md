@@ -552,7 +552,8 @@ A gamified referral campaign where agents earn rewards by referring new paying a
 - `/api/find-agents/*` — agent search/directory
 - `/api/championship/*` — referral championship
 - `/api/plans/*` — subscription plans
-- `/api/v1/agents/ai/*` — AI agents (catalog, hire, Command Center pipeline, desks). Each route runs the website's own view (`apps/agents/views/ai_agents.py`, `ai_pipeline.py`, `ai_desks.py`) for the agent of the login token, so change behaviour there, not in the router.
+- `/api/v1/agents/ai/*` — AI agents (catalog, hire, Command Center pipeline, desks). Each route runs the website's own view (`apps/agents/views/ai_agents.py`, `ai_pipeline.py`, `ai_desks.py`) for the agent of the login token, so change behaviour there, not in the router. Google Play: nothing is paid for inside the app, so there is no buy/verify route here; `POST /hire-handoff` gives a one-time website link (slug `ai-agents`, lands on the dashboard `#aiagents` tab) and `POST /report` files an AI-content report as a ticket. Do not add a payment route to the mobile API.
+- `/api/v1/agents/whats-new` (+ `/seen`) — the dashboard's "What's new" popup for the app.
 
 **Auth in FastAPI:** JWT Bearer token. `get_current_agent()` dependency extracts agent from token.
 

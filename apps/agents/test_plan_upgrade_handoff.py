@@ -72,6 +72,15 @@ class AppUpgradeHandoffTests(TestCase):
         client = client or self.client
         return client.post(reverse('agents:app_upgrade_handoff'), {'token': raw})
 
+    def test_ai_agents_link_opens_the_ai_agents_tab_and_starts_no_plan_checkout(self):
+        agent = _paid_agent()
+        resp = self._open(_store_token(agent, plan_slug='ai-agents'))
+        self.assertRedirects(
+            resp, reverse('agents:agent_dashboard') + '#aiagents', fetch_redirect_response=False,
+        )
+        self.assertEqual(int(self.client.session['_auth_user_id']), agent.user_id)
+        self.assertNotIn('app_upgrade_handoff_plan', self.client.session)
+
     def test_page_view_does_not_log_in_or_burn_the_token(self):
         agent = _paid_agent()
         raw = _store_token(agent)
