@@ -554,6 +554,14 @@ def _build_welcome_html(name: str, email: str, password: str, plan_name: str) ->
     name = _html.escape(name or "")
     email = _html.escape(email or "")
     password = _html.escape(password or "")
+    # No password = the agent set their own; never print one we cannot vouch for.
+    password_label = "Temporary Password" if password else "Password"
+    password_value = password or "The password you chose when you signed up"
+    password_note = (
+        "Please log in and change your password from your profile settings."
+        if password
+        else "Forgot it? Use &ldquo;Forgot password&rdquo; on the login page."
+    )
     plan_line = (
         f"<strong>{_html.escape(plan_name)}</strong>"
         if plan_name
@@ -604,9 +612,9 @@ def _build_welcome_html(name: str, email: str, password: str, plan_name: str) ->
                 </tr>
                 <tr>
                   <td style="padding:6px 0;border-top:1px solid #e0e7ff;">
-                    <span style="color:#6b7280;font-size:13px;">Temporary Password</span><br>
+                    <span style="color:#6b7280;font-size:13px;">{password_label}</span><br>
                     <strong style="color:#1a2a63;font-size:15px;font-family:'Courier New',monospace;">
-                      {password}
+                      {password_value}
                     </strong>
                   </td>
                 </tr>
@@ -615,7 +623,7 @@ def _build_welcome_html(name: str, email: str, password: str, plan_name: str) ->
             <div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:10px;
                         padding:14px 18px;margin-bottom:28px;">
               <p style="color:#065f46;font-size:13px;margin:0;line-height:1.6;">
-                ✅ Please log in and change your password from your profile settings.
+                ✅ {password_note}
               </p>
             </div>
             <div style="text-align:center;">

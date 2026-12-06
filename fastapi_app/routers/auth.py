@@ -9,6 +9,8 @@ from fastapi_app.schemas.auth import (
     PushTokenRequest, PushTokenResponse
 )
 from fastapi_app.services.auth_service import AuthService
+from fastapi_app.schemas.free_signup import FreeSignupRequest
+from fastapi_app.services.free_signup_service import FreeSignupService
 from fastapi_app.services.password_reset_service import PasswordResetService
 from fastapi_app.repositories.user_repository import UserRepository
 from fastapi_app.repositories.agent_repository import AgentRepository
@@ -41,6 +43,17 @@ def get_auth_service(db: Session = Depends(get_db)) -> AuthService:
 })
 def login(request: LoginRequest, req: Request, auth_service: AuthService = Depends(get_auth_service)):
     return auth_service.login(request, req)
+
+@router.post("/register", response_model=LoginResponse, status_code=status.HTTP_201_CREATED, responses={
+    201: {"description": "Account created on the free plan; access_token logs the app in"},
+    403: {"description": "Free sign-up is switched off, or this email is blocked"},
+    409: {"description": "Email already registered, sign-up in progress, or wrong password for it"},
+    422: {"description": "Invalid field (see errors), mobile already used, or portal email"},
+    429: {"description": "Too many attempts"},
+})
+def register(request: FreeSignupRequest, req: Request, db: Session = Depends(get_db)):
+    """Free "Digital ID Only" signup. No payment and no OTP; the account awaits admin approval."""
+    return FreeSignupService(db).register(request, req)
 
 @router.get("/me", response_model=AgentMeResponse)
 def get_me(current_agent: Agent = Depends(get_current_agent), db: Session = Depends(get_db)):

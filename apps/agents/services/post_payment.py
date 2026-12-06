@@ -78,12 +78,20 @@ def fulfill_invoice_and_welcome(agent, subscription):
         )
 
     try:
-        from apps.agents.services.account_auth import default_agent_temp_password
+        from apps.agents.services.account_auth import (
+            default_agent_temp_password,
+            verify_agent_password,
+        )
 
+        temp_password = default_agent_temp_password(agent)
+        # Agents who chose their own password (app signup, a change) must not be told
+        # their mobile number is the password.
+        if not verify_agent_password(agent.email, temp_password, agent)[0]:
+            temp_password = ""
         sent = email_service.send_welcome(
             to_email=agent.email,
             to_name=agent.fullname,
-            temp_password=default_agent_temp_password(agent),
+            temp_password=temp_password,
             plan_name=subscription.selected_plan,
             attachment_path=pdf_path,
         )

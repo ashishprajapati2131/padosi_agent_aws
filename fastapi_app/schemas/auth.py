@@ -30,6 +30,20 @@ class ForgotPasswordResponse(BaseModel):
     success: bool
     message: str
 
+def validate_password_strength(v: str) -> str:
+    """Agent password rule, shared by reset-password and app signup."""
+    if len(v) < 8:
+        raise ValueError("Password must be at least 8 characters.")
+    if not any(c.islower() for c in v):
+        raise ValueError("Password must contain at least one lowercase letter.")
+    if not any(c.isupper() for c in v):
+        raise ValueError("Password must contain at least one uppercase letter.")
+    if not any(c.isdigit() for c in v):
+        raise ValueError("Password must contain at least one number.")
+    if not any(not c.isalnum() for c in v):
+        raise ValueError("The password must contain at least one special character.")
+    return v
+
 class ResetPasswordRequest(BaseModel):
     token: Optional[str] = None
     email: Optional[EmailStr] = None
@@ -42,17 +56,7 @@ class ResetPasswordRequest(BaseModel):
     @field_validator("password")
     @classmethod
     def check_password_strength(cls, v: str) -> str:
-        if len(v) < 8:
-            raise ValueError("Password must be at least 8 characters.")
-        if not any(c.islower() for c in v):
-            raise ValueError("Password must contain at least one lowercase letter.")
-        if not any(c.isupper() for c in v):
-            raise ValueError("Password must contain at least one uppercase letter.")
-        if not any(c.isdigit() for c in v):
-            raise ValueError("Password must contain at least one number.")
-        if not any(not c.isalnum() for c in v):
-            raise ValueError("The password must contain at least one special character.")
-        return v
+        return validate_password_strength(v)
 
     @model_validator(mode="after")
     def passwords_match(self) -> 'ResetPasswordRequest':
