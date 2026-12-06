@@ -21,7 +21,17 @@
     .gpa-table { width: 100%; min-width: 820px; border-collapse: separate; border-spacing: 0; font-size: 13px; }
     .gpa-table th, .gpa-table td { padding: 8px 10px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; text-align: center; }
     .gpa-table thead th { position: sticky; top: 0; background: #0b2a55; color: #fff; z-index: 2; }
-    .gpa-table .gpa-feat { text-align: left; position: sticky; left: 0; background: #fff; z-index: 1; min-width: 240px; }
+    .gpa-table .gpa-feat { text-align: left; position: sticky; left: 0; background: #fff; z-index: 1; min-width: 280px; }
+    .gpa-feat .gpa-text { font-size: 12.5px; padding: 3px 8px; }
+    .gpa-feat .gpa-text + .gpa-text { margin-top: 4px; }
+    .gpa-feat .gpa-name { font-weight: 700; }
+    .gpa-feat .gpa-sub { color: #64748b; }
+    .gpa-own { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 4px; font-size: 11px; }
+    .gpa-own .badge { background: #ede9fe; color: #6d28d9; font-weight: 700; }
+    .gpa-own .btn { font-size: 11px; padding: 0; }
+    .gpa-table tr:target th, .gpa-table tr:target td { background: #fef9c3; }
+    .gpa-add { border: 1.5px dashed #cbd5e1; border-radius: 14px; background: #f8fafc; padding: 14px 16px; }
+    .gpa-add label { font-size: 11px; font-weight: 700; color: #64748b; margin-bottom: 2px; }
     .gpa-table thead .gpa-feat { background: #0b2a55; z-index: 3; }
     .gpa-feat small { display: block; color: #94a3b8; font-size: 11px; }
     .gpa-cat td { background: #f8fafc; text-align: left; font-weight: 800; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #0b2a55; }
@@ -90,7 +100,7 @@
     </div>
 
     <h6 class="fw-bold mb-2">Features in each plan</h6>
-    <p class="text-muted" style="font-size:12.5px;">Switch = included or not. Grade = marketing level. Number = minutes or daily leads (0 = not included). Website, Digital Card, Google Rank, AI Visibility, Reputation and Lead Manager also switch on the matching dashboard tools.</p>
+    <p class="text-muted" style="font-size:12.5px;">Edit the name, the short note under it, and the unit of any feature; buyers see your wording on the plan page, the dashboard and the app. Leave a name blank to go back to the default. Switch = included or not. Grade = marketing level. Number = minutes or daily leads (0 = not included). Website, Digital Card, Google Rank, AI Visibility, Reputation and Lead Manager also switch on the matching dashboard tools.</p>
     <div class="gpa-table-wrap">
         <table class="gpa-table">
             <thead>
@@ -104,8 +114,23 @@
                 {% if row.first_in_category %}
                 <tr class="gpa-cat"><td colspan="{{ plans|length|add:1 }}"><i class="{{ row.category.icon }} me-2"></i>{{ row.category.label }}</td></tr>
                 {% endif %}
-                <tr>
-                    <th class="gpa-feat" scope="row">{{ row.feature.label }}<small>{{ row.feature.hint }}</small></th>
+                <tr id="gpa-f-{{ row.feature.key }}">
+                    <th class="gpa-feat" scope="row">
+                        <input type="text" class="form-control form-control-sm gpa-text gpa-name" name="text__{{ row.feature.key }}__label" value="{{ row.feature.label }}" maxlength="80" aria-label="Feature name"{% if row.default %} placeholder="{{ row.default.label }}"{% else %} required{% endif %}>
+                        <input type="text" class="form-control form-control-sm gpa-text gpa-sub" name="text__{{ row.feature.key }}__hint" value="{{ row.feature.hint|default:'' }}" maxlength="120" aria-label="Short note under {{ row.feature.label }}" placeholder="Short note (optional)">
+                        {% if row.feature.kind == 'number' %}
+                        <input type="text" class="form-control form-control-sm gpa-text gpa-sub" name="text__{{ row.feature.key }}__unit" value="{{ row.feature.unit|default:'' }}" maxlength="24" aria-label="Unit for {{ row.feature.label }}" placeholder="Unit, e.g. Minutes">
+                        {% endif %}
+                        {% if row.feature.custom %}
+                        <div class="gpa-own">
+                            <span class="badge">Added by you</span>
+                            <button type="submit" name="delete_feature" value="{{ row.feature.key }}" class="btn btn-link text-danger" formnovalidate
+                                    onclick="return confirm('Remove this feature from every plan? Buyers stop seeing it as soon as you confirm.');">
+                                <i class="fa-solid fa-trash-can me-1"></i>Remove
+                            </button>
+                        </div>
+                        {% endif %}
+                    </th>
                     {% for cell in row.edit_cells %}
                     {% with plan=cell.plan value=cell.value field_name=cell.name %}
                     <td data-plan-col="{{ plan.slug }}"{% if not plan.active %} class="is-off"{% endif %}>
@@ -127,11 +152,36 @@
         </table>
     </div>
 
+    <div class="gpa-add mt-3">
+        <div class="fw-bold mb-1" style="font-size:14px;"><i class="fa-solid fa-plus me-1"></i>Add a new feature</div>
+        <p class="text-muted mb-2" style="font-size:12px;">It starts as not included in every plan. After adding, switch it on for the plans that include it and save. Your own features show to buyers only; they do not switch on a dashboard tool.</p>
+        {% if custom_left > 0 %}
+        <div class="row g-2 align-items-end">
+            <div class="col-md-3"><label for="newLabel">Name</label><input type="text" class="form-control form-control-sm" id="newLabel" name="new_label" maxlength="80" placeholder="e.g. WhatsApp Catalogue"></div>
+            <div class="col-md-3"><label for="newHint">Short note (optional)</label><input type="text" class="form-control form-control-sm" id="newHint" name="new_hint" maxlength="120"></div>
+            <div class="col-md-2"><label for="newCat">Section</label>
+                <select class="form-select form-select-sm" id="newCat" name="new_cat">{% for cat in categories %}<option value="{{ cat.0 }}">{{ cat.1 }}</option>{% endfor %}</select>
+            </div>
+            <div class="col-md-2"><label for="newKind">Type</label>
+                <select class="form-select form-select-sm" id="newKind" name="new_kind">
+                    <option value="bool">Included or not</option>
+                    <option value="grade">Grade (A / A+ / A++)</option>
+                    <option value="number">Number</option>
+                </select>
+            </div>
+            <div class="col-md-1" id="newUnitWrap" hidden><label for="newUnit">Unit</label><input type="text" class="form-control form-control-sm" id="newUnit" name="new_unit" maxlength="24" placeholder="Leads"></div>
+            <div class="col-md-auto"><button type="submit" name="add_feature" value="1" class="btn btn-sm btn-outline-primary"><i class="fa-solid fa-plus me-1"></i>Add &amp; save</button></div>
+        </div>
+        {% else %}
+        <div class="text-muted" style="font-size:12.5px;">You have added the most features allowed. Remove one to add another.</div>
+        {% endif %}
+    </div>
+
     <div class="gpa-savebar">
         <span class="gpa-dirty" id="gpaDirty" hidden><i class="fa-solid fa-circle-exclamation me-1"></i>Unsaved changes</span>
         <div class="d-flex gap-2 ms-auto">
             <button type="submit" name="reset" value="1" class="btn btn-outline-secondary btn-sm" formnovalidate
-                    onclick="return confirm('Reset all 5 plans to the default prices and features? The on/off master switch stays as it is.');">
+                    onclick="return confirm('Reset all 5 plans to the default prices, features and wording? Features you added are removed. The on/off master switch stays as it is.');">
                 <i class="fa-solid fa-rotate-left me-1"></i> Reset to defaults
             </button>
             <button type="submit" class="btn btn-primary btn-sm px-4"><i class="fa-solid fa-floppy-disk me-1"></i> Save changes</button>
@@ -174,6 +224,13 @@
         });
     });
     document.getElementById('gpaEnabled').addEventListener('change', refreshMaster);
+
+    var newKind = document.getElementById('newKind');
+    if (newKind) {
+        newKind.addEventListener('change', function () {
+            document.getElementById('newUnitWrap').hidden = newKind.value !== 'number';
+        });
+    }
 
     document.querySelectorAll('.gpa-price').forEach(function (input) {
         input.addEventListener('input', function () {

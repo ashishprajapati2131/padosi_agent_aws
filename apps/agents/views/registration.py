@@ -1267,7 +1267,8 @@ def chooseplan(request):
 
     scratch_popup = _normalize_scratch_popup(pricing_config.get("scratch_popup"))
     # Empty list → the classic Starter/Professional cards render unchanged.
-    growth_plans = growth_add_highlights(growth_live_plans())
+    growth_config = growth_get_config()
+    growth_plans = growth_add_highlights(growth_live_plans(growth_config), growth_config)
 
     context = {
         "draft": agent,  # Pass agent as draft to avoid template changes
@@ -1338,9 +1339,11 @@ def chooseplan(request):
         "scratch_popup": scratch_popup,
         "scratch_popup_json": json.dumps(scratch_popup),
         "growth_plans": growth_plans,
-        "growth_rows": growth_comparison_rows(growth_plans) if growth_plans else [],
+        "growth_rows": (
+            growth_comparison_rows(growth_plans, growth_config) if growth_plans else []
+        ),
         "growth_money_back_note": (
-            growth_get_config()["money_back_note"]
+            growth_config["money_back_note"]
             if any(p["money_back"] for p in growth_plans)
             else ""
         ),

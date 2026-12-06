@@ -98,6 +98,41 @@ class GrowthConfigTests(TestCase):
         self.assertEqual(config["plans"]["gp_legacy"]["price"], 99999)
         self.assertNotIn("gp_evil", config["plans"])
 
+    def test_admin_wording_and_own_features_are_kept_and_cleaned(self):
+        config = gp.sanitize_config(
+            {
+                "labels": {
+                    "website": {"label": " My Site ", "hint": ""},
+                    "kriti": {"label": "  "},
+                    "not_a_feature": {"label": "x"},
+                },
+                "custom_features": [
+                    {"key": "cf_abc123", "cat": "tools", "kind": "number", "label": "Catalogue", "unit": "Items"},
+                    {"key": "cf_abc123", "cat": "tools", "kind": "bool", "label": "Same key twice"},
+                    {"key": "website", "cat": "tools", "kind": "bool", "label": "Takes a built-in key"},
+                    {"key": "cf_bad999", "cat": "nowhere", "kind": "bool", "label": "Bad section"},
+                    {"key": "cf_nolab1", "cat": "tools", "kind": "bool", "label": " "},
+                ],
+                "plans": {"gp_growth": {"features": {"cf_abc123": "25"}}},
+            }
+        )
+        self.assertEqual(config["labels"], {"website": {"label": "My Site", "hint": ""}})
+        self.assertEqual([c["key"] for c in config["custom_features"]], ["cf_abc123"])
+        self.assertEqual(config["plans"]["gp_growth"]["features"]["cf_abc123"], 25)
+        self.assertEqual(config["plans"]["gp_starter"]["features"]["cf_abc123"], 0)
+
+        features = gp.feature_list(config)
+        website = next(f for f in features if f["key"] == "website")
+        self.assertEqual((website["label"], website["hint"]), ("My Site", ""))
+        keys = [f["key"] for f in features]
+        last_tool = [f["key"] for f in gp.FEATURES if f["cat"] == "tools"][-1]
+        self.assertEqual(keys.index("cf_abc123"), keys.index(last_tool) + 1)
+
+        plans = gp.all_plans(config)
+        row = next(r for r in gp.comparison_rows(plans, config) if r["feature"]["key"] == "cf_abc123")
+        self.assertEqual(row["cells"][2], {"on": True, "text": "25 Items"})
+        self.assertFalse(row["cells"][0]["on"])
+
     def test_live_plans_only_when_switched_on(self):
         self.assertEqual(gp.live_plans(), [])
         _turn_on(gp_legacy={"active": False})
@@ -357,6 +392,50 @@ class GrowthAdminTests(TestCase):
 
     def test_bad_price_is_rejected_without_saving(self):
         self._post(self._form(gp_growth__price="0"))
+        self.assertFalse(gp.get_config()["enabled"])
+
+    def test_admin_renames_adds_and_removes_features(self):
+        response = self._post(
+            self._form(
+                text__website__label="My Own Website",
+                text__website__hint="Self controlled",  # same as default: not stored
+                new_label="WhatsApp Catalogue",
+                new_cat="tools",
+                new_kind="bool",
+                add_feature="1",
+            )
+        )
+        config = gp.get_config()
+        self.assertEqual(config["labels"], {"website": {"label": "My Own Website"}})
+        [custom] = config["custom_features"]
+        key = custom["key"]
+        self.assertEqual(
+            (custom["label"], custom["cat"], custom["kind"]),
+            ("WhatsApp Catalogue", "tools", "bool"),
+        )
+        self.assertTrue(response["Location"].endswith(f"#gpa-f-{key}"))
+        self.assertFalse(any(p["features"][key] for p in config["plans"].values()))
+
+        # Switch it on for one plan; a blanked name keeps the old one.
+        self._post(self._form(**{f"gp_growth__f__{key}": "1", f"text__{key}__label": ""}))
+        config = gp.get_config()
+        self.assertTrue(config["plans"]["gp_growth"]["features"][key])
+        self.assertEqual(config["custom_features"][0]["label"], "WhatsApp Catalogue")
+        self.assertEqual(config["labels"], {"website": {"label": "My Own Website"}})
+        growth = next(p for p in gp.all_plans(config) if p["slug"] == "gp_growth")
+        labels = [item["feature"]["label"] for item in gp.plan_cards(growth, config)]
+        self.assertIn("WhatsApp Catalogue", labels)
+        self.assertIn("My Own Website", labels)
+
+        # A blank built-in name goes back to the default.
+        self._post(self._form(text__website__label="", delete_feature=key))
+        config = gp.get_config()
+        self.assertEqual(config["labels"], {})
+        self.assertEqual(config["custom_features"], [])
+        self.assertNotIn(key, config["plans"]["gp_growth"]["features"])
+
+    def test_add_feature_without_a_name_saves_nothing(self):
+        self._post(self._form(add_feature="1"))
         self.assertFalse(gp.get_config()["enabled"])
 
     def test_master_switch_off(self):

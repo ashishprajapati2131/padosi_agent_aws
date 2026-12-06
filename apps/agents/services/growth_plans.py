@@ -12,6 +12,7 @@ the config, so an admin toggle applies to every buyer at once.
 """
 
 import logging
+import re
 
 logger = logging.getLogger(__name__)
 
@@ -112,6 +113,8 @@ CATEGORIES = (
         "white",
     ),
 )
+CATEGORY_BY_KEY = {c[0]: c for c in CATEGORIES}
+FEATURE_KINDS = ("bool", "grade", "number")
 
 FEATURES = (
     {
@@ -279,6 +282,12 @@ FEATURES = (
     },
 )
 FEATURE_BY_KEY = {f["key"]: f for f in FEATURES}
+# Admin-editable wording of a feature, with max lengths.
+FEATURE_TEXT_LIMITS = (("label", 80), ("hint", 120), ("unit", 24))
+# Features the admin adds get a generated key like cf_1a2b3c4d; it never clashes with a built-in.
+CUSTOM_PREFIX = "cf_"
+CUSTOM_KEY_RE = re.compile(r"cf_[a-z0-9]{6,16}")
+MAX_CUSTOM_FEATURES = 40
 GRADES = ("", "A", "A+", "A++")
 
 # Defaults = the PadosiAgent "Digital Growth Plans" table, column by column
@@ -322,7 +331,13 @@ def default_config():
             "money_back": p["slug"] in MONEY_BACK_DEFAULT,
             "features": {key: col[i] for key, col in _DEFAULT_MATRIX.items()},
         }
-    return {"enabled": False, "money_back_note": MONEY_BACK_NOTE, "plans": plans}
+    return {
+        "enabled": False,
+        "money_back_note": MONEY_BACK_NOTE,
+        "plans": plans,
+        "labels": {},  # built-in key -> {label/hint/unit the admin changed}
+        "custom_features": [],  # [{key, cat, kind, label, hint, unit}] added by the admin
+    }
 
 
 def clean_value(feature, value):
@@ -342,6 +357,63 @@ def clean_value(feature, value):
     return max(0, min(number, MAX_NUMBER))
 
 
+def _texts(raw):
+    """Admin-typed feature wording, trimmed. A blank label is dropped, so the default stays."""
+    texts = {}
+    if isinstance(raw, dict):
+        for field, limit in FEATURE_TEXT_LIMITS:
+            if field in raw:
+                texts[field] = str(raw[field] or "").strip()[:limit]
+    if not texts.get("label"):
+        texts.pop("label", None)
+    return texts
+
+
+def _sanitize_features(config, raw):
+    raw_labels = raw.get("labels") if isinstance(raw.get("labels"), dict) else {}
+    for key, value in raw_labels.items():
+        texts = _texts(value)
+        if key in FEATURE_BY_KEY and texts:
+            config["labels"][key] = texts
+    raw_custom = raw.get("custom_features")
+    seen = set()
+    for item in raw_custom if isinstance(raw_custom, list) else []:
+        if len(config["custom_features"]) >= MAX_CUSTOM_FEATURES:
+            break
+        if not isinstance(item, dict):
+            continue
+        key = str(item.get("key") or "")
+        texts = _texts(item)
+        if (
+            not CUSTOM_KEY_RE.fullmatch(key)
+            or key in seen
+            or item.get("cat") not in CATEGORY_BY_KEY
+            or item.get("kind") not in FEATURE_KINDS
+            or "label" not in texts
+        ):
+            continue
+        seen.add(key)
+        config["custom_features"].append(
+            {"key": key, "cat": item["cat"], "kind": item["kind"], **texts}
+        )
+
+
+def feature_list(config=None):
+    """Every feature in table order, with the admin's wording.
+
+    Built-ins first within each category, then the admin's own features of that category.
+    """
+    config = config or get_config()
+    features = [{**f, **config["labels"].get(f["key"], {})} for f in FEATURES]
+    for custom in config["custom_features"]:
+        features.append(
+            {**custom, "icon": CATEGORY_BY_KEY[custom["cat"]][3], "custom": True}
+        )
+    order = {c[0]: i for i, c in enumerate(CATEGORIES)}
+    features.sort(key=lambda f: order[f["cat"]])  # stable: keeps the order inside a category
+    return features
+
+
 def sanitize_config(raw):
     """Merge a stored/posted config onto the defaults; unknown keys are dropped."""
     config = default_config()
@@ -350,6 +422,11 @@ def sanitize_config(raw):
     config["enabled"] = bool(raw.get("enabled"))
     if "money_back_note" in raw:
         config["money_back_note"] = str(raw.get("money_back_note") or "").strip()[:300]
+    _sanitize_features(config, raw)
+    features = feature_list(config)
+    for plan in config["plans"].values():
+        for feature in features:
+            plan["features"].setdefault(feature["key"], clean_value(feature, None))
     raw_plans = raw.get("plans") if isinstance(raw.get("plans"), dict) else {}
     for slug, plan in config["plans"].items():
         saved = raw_plans.get(slug)
@@ -369,9 +446,11 @@ def sanitize_config(raw):
         saved_features = (
             saved.get("features") if isinstance(saved.get("features"), dict) else {}
         )
-        for key, feature in FEATURE_BY_KEY.items():
-            if key in saved_features:
-                plan["features"][key] = clean_value(feature, saved_features[key])
+        for feature in features:
+            if feature["key"] in saved_features:
+                plan["features"][feature["key"]] = clean_value(
+                    feature, saved_features[feature["key"]]
+                )
     return config
 
 
@@ -476,11 +555,12 @@ def _avatar_url(agent):
         return ""
 
 
-def comparison_rows(plans):
+def comparison_rows(plans, config=None):
     """Rows for the buyer/admin comparison table, grouped by category."""
+    all_features = feature_list(config)
     rows = []
     for cat_key, cat_label, cat_hint, cat_icon, cat_tone in CATEGORIES:
-        features = [f for f in FEATURES if f["cat"] == cat_key]
+        features = [f for f in all_features if f["cat"] == cat_key]
         for index, feature in enumerate(features):
             rows.append(
                 {
@@ -577,7 +657,7 @@ def unlocked_attrs(plan):
     return attrs
 
 
-def plan_cards(plan):
+def plan_cards(plan, config=None):
     """Included features of one plan for the dashboard card, in table order.
 
     status: 'active' = switches on a dashboard tool now; 'team' = active, and our
@@ -586,7 +666,7 @@ def plan_cards(plan):
     if not plan:
         return []
     items = []
-    for feature in FEATURES:
+    for feature in feature_list(config):
         cell = display_value(feature, plan["features"].get(feature["key"]))
         if not cell["on"]:
             continue
@@ -603,12 +683,13 @@ def growth_slug_from_label(label):
     return SLUG_BY_ORDER_LABEL.get(text, "")
 
 
-def add_highlights(plans):
+def add_highlights(plans, config=None):
     """Card bullets: what each plan adds over the plan shown before it."""
+    features = feature_list(config)
     previous = None
     for plan in plans:
         items = []
-        for feature in FEATURES:
+        for feature in features:
             cell = display_value(feature, plan['features'].get(feature['key']))
             if not cell['on']:
                 continue

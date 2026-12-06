@@ -144,6 +144,27 @@ class MobileGrowthPlansTests(SimpleTestCase):
         saarthi = next(f for f in by_slug["gp_starter"].features if f.key == "saarthi")
         self.assertFalse(saarthi.is_included)
 
+    def test_app_shows_admin_wording_and_own_features(self):
+        self._set_growth(
+            json.dumps(
+                {
+                    "enabled": True,
+                    "labels": {"vaani": {"label": "Vaani Calls"}},
+                    "custom_features": [
+                        {"key": "cf_cat001", "cat": "tools", "kind": "bool", "label": "Catalogue"}
+                    ],
+                    "plans": {"gp_growth": {"features": {"cf_cat001": True}}},
+                }
+            )
+        )
+        growth = next(p for p in self._list().growth_plans if p.slug == "gp_growth")
+        by_key = {f.key: f for f in growth.features}
+        self.assertEqual(by_key["vaani"].label, "Vaani Calls")
+        self.assertEqual(
+            (by_key["cf_cat001"].label, by_key["cf_cat001"].is_included, by_key["cf_cat001"].category),
+            ("Catalogue", True, "tools"),
+        )
+
     def test_current_growth_plan_is_the_paid_unexpired_one(self):
         from unittest.mock import patch
 

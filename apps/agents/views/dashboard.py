@@ -931,13 +931,14 @@ def agent_dashboard(request):
     growth_config = get_config()
     held_growth = agent_growth_plan(agent, growth_config)
     context["growth_plan"] = held_growth
-    context["growth_plan_items"] = plan_cards(held_growth)
+    context["growth_plan_items"] = plan_cards(held_growth, growth_config)
     # While growth plans are on sale, the upgrade popup offers them instead of the classic two.
     context["growth_upgrade_mode"] = bool(live_plans(growth_config))
     if context["growth_upgrade_mode"]:
         is_trial_or_unpaid = growth_is_trial_or_unpaid(agent)
         context["growth_upgrade_options"] = add_highlights(
-            upgrade_options(agent, is_trial_or_unpaid, held=held_growth or False, config=growth_config)
+            upgrade_options(agent, is_trial_or_unpaid, held=held_growth or False, config=growth_config),
+            growth_config,
         )
 
     from apps.agents.services.whats_new import popup_for

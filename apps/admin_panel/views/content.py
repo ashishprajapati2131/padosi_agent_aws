@@ -1,4 +1,5 @@
 from django.shortcuts import render, redirect, get_object_or_404
+from django.urls import reverse
 from django.contrib import messages
 from django.http import JsonResponse, HttpResponseBadRequest
 from django.views.decorators.http import require_POST
@@ -8,6 +9,7 @@ from datetime import datetime, timedelta
 import json
 import logging
 import re
+import secrets
 from apps.home.models.site_setting import SiteSetting
 from apps.home.models.faq import Faq
 from apps.admin_panel.models.admin_activity_log import AdminActivityLog
@@ -1479,9 +1481,10 @@ def growth_plans(request):
     )
     for plan in plans:
         plan["buyers"] = buyers.get(plan["slug"], 0)
-    rows = gp.comparison_rows(plans)
+    rows = gp.comparison_rows(plans, config)
     for row in rows:
         key = row["feature"]["key"]
+        row["default"] = gp.FEATURE_BY_KEY.get(key)
         row["edit_cells"] = [
             {
                 "plan": plan,
@@ -1498,6 +1501,8 @@ def growth_plans(request):
             "plans": plans,
             "rows": rows,
             "grades": gp.GRADES,
+            "categories": gp.CATEGORIES,
+            "custom_left": gp.MAX_CUSTOM_FEATURES - len(config["custom_features"]),
             "live_count": len(gp.live_plans(config)),
         },
     )
@@ -1526,12 +1531,57 @@ def update_growth_plans(request):
         return redirect("admin_content_growth_plans")
 
     post = request.POST
+    before = gp.get_config()
     raw = {
         "enabled": post.get("enabled") == "1",
         "money_back_note": post.get("money_back_note", ""),
         "plans": {},
+        "labels": {},
+        "custom_features": [],
     }
     errors = []
+    # Feature wording. A built-in keeps only what differs from its default (blank = default).
+    removed = ""
+    features = []
+    for feature in gp.feature_list(before):
+        key = feature["key"]
+        if feature.get("custom") and post.get("delete_feature") == key:
+            removed = feature["label"]
+            continue
+        texts = {
+            field: str(post.get(f"text__{key}__{field}", feature.get(field, ""))).strip()
+            for field, _ in gp.FEATURE_TEXT_LIMITS
+        }
+        if feature.get("custom"):
+            texts["label"] = texts["label"] or feature["label"]  # never drop a feature by blanking it
+            raw["custom_features"].append(
+                {"key": key, "cat": feature["cat"], "kind": feature["kind"], **texts}
+            )
+        else:
+            default = gp.FEATURE_BY_KEY[key]
+            changed = {f: v for f, v in texts.items() if v != default.get(f, "")}
+            if changed:
+                raw["labels"][key] = changed
+        features.append(feature)
+    added = None
+    new_label = post.get("new_label", "").strip()
+    if new_label:
+        if len(raw["custom_features"]) >= gp.MAX_CUSTOM_FEATURES:
+            errors.append(f"You can add up to {gp.MAX_CUSTOM_FEATURES} features of your own.")
+        elif post.get("new_cat") not in gp.CATEGORY_BY_KEY or post.get("new_kind") not in gp.FEATURE_KINDS:
+            errors.append("Choose a section and a type for the new feature.")
+        else:
+            added = {
+                "key": gp.CUSTOM_PREFIX + secrets.token_hex(4),
+                "cat": post["new_cat"],
+                "kind": post["new_kind"],
+                "label": new_label,
+                "hint": post.get("new_hint", ""),
+                "unit": post.get("new_unit", ""),
+            }
+            raw["custom_features"].append(added)
+    elif post.get("add_feature"):
+        errors.append("Type a name for the new feature.")
     for plan in gp.PLANS:
         slug = plan["slug"]
         price = (post.get(f"{slug}__price") or "").strip()
@@ -1547,7 +1597,7 @@ def update_growth_plans(request):
             "badge": post.get(f"{slug}__badge", ""),
             "features": {
                 feature["key"]: post.get(f"{slug}__f__{feature['key']}", "")
-                for feature in gp.FEATURES
+                for feature in features
             },
         }
     if errors:
@@ -1555,7 +1605,6 @@ def update_growth_plans(request):
             messages.error(request, error)
         return redirect("admin_content_growth_plans")
 
-    before = gp.get_config()
     gp.save_config(raw)
     saved = gp.get_config()
     live = [p["name"] for p in gp.live_plans(saved)]
@@ -1565,12 +1614,27 @@ def update_growth_plans(request):
         for p in gp.PLANS
         if before["plans"][p["slug"]]["price"] != saved["plans"][p["slug"]]["price"]
     ]
+    details = {
+        "price_changes": repriced,
+        "feature_added": added and added["label"],
+        "feature_removed": removed,
+    }
     AdminActivityLog.log(
         f"Updated Digital Growth Plans (switch {'ON' if saved['enabled'] else 'OFF'}; live: {', '.join(live) or 'none'})",
         "SiteSetting",
-        details={"price_changes": repriced} if repriced else None,
+        details={k: v for k, v in details.items() if v} or None,
         request=request,
     )
+    if added:
+        messages.success(
+            request,
+            f'Added "{added["label"]}". It is off in every plan: switch it on for the plans that include it, then save.',
+        )
+        return redirect(
+            reverse("admin_content_growth_plans") + f"#gpa-f-{added['key']}"
+        )
+    if removed:
+        messages.success(request, f'Removed "{removed}" from every plan.')
     if live:
         messages.success(request, f"Saved. Buyers now see: {', '.join(live)}.")
     else:

@@ -12,12 +12,12 @@ from datetime import datetime
 from sqlalchemy import or_
 
 from apps.agents.services.growth_plans import (
-    FEATURES,
     GROWTH_PREFIX,
     PLAN_BY_SLUG,
     PLANS,
     SETTING_KEY,
     display_value,
+    feature_list,
     inr,
     sanitize_config,
 )
@@ -105,12 +105,13 @@ def allowed_growth_slugs(config, plan_type, held_slug) -> list:
 
 
 def growth_plan_items(config) -> list:
+    all_features = feature_list(config)
     items = []
     for slug in live_slugs(config):
         saved = config["plans"][slug]
         base, gst, total = gst_bundle(saved["price"])
         features = []
-        for feature in FEATURES:
+        for feature in all_features:
             value = saved["features"].get(feature["key"])
             cell = display_value(feature, value)
             features.append(
