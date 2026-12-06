@@ -552,6 +552,7 @@ A gamified referral campaign where agents earn rewards by referring new paying a
 - `/api/find-agents/*` — agent search/directory
 - `/api/championship/*` — referral championship
 - `/api/plans/*` — subscription plans
+- `/api/v1/agents/ai/*` — AI agents (catalog, hire, Command Center pipeline, desks). Each route runs the website's own view (`apps/agents/views/ai_agents.py`, `ai_pipeline.py`, `ai_desks.py`) for the agent of the login token, so change behaviour there, not in the router.
 
 **Auth in FastAPI:** JWT Bearer token. `get_current_agent()` dependency extracts agent from token.
 

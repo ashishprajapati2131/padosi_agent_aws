@@ -18,7 +18,7 @@ from fastapi_app.routers import (
     pincode, leads, notifications, analytics,
     qr, referral, find_agents, championship,
     plans, app_version, account_deletion,
-    reviews, digital_card, public_digital_card,
+    reviews, digital_card, public_digital_card, ai_agents,
 )
 import fastapi_app.models
 
@@ -71,6 +71,7 @@ app.include_router(account_deletion.router)
 app.include_router(digital_card.router)
 app.include_router(digital_card.invite_router)
 app.include_router(public_digital_card.router)
+app.include_router(ai_agents.router)
 
 
 class RestrictedStaticFiles(StaticFiles):

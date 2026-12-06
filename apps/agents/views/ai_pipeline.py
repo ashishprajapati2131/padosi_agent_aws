@@ -119,6 +119,16 @@ def hired_stations(agent):
     return {station for station, ids in HIRES.items() if running.intersection(ids)}
 
 
+def team_for(agent):
+    """The stations to show: the hired ones; with none hired yet, the whole team as an offer."""
+    hired = hired_stations(agent)
+    return [
+        {**t, "photo": static(t["photo"]) if t["photo"] else "", "hired": t["id"] in hired}
+        for t in TEAM
+        if t["id"] in hired or not hired
+    ]
+
+
 def _number(value, low, high):
     """A whole number inside [low, high], or None when the value is not a number."""
     if isinstance(value, bool):
@@ -247,14 +257,7 @@ def ai_command_center(request):
     if not Agent.objects.filter(user=request.user).exists():
         return redirect("agents:agent_dashboard")
     agent = Agent.objects.filter(user=request.user).first()
-    hired = hired_stations(agent)
-    # Only the hired agents; with none hired yet, the whole team is shown as an offer.
-    team = [
-        {**t, "photo": static(t["photo"]) if t["photo"] else ""}
-        for t in TEAM
-        if t["id"] in hired or not hired
-    ]
-    return render(request, "agents/ai_command_center.html", {"team": team})
+    return render(request, "agents/ai_command_center.html", {"team": team_for(agent)})
 
 
 @require_GET

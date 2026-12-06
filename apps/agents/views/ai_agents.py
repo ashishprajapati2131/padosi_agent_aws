@@ -29,6 +29,11 @@ def _body(request):
 
 
 def _agent_or_error(request):
+    # The mobile API (fastapi_app/routers/ai_agents.py) puts the agent of its login token here.
+    # A browser cannot: this is an attribute our own code sets, not something read from the request.
+    api_agent = getattr(request, "api_agent", None)
+    if api_agent is not None:
+        return api_agent, None
     if not request.user.is_authenticated:
         return None, JsonResponse(
             {"success": False, "message": "Please log in again."}, status=401
