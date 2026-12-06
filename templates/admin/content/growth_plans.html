@@ -17,6 +17,7 @@
     .gpa-plan label { font-size: 11px; font-weight: 700; color: #64748b; margin: 8px 0 2px; }
     .gpa-total { font-size: 11.5px; color: #64748b; margin-top: 3px; }
     .gpa-buyers { font-size: 11px; color: #475569; background: #f1f5f9; border-radius: 999px; padding: 2px 8px; }
+    .gpa-freebox { margin-top: 10px; padding: 6px 10px; border-radius: 10px; background: #f5f3ff; color: #5b21b6; font-size: 12.5px; }
     .gpa-table-wrap { overflow-x: auto; border: 1px solid #e5e7eb; border-radius: 14px; background: #fff; }
     .gpa-table { width: 100%; min-width: 820px; border-collapse: separate; border-spacing: 0; font-size: 13px; }
     .gpa-table th, .gpa-table td { padding: 8px 10px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; text-align: center; }
@@ -79,18 +80,26 @@
                     <input class="form-check-input gpa-plan-toggle" type="checkbox" role="switch" name="{{ plan.slug }}__active" value="1" data-plan="{{ plan.slug }}"{% if plan.active %} checked{% endif %} aria-label="{{ plan.name }} on sale">
                 </div>
             </div>
+            {% if plan.is_free %}
+            <span class="gpa-buyers">{{ plan.buyers }} free agent{{ plan.buyers|pluralize }}</span>
+            <div class="gpa-freebox"><strong>FREE</strong> · no payment · never expires</div>
+            <div class="gpa-total">Free agents get a profile page and the dashboard, but never show in Find Agents, and show in Pending Approvals only under the "Free" filter. Switching this plan off stops new free signups; agents who joined keep their free profile.</div>
+            {% else %}
             <span class="gpa-buyers">{{ plan.buyers }} active buyer{{ plan.buyers|pluralize }}</span>
             <label for="price-{{ plan.slug }}">Price (₹, before GST)</label>
             <input type="number" class="form-control form-control-sm gpa-price" id="price-{{ plan.slug }}" name="{{ plan.slug }}__price" value="{{ plan.price }}" min="1" max="1000000" step="1" required data-plan="{{ plan.slug }}">
             <div class="gpa-total" id="total-{{ plan.slug }}">₹{{ plan.total_inr }} incl. 18% GST</div>
+            {% endif %}
             <label for="tagline-{{ plan.slug }}">Tagline</label>
             <input type="text" class="form-control form-control-sm" id="tagline-{{ plan.slug }}" name="{{ plan.slug }}__tagline" value="{{ plan.tagline }}" maxlength="80">
             <label for="badge-{{ plan.slug }}">Badge (optional)</label>
             <input type="text" class="form-control form-control-sm" id="badge-{{ plan.slug }}" name="{{ plan.slug }}__badge" value="{{ plan.badge }}" maxlength="24" placeholder="e.g. Most Popular">
+            {% if not plan.is_free %}
             <div class="form-check form-switch mt-2 mb-0">
                 <input class="form-check-input" type="checkbox" role="switch" id="mb-{{ plan.slug }}" name="{{ plan.slug }}__money_back" value="1"{% if plan.money_back %} checked{% endif %}>
                 <label class="form-check-label m-0" for="mb-{{ plan.slug }}" style="font-size:12px;color:#334155;">MoneyBack Guarantee badge</label>
             </div>
+            {% endif %}
         </div>
         {% endfor %}
     </div>
@@ -181,7 +190,7 @@
         <span class="gpa-dirty" id="gpaDirty" hidden><i class="fa-solid fa-circle-exclamation me-1"></i>Unsaved changes</span>
         <div class="d-flex gap-2 ms-auto">
             <button type="submit" name="reset" value="1" class="btn btn-outline-secondary btn-sm" formnovalidate
-                    onclick="return confirm('Reset all 5 plans to the default prices, features and wording? Features you added are removed. The on/off master switch stays as it is.');">
+                    onclick="return confirm('Reset all plans to the default prices, features and wording? Features you added are removed. The on/off master switch stays as it is.');">
                 <i class="fa-solid fa-rotate-left me-1"></i> Reset to defaults
             </button>
             <button type="submit" class="btn btn-primary btn-sm px-4"><i class="fa-solid fa-floppy-disk me-1"></i> Save changes</button>

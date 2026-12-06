@@ -1585,7 +1585,9 @@ def update_growth_plans(request):
     for plan in gp.PLANS:
         slug = plan["slug"]
         price = (post.get(f"{slug}__price") or "").strip()
-        if not price.isdigit() or not 1 <= int(price) <= gp.MAX_PRICE:
+        if slug != gp.FREE_SLUG and (  # the free plan has no price
+            not price.isdigit() or not 1 <= int(price) <= gp.MAX_PRICE
+        ):
             errors.append(
                 f"{plan['name']}: price must be a whole number from 1 to {gp.inr(gp.MAX_PRICE)}."
             )

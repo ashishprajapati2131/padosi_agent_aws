@@ -73,10 +73,15 @@ _PIN_RE = re.compile(r'^[1-9]\d{5}$')
 
 
 def listed_agents_queryset():
-    """Active directory agents, including PHP imports with no auth_user FK."""
+    """Active directory agents, including PHP imports with no auth_user FK.
+
+    Free (Digital ID) agents have a profile page but are never listed.
+    """
+    from apps.agents.services.growth_plans import free_plan_subscriptions
     from apps.agents.services.subscription_expiry import exclude_expired_agents
     return exclude_expired_agents(
         Agent.objects.filter(status='active')
+        .exclude(pk__in=free_plan_subscriptions().values('agent_id'))
         .exclude(is_account_active=False)
         .exclude(profile__is_card_visible=False)
         .exclude(email__iendswith='@paldi-test.invalid')   # admin testing-mode agents

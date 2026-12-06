@@ -1,4 +1,5 @@
 from apps.agents.models import PaymentStatus
+from apps.agents.services.growth_plans import FREE_AGENT_SQL
 import logging
 from django.utils import timezone
 from django.db import connection
@@ -1039,6 +1040,9 @@ def get_edit_logs(request, id):
         )
 
 
+FREE_PLAN_FILTER = "Free"
+
+
 def _build_queue_query(
     status_filter,
     search,
@@ -1117,6 +1121,8 @@ def _build_queue_query(
                 AND (s.razorpay_payment_id IS NULL AND s.razorpay_order_id IS NULL)
             )
         """
+        # Free (Digital ID) agents wait in their own list, shown only under the "Free" filter.
+        query += (" AND " if plan_filter == FREE_PLAN_FILTER else " AND NOT ") + FREE_AGENT_SQL
 
     if only_ids is not None:
         ids = [int(i) for i in only_ids] or [0]
@@ -1130,7 +1136,7 @@ def _build_queue_query(
         search_param = f"%{search}%"
         params.extend([search_param, search_param, search_param])
 
-    if plan_filter and plan_filter != "All Plans":
+    if plan_filter and plan_filter not in ("All Plans", FREE_PLAN_FILTER):
         if plan_filter == PLAN_LABELS["professional"]:
             query += " AND (s.selected_plan = %s OR LOWER(a.plan_type) IN ('professional', 'pro'))"
             params.append(plan_filter)

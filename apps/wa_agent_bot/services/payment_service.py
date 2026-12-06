@@ -82,7 +82,7 @@ def get_available_plans():
     Calculates base, 18% GST, and final inclusive amounts.
     While Digital Growth Plans are live they replace the classic two (same as /chooseplan/).
     """
-    growth = growth_plans.live_plans()
+    growth = growth_plans.live_plans(paid_only=True)  # the free plan is website signup only
     if growth:
         return {p["slug"]: _growth_entry(p) for p in growth}
 

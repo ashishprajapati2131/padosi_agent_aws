@@ -76,7 +76,15 @@ class AgentSearchService:
     @staticmethod
     def _build_agent_queryset(req: FindAgentsRequest):
         # Base query
-        query = Agent.objects.filter(status='active').exclude(profile__is_card_visible=False).exclude(is_account_active=False)
+        from apps.agents.services.growth_plans import free_plan_subscriptions
+
+        # Free (Digital ID) agents are never listed, same as the website directory.
+        query = (
+            Agent.objects.filter(status='active')
+            .exclude(pk__in=free_plan_subscriptions().values('agent_id'))
+            .exclude(profile__is_card_visible=False)
+            .exclude(is_account_active=False)
+        )
         from apps.agents.services.subscription_expiry import exclude_expired_agents
         query = exclude_expired_agents(query)  # no-op while the expiry switch is off
         query = query.select_related('profile', 'performanceStats').prefetch_related(

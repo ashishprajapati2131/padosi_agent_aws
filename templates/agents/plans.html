@@ -2602,6 +2602,8 @@
             const total = Number(selectedPlan.total) > 0 ? Number(selectedPlan.total) : (price + gst);
             selectedPlan.total = total;
             summary.style.display = 'block';
+            const payBtn = document.getElementById('confirmPaymentBtn');
+            if (payBtn) payBtn.innerHTML = payButtonHtml();
             let planNameEl = document.getElementById('selectedPlanName');
             planNameEl.textContent = selectedPlan.name;
             document.getElementById('selectedPlanPrice').textContent = `₹${price.toLocaleString('en-IN')}`;
@@ -2703,10 +2705,16 @@
         return getCookie('padosi_csrf_token') || getCookie('csrftoken') || '{{ csrf_token }}';
     }
 
+    function payButtonHtml() {
+        return selectedPlan && selectedPlan.type === 'gp_free'
+            ? '<i class="fa-solid fa-id-card"></i> Get my free Digital ID <i class="fa-solid fa-arrow-right ms-2"></i>'
+            : '<i class="fa-solid fa-lock"></i> Proceed to Secure Payment <i class="fa-solid fa-arrow-right ms-2"></i>';
+    }
+
     function resetPayButton(paymentBtn) {
         if (!paymentBtn) return;
         paymentBtn.disabled = false;
-        paymentBtn.innerHTML = '<i class="fa-solid fa-lock"></i> Proceed to Secure Payment <i class="fa-solid fa-arrow-right ms-2"></i>';
+        paymentBtn.innerHTML = payButtonHtml();
     }
 
     function checkoutUsesCallback(data) {

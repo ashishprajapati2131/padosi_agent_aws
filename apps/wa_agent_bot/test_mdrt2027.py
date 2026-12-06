@@ -350,8 +350,8 @@ class MdrtFullReportTests(TestCase):
         mdrt2027.save_config(True, "", "Stall 12, Hall B")
         a = rep.report_input(self.j)
         b = rep.report_input(self.j)
-        # the same Digital Growth Plans as /chooseplan/ and the Stall Desk
-        gp = [p for p in growth_plans.all_plans() if p["active"]]
+        # the same paid Digital Growth Plans as /chooseplan/ (the free plan is a website signup)
+        gp = [p for p in growth_plans.all_plans() if p["active"] and not p["is_free"]]
         self.assertEqual([(p["name"], p["price"]) for p in a["plans"]], [(p["name"], float(p["price"])) for p in gp])
         self.assertEqual(list(a["plans"][0]["features"]), [c[1] for c in growth_plans.CATEGORIES])
         self.assertEqual((a["plans"][0]["name"], a["plans"][0]["features"]["Social Media"]), ("Starter", False))

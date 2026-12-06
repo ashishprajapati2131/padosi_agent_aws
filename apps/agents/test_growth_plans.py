@@ -38,7 +38,7 @@ class GrowthConfigTests(TestCase):
         plans = {p["slug"]: p for p in gp.all_plans(gp.default_config())}
         self.assertEqual(
             [p["price"] for p in gp.all_plans(gp.default_config())],
-            [4999, 14999, 49999, 99999, 499999],
+            [0, 4999, 14999, 49999, 99999, 499999],
         )
         self.assertEqual(plans["gp_starter"]["features"]["personal_marketing"], "")
         self.assertEqual(
@@ -52,9 +52,15 @@ class GrowthConfigTests(TestCase):
         self.assertTrue(plans["gp_limited"]["features"]["secret_tools"])
         # Printed plan sheet: guaranteed profile visitors, MoneyBack badge on the top three
         self.assertEqual([p["features"]["profile_visitors"] for p in gp.all_plans(gp.default_config())],
-                         [0, 1000, 4500, 10000, 75000])
+                         [0, 0, 1000, 4500, 10000, 75000])
         self.assertEqual([p["money_back"] for p in gp.all_plans(gp.default_config())],
-                         [False, False, True, True, True])
+                         [False, False, False, True, True, True])
+        # Free plan = the printed "Digital ID Only" column.
+        free = plans["gp_free"]["features"]
+        self.assertEqual(
+            sorted(k for k, v in free.items() if v),
+            ["business_planner", "business_tools", "digital_card", "website"],
+        )
         self.assertFalse(plans["gp_legacy"]["features"]["secret_tools"])
 
     def test_order_labels_keep_the_base_tier_readable(self):
@@ -130,7 +136,7 @@ class GrowthConfigTests(TestCase):
 
         plans = gp.all_plans(config)
         row = next(r for r in gp.comparison_rows(plans, config) if r["feature"]["key"] == "cf_abc123")
-        self.assertEqual(row["cells"][2], {"on": True, "text": "25 Items"})
+        self.assertEqual(row["cells"][3], {"on": True, "text": "25 Items"})  # gp_growth
         self.assertFalse(row["cells"][0]["on"])
 
     def test_live_plans_only_when_switched_on(self):
@@ -138,10 +144,22 @@ class GrowthConfigTests(TestCase):
         _turn_on(gp_legacy={"active": False})
         self.assertEqual(
             [p["slug"] for p in gp.live_plans()],
-            ["gp_starter", "gp_professional", "gp_growth", "gp_limited"],
+            ["gp_free", "gp_starter", "gp_professional", "gp_growth", "gp_limited"],
         )
         self.assertIsNone(gp.checkout_plan("gp_legacy"))
         self.assertEqual(gp.checkout_plan("gp_limited")["total"], 589999)
+
+    def test_free_plan_has_no_price_and_is_only_for_signup(self):
+        config = gp.sanitize_config(
+            {"enabled": True, "plans": {"gp_free": {"price": 500, "money_back": True}}}
+        )
+        free = config["plans"]["gp_free"]
+        self.assertEqual((free["price"], free["money_back"]), (0, False))
+        gp.save_config(config)
+        self.assertIsNone(gp.checkout_plan("gp_free"))  # upgrades, insurance, WhatsApp
+        plan = gp.checkout_plan("gp_free", allow_free=True)
+        self.assertEqual((plan["total"], plan["is_free"], plan["base"]), (0, True, "free_trial"))
+        self.assertNotIn("gp_free", [p["slug"] for p in gp.live_plans(paid_only=True)])
 
     def test_inr_grouping(self):
         self.assertEqual(gp.inr(499999), "4,99,999")
@@ -190,9 +208,10 @@ class GrowthCheckoutTests(TestCase):
         self.client.post("/agent-register-step2/", {"bio": "Helping families."})
 
     def _order(self, plan_type, **extra):
+        # Like the real helper: a ₹0 order opens no Razorpay order.
         with patch(
             "apps.agents.views.registration.create_checkout_order",
-            return_value=(ORDER_ID, False),
+            side_effect=lambda amount, *a, **k: (ORDER_ID if amount else None, False),
         ) as create:
             r = self.client.post(
                 "/agent-register/complete/",
@@ -255,6 +274,74 @@ class GrowthCheckoutTests(TestCase):
         sub = AgentSubscription.objects.get(razorpay_order_id=ORDER_ID)
         self.assertIsNone(sub.growth_plan)
         self.assertEqual(sub.selected_plan, "Starter's Plan")
+
+    @patch("apps.agents.views.registration.queue_invoice_and_welcome")
+    def test_free_plan_signup_gets_profile_and_dashboard_but_no_listing(self, _queue):
+        from apps.agents.services.account_auth import agent_can_access_dashboard
+        from apps.home.services.agent_filters import listed_agents_queryset
+
+        _turn_on()
+        self._signup()
+        r, create = self._order("gp_free", plan_name="Professional's Plan", displayed_total=1)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertTrue(r.json()["success"], r.content)
+        create.assert_called_once()
+        self.assertEqual(create.call_args[0][0], 0)  # ₹0: no Razorpay order is opened
+        sub = AgentSubscription.objects.get(growth_plan="gp_free")
+        agent = Agent.objects.get(pk=sub.agent_id)
+        self.assertEqual((sub.payment_status, sub.status), ("completed", "active"))
+        self.assertEqual(sub.selected_plan, "Digital ID Only (Free)")
+        self.assertIsNone(sub.expires_at)  # free forever
+        self.assertEqual(agent.plan_type, "free_trial")
+        self.assertIsNone(agent.trial_ends_at)
+        self.assertEqual(agent.status, "pending_approval")
+        self.assertTrue(agent_can_access_dashboard(agent))
+        self.assertEqual(gp.agent_growth_plan(agent)["slug"], "gp_free")
+        self.assertIn("show_profile_section", gp.unlocked_attrs(gp.agent_growth_plan(agent)))
+
+        from apps.agents.test_registration_e2e import _no_favorites
+
+        with _no_favorites():
+            dash = self.client.get("/agent/dashboard/")  # logged in by the free checkout
+        self.assertEqual(dash.status_code, 200)
+        self.assertContains(dash, "Digital ID Only")
+        self.assertContains(dash, "Free forever")
+
+        Agent.objects.filter(pk=agent.pk).update(status="active")  # even after approval
+        self.assertFalse(listed_agents_queryset().filter(pk=agent.pk).exists())
+
+        # A free agent can move up to any paid growth plan, never "down" to free again.
+        self.assertTrue(gp.is_trial_or_unpaid(agent))
+        options = [p["slug"] for p in gp.upgrade_options(agent, True)]
+        self.assertEqual(options[0], "gp_starter")
+        self.assertNotIn("gp_free", options)
+        again, create = self._order("gp_free")  # signup session is closed after the free checkout
+        self.assertFalse(again.json()["success"])
+        create.assert_not_called()
+        self.assertEqual(AgentSubscription.objects.filter(growth_plan="gp_free").count(), 1)
+
+    def test_free_plan_switched_off_cannot_be_taken(self):
+        _turn_on(gp_free={"active": False})
+        self._signup()
+        r, create = self._order("gp_free")
+        self.assertEqual(r.status_code, 400)
+        create.assert_not_called()
+
+    def test_paid_trial_is_replaced_while_free_plan_is_on(self):
+        _turn_on()
+        self._signup()
+        page = self.client.get("/chooseplan/")
+        self.assertContains(page, "selectPlanForPayment('gp_free')")
+        self.assertContains(page, "Start free")
+        r, create = self._order("free_trial")
+        self.assertEqual(r.status_code, 400)
+        create.assert_not_called()
+
+    def test_paid_trial_still_works_while_free_plan_is_off(self):
+        _turn_on(gp_free={"active": False})
+        self._signup()
+        r, _ = self._order("free_trial")
+        self.assertEqual(r.status_code, 200, r.content)
 
     @patch("apps.agents.views.registration.queue_invoice_and_welcome")
     def test_paid_growth_plan_activates_and_unlocks_features(self, _queue):
@@ -437,6 +524,22 @@ class GrowthAdminTests(TestCase):
     def test_add_feature_without_a_name_saves_nothing(self):
         self._post(self._form(add_feature="1"))
         self.assertFalse(gp.get_config()["enabled"])
+
+    def test_free_agents_show_in_approvals_only_under_the_free_filter(self):
+        from apps.admin_panel.selectors.agents import fetch_queue_rows
+        from apps.admin_panel.views.agents import _build_queue_query
+
+        free = Agent.objects.create(fullname="Free Agent", email="free@example.com", mobile="9000000001", status="pending_approval", plan_type="free_trial")
+        paid = Agent.objects.create(fullname="Paid Agent", email="paid@example.com", mobile="9000000002", status="pending_approval", plan_type="starter")
+        AgentSubscription.objects.create(agent=free, selected_plan="Digital ID Only (Free)", growth_plan="gp_free", registration_amount=0, payment_status="completed", status="active")
+        AgentSubscription.objects.create(agent=paid, selected_plan="Starter Growth Plan", growth_plan="gp_starter", registration_amount=5899, payment_status="completed", status="active", razorpay_order_id="order_X1", razorpay_payment_id="pay_X1")
+
+        def ids(plan_filter):
+            query, params = _build_queue_query("pending_approval", "", plan_filter, "", "All Events", "newest")
+            return {row["id"] for row in fetch_queue_rows(query, params)}
+
+        self.assertEqual(ids("All Plans"), {paid.pk})
+        self.assertEqual(ids("Free"), {free.pk})
 
     def test_master_switch_off(self):
         self._post(self._form(enabled=None))

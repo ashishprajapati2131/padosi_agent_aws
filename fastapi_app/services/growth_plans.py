@@ -12,6 +12,7 @@ from datetime import datetime
 from sqlalchemy import or_
 
 from apps.agents.services.growth_plans import (
+    FREE_SLUG,
     GROWTH_PREFIX,
     PLAN_BY_SLUG,
     PLANS,
@@ -60,11 +61,18 @@ def expiry_enforced(db) -> bool:
     return str(value if value is not None else "0").strip().lower() in ("1", "true", "yes", "on")
 
 
-def live_slugs(config) -> list:
-    """Plans on sale now, in table order. Empty → the app shows only the classic plans."""
+def live_slugs(config, paid_only=False) -> list:
+    """Plans on sale now, in table order. Empty → the app shows only the classic plans.
+
+    paid_only drops the free plan, which is only for a new website signup.
+    """
     if not config["enabled"]:
         return []
-    return [p["slug"] for p in PLANS if config["plans"][p["slug"]]["active"]]
+    return [
+        p["slug"]
+        for p in PLANS
+        if config["plans"][p["slug"]]["active"] and not (paid_only and p["slug"] == FREE_SLUG)
+    ]
 
 
 def current_growth_slug(db, agent):
@@ -99,7 +107,7 @@ def allowed_growth_slugs(config, plan_type, held_slug) -> list:
     held_price = config["plans"][held_slug]["price"] if held_slug in PLAN_BY_SLUG else 0
     return [
         slug
-        for slug in live_slugs(config)
+        for slug in live_slugs(config, paid_only=True)
         if growth_upgrade_allowed(config["plans"][slug]["price"], PLAN_BY_SLUG[slug]["base"], held_price, plan_type)
     ]
 
@@ -136,8 +144,8 @@ def growth_plan_items(config) -> list:
                 "base_price": base,
                 "gst_amount": gst,
                 "final_price_inclusive_gst": total,
-                "formatted_price": f"₹{inr(base)}",
-                "formatted_final_price": f"₹{inr(total)}",
+                "formatted_price": f"₹{inr(base)}" if base else "Free",
+                "formatted_final_price": f"₹{inr(total)}" if total else "Free",
                 "features": features,
             }
         )

@@ -2,6 +2,7 @@ from typing import Any
 from django.db import connection
 from django.core.cache import cache
 from apps.admin_panel.services import cloudflare
+from apps.agents.services.growth_plans import FREE_AGENT_SQL
 
 
 def admin_badge_counts(request):
@@ -93,6 +94,7 @@ def admin_badge_counts(request):
                           )
                           AND (s.razorpay_payment_id IS NULL AND s.razorpay_order_id IS NULL)
                       )
+                      AND NOT {FREE_AGENT_SQL}
                 """)
                 counts['pending_agents_count'] = cursor.fetchone()[0]
 

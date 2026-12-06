@@ -58,13 +58,13 @@
             <div class="d-flex align-items-center gap-2 flex-wrap">
                 {# Sort buttons #}
                 <div class="d-flex gap-1">
-                    <a href="?sort=newest{% if search %}&search={{ search }}{% endif %}" class="sort-btn {% if sort_by == 'newest' %}active{% endif %}">
+                    <a href="?sort=newest{% if search %}&search={{ search|urlencode }}{% endif %}{% if plan_filter == 'Free' %}&plan=Free{% endif %}" class="sort-btn {% if sort_by == 'newest' %}active{% endif %}">
                         <i class="fa-solid fa-arrow-down me-1"></i>Newest
                     </a>
-                    <a href="?sort=oldest{% if search %}&search={{ search }}{% endif %}" class="sort-btn {% if sort_by == 'oldest' %}active{% endif %}">
+                    <a href="?sort=oldest{% if search %}&search={{ search|urlencode }}{% endif %}{% if plan_filter == 'Free' %}&plan=Free{% endif %}" class="sort-btn {% if sort_by == 'oldest' %}active{% endif %}">
                         <i class="fa-solid fa-arrow-up me-1"></i>Oldest
                     </a>
-                    <a href="?sort=waiting{% if search %}&search={{ search }}{% endif %}" class="sort-btn {% if sort_by == 'waiting' %}active{% endif %}">
+                    <a href="?sort=waiting{% if search %}&search={{ search|urlencode }}{% endif %}{% if plan_filter == 'Free' %}&plan=Free{% endif %}" class="sort-btn {% if sort_by == 'waiting' %}active{% endif %}">
                         <i class="fa-solid fa-hourglass me-1"></i>Longest Wait
                     </a>
                 </div>
@@ -72,7 +72,13 @@
                 {# Search #}
                 <form method="GET" action="{% url 'admin_agents_approvals' %}" class="d-flex gap-1 align-items-center">
                     <input type="hidden" name="sort" value="{{ sort_by }}">
-                    
+
+                    {# Free (Digital ID) agents are listed only under this filter #}
+                    <select name="plan" onchange="this.form.submit()" class="form-select form-select-sm" aria-label="Plan" style="width: 150px; border-radius: 8px; font-size: 12px; height: 31px; padding: 4px 8px;">
+                        <option value="All Plans" {% if plan_filter != 'Free' %}selected{% endif %}>Paid plans</option>
+                        <option value="Free" {% if plan_filter == 'Free' %}selected{% endif %}>Free (Digital ID)</option>
+                    </select>
+
                     {# Event Filter Dropdown #}
                     <select name="event_id" onchange="this.form.submit()" class="form-select form-select-sm" style="width: 180px; border-radius: 8px; font-size: 12px; height: 31px; padding: 4px 8px;">
                         <option value="All Events" {% if event_filter == 'All Events' %}selected{% endif %}>All Events</option>
@@ -226,6 +232,8 @@
                                 <span class="badge bg-primary" style="font-size:10px; border-radius:6px;">Professional</span>
                                 {% elif 'exclusive' in agent.selected_plan|lower %}
                                 <span class="badge bg-warning text-dark" style="font-size:10px; border-radius:6px;">Exclusive</span>
+                                {% elif 'digital id' in agent.selected_plan|lower %}
+                                <span class="badge text-white" style="font-size:10px; border-radius:6px; background:#6d28d9;">Free</span>
                                 {% elif 'trial' in agent.selected_plan|lower %}
                                 <span class="badge bg-info text-dark" style="font-size:10px; border-radius:6px;">Trial</span>
                                 {% else %}

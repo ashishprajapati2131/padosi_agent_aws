@@ -331,7 +331,10 @@ class InvoiceService:
             
             item_name = invoice.plan_name
             
-            if growth_slug_from_label(invoice.plan_name):
+            growth_slug = growth_slug_from_label(invoice.plan_name)
+            if growth_slug == "gp_free":
+                plan_desc = "PadosiAgent Digital ID – Free"
+            elif growth_slug:
                 plan_desc = f"PadosiAgent Digital Growth – 1 Year {invoice.plan_name}"
             elif invoice.plan_type == 'free_trial':
                 plan_desc = "PadosiAgent Subscription – 30 Day Trial"

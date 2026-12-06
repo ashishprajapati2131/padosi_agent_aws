@@ -123,7 +123,7 @@ class MobileGrowthPlansTests(SimpleTestCase):
         self.assertTrue(resp.growth_plans_enabled)
         by_slug = {p.slug: p for p in resp.growth_plans}
         self.assertEqual(
-            list(by_slug), ["gp_starter", "gp_professional", "gp_growth", "gp_limited"]
+            list(by_slug), ["gp_free", "gp_starter", "gp_professional", "gp_growth", "gp_limited"]
         )
 
         limited = by_slug["gp_limited"]
@@ -134,6 +134,10 @@ class MobileGrowthPlansTests(SimpleTestCase):
         self.assertEqual(limited.formatted_price, "₹4,99,999")
         self.assertEqual(limited.formatted_final_price, "₹5,89,999")
         self.assertEqual(by_slug["gp_growth"].base_price, 50000)
+        self.assertEqual(
+            (by_slug["gp_free"].final_price_inclusive_gst, by_slug["gp_free"].formatted_price),
+            (0, "Free"),
+        )
         self.assertEqual(by_slug["gp_growth"].final_price_inclusive_gst, 59000)
 
         vaani = next(f for f in by_slug["gp_growth"].features if f.key == "vaani")

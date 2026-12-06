@@ -333,7 +333,7 @@ def plan_slug_from_name(plan_name):
     name = str(plan_name or '').strip().lower()
     if not name:
         return ''
-    if 'trial' in name:
+    if 'trial' in name or 'digital id' in name:  # 'Digital ID Only (Free)' is the free plan
         return 'free_trial'
     if 'exclusive' in name:
         return 'exclusive'

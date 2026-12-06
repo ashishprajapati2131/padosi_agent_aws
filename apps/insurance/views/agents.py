@@ -131,7 +131,7 @@ def agents_create(request):
         'isVerified': False,
         'verifiedEmail': '',
         'initial_cart': cart,  # rendered with |safe_json (escapes </script>)
-        'growth_plans': growth_plans.live_plans(),
+        'growth_plans': growth_plans.live_plans(paid_only=True),
     }
     return render(request, 'insurance/agents/create.html', context)
 

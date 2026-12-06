@@ -217,6 +217,10 @@ def agent_can_access_dashboard(agent):
         return False
     if agent_has_completed_payment(agent):
         return True
+    from apps.agents.services.growth_plans import holds_free_plan
+
+    if holds_free_plan(agent):
+        return True  # free Digital ID plan: profile and dashboard without a payment
     try:
         from apps.event_referral.services.participant_service import event_referral_grants_dashboard
         if event_referral_grants_dashboard(agent):

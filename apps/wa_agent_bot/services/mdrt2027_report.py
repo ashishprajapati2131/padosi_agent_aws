@@ -53,7 +53,8 @@ def live_plans():
     when the plan has any feature of it."""
     from apps.agents.services import growth_plans
 
-    plans = [p for p in growth_plans.all_plans() if p["active"]]
+    # Paid plans only: the report's plan page is laid out for them (free is a website signup).
+    plans = [p for p in growth_plans.all_plans() if p["active"] and not p["is_free"]]
     rows = growth_plans.comparison_rows(plans)
     return [
         {

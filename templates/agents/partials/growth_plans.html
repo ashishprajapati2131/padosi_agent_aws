@@ -67,6 +67,9 @@ with that table one tap away.
 
     .gp-yes { color: var(--gp-green); font-size: 20px; }
     .gp-no { color: #1e293b; font-weight: 800; font-size: 18px; }
+    /* Free plan column: purple, like the printed sheet */
+    .gp-plan-th.is-free, .gp-card.is-free .gp-card-head { background: linear-gradient(180deg, #7c3aed, #5b21b6); }
+    .gp-plan-th.is-free .gp-plan-price, .gp-card.is-free .gp-plan-price { color: #5b21b6; letter-spacing: .04em; }
     .gp-grade { font-weight: 800; font-size: 17px; color: #0f172a; }
     .gp-pill { display: inline-block; font-weight: 800; color: #0f172a; background: var(--gp-green-soft); border-radius: 999px; padding: 4px 14px; white-space: nowrap; }
     .gp-table tbody .gp-row-highlight td.gp-cell, .gp-table .gp-row-highlight .gp-feature { background: var(--gp-green-soft); }
@@ -116,10 +119,10 @@ with that table one tap away.
     <div class="gp-hero">
         <h1>Digital Growth Plans for Insurance Professionals</h1>
         <div class="gp-hero-line" aria-hidden="true"></div>
-        <p>Every plan is for 1 year. Prices are + 18% GST.</p>
+        <p>{% if growth_free_live %}Start free with Digital ID Only. Paid plans are for 1 year, prices + 18% GST.{% else %}Every plan is for 1 year. Prices are + 18% GST.{% endif %}</p>
     </div>
 
-    {% if has_free_trial_promo and trial_active %}
+    {% if has_free_trial_promo and trial_active and not growth_free_live %}
     <div class="gp-trial" role="region" aria-label="Trial plan">
         <div class="gp-trial-icon" aria-hidden="true"><i class="fa-solid fa-gift"></i></div>
         <div class="gp-trial-text">
@@ -133,15 +136,15 @@ with that table one tap away.
     {# Phones: one card per plan #}
     <div class="gp-cards" role="list">
         {% for plan in growth_plans %}
-        <article class="gp-card{% if plan.money_back %} is-mb{% endif %}" role="listitem" data-gp-card="{{ plan.slug }}" aria-label="{{ plan.name }} plan">
+        <article class="gp-card{% if plan.money_back %} is-mb{% endif %}{% if plan.is_free %} is-free{% endif %}" role="listitem" data-gp-card="{{ plan.slug }}" aria-label="{{ plan.name }} plan">
             <div class="gp-card-head">
                 <div class="gp-plan-name">{{ plan.name }}</div>
-                <div class="gp-plan-price">₹{{ plan.price_inr }} <small>+ GST</small></div>
+                <div class="gp-plan-price">{% if plan.is_free %}FREE{% else %}₹{{ plan.price_inr }} <small>+ GST</small>{% endif %}</div>
                 {% if plan.money_back %}<div><span class="gp-mb"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i>MoneyBack<br>Guarantee*</span></div>{% endif %}
                 {% if plan.badge %}<div class="mt-1" style="font-size:11px;font-weight:800;text-transform:uppercase;">{{ plan.badge }}</div>{% endif %}
             </div>
             <div class="gp-card-body">
-                <div class="gp-total">₹{{ plan.total_inr }} total incl. GST · 1 year</div>
+                <div class="gp-total">{% if plan.is_free %}No payment · free forever{% else %}₹{{ plan.total_inr }} total incl. GST · 1 year{% endif %}</div>
                 {% if plan.inherits %}<div class="gp-inherits">Everything in {{ plan.inherits }}, plus:</div>{% endif %}
                 <ul class="gp-list">
                     {% for item in plan.highlights %}
@@ -151,7 +154,7 @@ with that table one tap away.
                     {% endfor %}
                 </ul>
                 <button type="button" class="gp-choose{% if plan.money_back %} is-mb{% endif %}" onclick="selectPlanForPayment('{{ plan.slug }}')">
-                    Choose {{ plan.name }} <i class="fa-solid fa-arrow-right ms-1" aria-hidden="true"></i>
+                    {% if plan.is_free %}Start free{% else %}Choose {{ plan.name }}{% endif %} <i class="fa-solid fa-arrow-right ms-1" aria-hidden="true"></i>
                 </button>
             </div>
         </article>
@@ -173,10 +176,10 @@ with that table one tap away.
                     <tr>
                         <th scope="col" colspan="2" class="gp-solutions"><strong>Solutions</strong><span>(Category-wise)</span></th>
                         {% for plan in growth_plans %}
-                        <th scope="col" class="gp-plan-th{% if plan.money_back %} is-mb{% endif %}" data-gp-card="{{ plan.slug }}">
+                        <th scope="col" class="gp-plan-th{% if plan.money_back %} is-mb{% endif %}{% if plan.is_free %} is-free{% endif %}" data-gp-card="{{ plan.slug }}">
                             {% if plan.badge %}<span class="gp-ribbon">{{ plan.badge }}</span>{% endif %}
                             <div class="gp-plan-name">{{ plan.name }}</div>
-                            <div class="gp-plan-price">₹{{ plan.price_inr }} <small>+ GST</small></div>
+                            <div class="gp-plan-price">{% if plan.is_free %}FREE{% else %}₹{{ plan.price_inr }} <small>+ GST</small>{% endif %}</div>
                             {% if plan.money_back %}<div><span class="gp-mb"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i>MoneyBack<br>Guarantee*</span></div>{% endif %}
                         </th>
                         {% endfor %}
@@ -206,7 +209,7 @@ with that table one tap away.
                         </th>
                         {% for cell in row.cells %}
                         <td class="gp-cell">
-                            {% if not cell.on %}<span class="gp-no" aria-label="Not included">–</span>
+                            {% if not cell.on %}<span class="gp-no" aria-label="Not included">—</span>
                             {% elif row.feature.kind == 'grade' %}<span class="gp-grade">{{ cell.text }}</span>
                             {% elif row.feature.highlight %}<span class="gp-num">{{ cell.text }}</span>
                             {% elif cell.text %}<span class="gp-pill">{{ cell.text }}</span>
@@ -218,7 +221,7 @@ with that table one tap away.
                     <tr class="gp-choose-row">
                         <td colspan="2"></td>
                         {% for plan in growth_plans %}
-                        <td><button type="button" class="gp-choose{% if plan.money_back %} is-mb{% endif %}" onclick="selectPlanForPayment('{{ plan.slug }}')" aria-label="Choose {{ plan.name }} plan">Choose <i class="fa-solid fa-arrow-right ms-1" aria-hidden="true"></i></button></td>
+                        <td><button type="button" class="gp-choose{% if plan.money_back %} is-mb{% endif %}" onclick="selectPlanForPayment('{{ plan.slug }}')" aria-label="{% if plan.is_free %}Start free with {{ plan.name }}{% else %}Choose {{ plan.name }} plan{% endif %}">{% if plan.is_free %}Start free{% else %}Choose{% endif %} <i class="fa-solid fa-arrow-right ms-1" aria-hidden="true"></i></button></td>
                         {% endfor %}
                     </tr>
                 </tbody>

@@ -22,7 +22,7 @@
         </div>
         <div class="text-end">
             <span class="mgp-tag"><i class="fa-solid fa-circle-check me-1" aria-hidden="true"></i>Active</span>
-            {% if growth_plan.expires_at %}<div><small>Valid till {{ growth_plan.expires_at|date:"d M Y" }}</small></div>{% endif %}
+            {% if growth_plan.expires_at %}<div><small>Valid till {{ growth_plan.expires_at|date:"d M Y" }}</small></div>{% elif growth_plan.is_free %}<div><small>Free forever</small></div>{% endif %}
         </div>
     </div>
     <div class="mgp-grid">

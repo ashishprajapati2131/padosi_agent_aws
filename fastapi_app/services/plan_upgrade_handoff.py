@@ -30,7 +30,7 @@ def growth_upgrade_targets(db, agent) -> list:
     """Live growth plans this agent may buy now; [] when off or on lookup failure."""
     try:
         config = growth_plans.load_growth_config(db)
-        if not growth_plans.live_slugs(config):
+        if not growth_plans.live_slugs(config, paid_only=True):
             return []
         held = growth_plans.current_growth_slug(db, agent)
         return growth_plans.allowed_growth_slugs(config, getattr(agent, "plan_type", ""), held)
@@ -64,8 +64,9 @@ def upgrade_overview(db, agent) -> dict:
 
 
 def _holds_growth_plan(db, agent) -> bool:
+    """A paid growth plan; the free plan may still move up to a classic plan."""
     try:
-        return growth_plans.current_growth_slug(db, agent) is not None
+        return growth_plans.current_growth_slug(db, agent) not in (None, growth_plans.FREE_SLUG)
     except Exception:
         logger.exception("Growth plan lookup failed")
         db.rollback()

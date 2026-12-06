@@ -23,6 +23,17 @@ GROWTH_PREFIX = "gp_"
 # names, so invoices can tell a growth order from its label). It must contain the base tier word:
 # _order_plan_slug(), invoices, finance and photo limits read the tier from this text.
 PLANS = (
+    # Freemium: no payment, never expires, never listed in Find Agents. Its label must parse to
+    # free_trial (feature_unlock.plan_slug_from_name), never to a paid tier.
+    {
+        "slug": "gp_free",
+        "name": "Digital ID Only",
+        "base": "free_trial",
+        "order_label": "Digital ID Only (Free)",
+        "price": 0,
+        "tagline": "Your free profile page and digital card",
+        "badge": "",
+    },
     {
         "slug": "gp_starter",
         "name": "Starter",
@@ -75,6 +86,7 @@ MONEY_BACK_NOTE = (
     "*MoneyBack Guarantee is applicable if Verified Leads <25 in Growth, "
     "<50 in Legacy & Limited Edition in 6 months."
 )
+FREE_SLUG = "gp_free"
 PLAN_BY_SLUG = {p["slug"]: p for p in PLANS}
 SLUG_BY_ORDER_LABEL = {p["order_label"].lower(): p["slug"] for p in PLANS}
 
@@ -291,27 +303,27 @@ MAX_CUSTOM_FEATURES = 40
 GRADES = ("", "A", "A+", "A++")
 
 # Defaults = the PadosiAgent "Digital Growth Plans" table, column by column
-# (Starter, Professional, Growth, Legacy, Limited Edition).
+# (Digital ID Only, Starter, Professional, Growth, Legacy, Limited Edition).
 _Y, _N = True, False
 _DEFAULT_MATRIX = {
-    "website": (_Y, _Y, _Y, _Y, _Y),
-    "digital_card": (_Y, _Y, _Y, _Y, _Y),
-    "general_marketing": (_Y, _Y, _Y, _Y, _Y),
-    "personal_marketing": ("", "A", "A+", "A++", "A++"),
-    "profile_visitors": (0, 1000, 4500, 10000, 75000),
-    "google_rank": (_Y, _Y, _Y, _Y, _Y),
-    "ai_visibility": (_N, _Y, _Y, _Y, _Y),
-    "social_setup": (_N, _Y, _Y, _Y, _Y),
-    "reputation": (_N, _Y, _Y, _Y, _Y),
-    "lead_manager": (_Y, _Y, _Y, _Y, _Y),
-    "business_tools": (_Y, _Y, _Y, _Y, _Y),
-    "business_planner": (_Y, _Y, _Y, _Y, _Y),
-    "kriti": (_N, _Y, _Y, _Y, _Y),
-    "vaani": (0, 0, 3000, 7500, 15000),
-    "saarthi": (_N, _N, _Y, _Y, _Y),
-    "meera": (_N, _N, _Y, _Y, _Y),
-    "arjun": (0, 0, 0, 50, 300),
-    "secret_tools": (_N, _N, _N, _N, _Y),
+    "website": (_Y, _Y, _Y, _Y, _Y, _Y),
+    "digital_card": (_Y, _Y, _Y, _Y, _Y, _Y),
+    "general_marketing": (_N, _Y, _Y, _Y, _Y, _Y),
+    "personal_marketing": ("", "", "A", "A+", "A++", "A++"),
+    "profile_visitors": (0, 0, 1000, 4500, 10000, 75000),
+    "google_rank": (_N, _Y, _Y, _Y, _Y, _Y),
+    "ai_visibility": (_N, _N, _Y, _Y, _Y, _Y),
+    "social_setup": (_N, _N, _Y, _Y, _Y, _Y),
+    "reputation": (_N, _N, _Y, _Y, _Y, _Y),
+    "lead_manager": (_N, _Y, _Y, _Y, _Y, _Y),
+    "business_tools": (_Y, _Y, _Y, _Y, _Y, _Y),
+    "business_planner": (_Y, _Y, _Y, _Y, _Y, _Y),
+    "kriti": (_N, _N, _Y, _Y, _Y, _Y),
+    "vaani": (0, 0, 0, 3000, 7500, 15000),
+    "saarthi": (_N, _N, _N, _Y, _Y, _Y),
+    "meera": (_N, _N, _N, _Y, _Y, _Y),
+    "arjun": (0, 0, 0, 0, 50, 300),
+    "secret_tools": (_N, _N, _N, _N, _N, _Y),
 }
 
 MAX_PRICE = (
@@ -438,7 +450,9 @@ def sanitize_config(raw):
             price = int(float(saved.get("price", plan["price"])))
         except (TypeError, ValueError):
             price = plan["price"]
-        if 1 <= price <= MAX_PRICE:
+        if slug == FREE_SLUG:
+            plan["money_back"] = False  # the free plan never has a price or a refund
+        elif 1 <= price <= MAX_PRICE:
             plan["price"] = price
         for field, limit in (("tagline", 80), ("badge", 24)):
             if field in saved:
@@ -512,6 +526,7 @@ def _plan_view(slug, saved):
         "tagline": saved["tagline"],
         "badge": saved["badge"],
         "money_back": saved["money_back"],
+        "is_free": slug == FREE_SLUG,
         "features": dict(saved["features"]),
     }
 
@@ -521,18 +536,26 @@ def all_plans(config=None):
     return [_plan_view(p["slug"], config["plans"][p["slug"]]) for p in PLANS]
 
 
-def live_plans(config=None):
-    """Plans buyers can pick now. Empty list → show the classic plans."""
+def live_plans(config=None, paid_only=False):
+    """Plans buyers can pick now. Empty list → show the classic plans.
+
+    paid_only drops the free plan: upgrades, renewals, insurance and WhatsApp sales.
+    """
     config = config or get_config()
     if not config["enabled"]:
         return []
-    return [p for p in all_plans(config) if p["active"]]
+    return [
+        p for p in all_plans(config) if p["active"] and not (paid_only and p["is_free"])
+    ]
 
 
-def checkout_plan(slug, config=None):
-    """The plan to charge for, or None when that plan is not on sale right now."""
+def checkout_plan(slug, config=None, allow_free=False):
+    """The plan to charge for, or None when that plan is not on sale right now.
+
+    The free plan is only for a new signup (allow_free); every other checkout is paid.
+    """
     slug = str(slug or "").strip().lower()
-    if slug not in PLAN_BY_SLUG:
+    if slug not in PLAN_BY_SLUG or (slug == FREE_SLUG and not allow_free):
         return None
     for plan in live_plans(config):
         if plan["slug"] == slug:
@@ -718,7 +741,7 @@ def renewal_growth_plan(agent, config=None):
         or paid.order_by("-expires_at", "-id").only("growth_plan").first()
     )
     slug = getattr(latest, "growth_plan", None) or ""
-    if slug not in PLAN_BY_SLUG:
+    if slug not in PLAN_BY_SLUG or slug == FREE_SLUG:  # free never expires, nothing to renew
         return None
     config = config or get_config()
     return _plan_view(slug, config["plans"][slug])
@@ -757,4 +780,32 @@ def upgrade_options(agent, is_trial_or_unpaid=False, held=None, config=None):
     config = config or get_config()
     if held is None and not is_trial_or_unpaid:
         held = agent_growth_plan(agent, config) or False  # False = looked up, none held
-    return [p for p in live_plans(config) if upgrade_allowed(agent, p, is_trial_or_unpaid, held=held)]
+    return [
+        p
+        for p in live_plans(config, paid_only=True)
+        if upgrade_allowed(agent, p, is_trial_or_unpaid, held=held)
+    ]
+
+
+def free_plan_subscriptions():
+    """Active free-plan rows. An agent with one is a free (Digital ID) agent: profile page and
+    dashboard, but not listed in Find Agents. Buying a paid plan supersedes the row."""
+    from apps.agents.models import AgentSubscription
+
+    return AgentSubscription.objects.filter(
+        growth_plan=FREE_SLUG, payment_status="completed", status="active"
+    )
+
+
+# Raw-SQL twin of free_plan_subscriptions() for queries that alias agents as `a`.
+FREE_AGENT_SQL = """EXISTS (
+    SELECT 1 FROM agent_subscriptions fs
+    WHERE fs.agent_id = a.id AND fs.growth_plan = 'gp_free'
+      AND fs.status = 'active' AND fs.payment_status = 'completed'
+)"""
+
+
+def holds_free_plan(agent):
+    if agent is None or not getattr(agent, "pk", None):
+        return False
+    return free_plan_subscriptions().filter(agent_id=agent.pk).exists()

@@ -36,8 +36,10 @@ from apps.agents.services.feature_unlock import (
 )
 from apps.agents.services.growth_plans import (
     add_highlights as growth_add_highlights,
+    FREE_SLUG as GROWTH_FREE_SLUG,
     checkout_plan as growth_checkout_plan,
     comparison_rows as growth_comparison_rows,
+    holds_free_plan,
     get_config as growth_get_config,
     is_growth_slug,
     live_plans as growth_live_plans,
@@ -1339,6 +1341,7 @@ def chooseplan(request):
         "scratch_popup": scratch_popup,
         "scratch_popup_json": json.dumps(scratch_popup),
         "growth_plans": growth_plans,
+        "growth_free_live": any(p["is_free"] for p in growth_plans),
         "growth_rows": (
             growth_comparison_rows(growth_plans, growth_config) if growth_plans else []
         ),
@@ -1455,6 +1458,10 @@ def _activate_paid_subscription(
             upgrade_discount = SiteSetting.get_value("trial_upgrade_discount", 20)
             agent.upgrade_discount_percent = int(upgrade_discount)
             sub_expiry = timezone.now() + timezone.timedelta(days=trial_days)
+        if subscription.growth_plan == GROWTH_FREE_SLUG:
+            # Free Digital ID plan: no end date, and not a trial (no trial banners or expiry).
+            agent.trial_ends_at = None
+            sub_expiry = None
 
         is_festive_or_trial_agent = (
             agent.status in ("event_challenge", "trial", "pending_approval")
@@ -1741,7 +1748,7 @@ def _agent_register_complete_impl(request):
     # while admin has that plan on sale (a stale page cannot buy a switched-off plan).
     growth_plan = None
     if is_growth_slug(raw_plan_type):
-        growth_plan = growth_checkout_plan(raw_plan_type)
+        growth_plan = growth_checkout_plan(raw_plan_type, allow_free=True)
         if not growth_plan:
             return JsonResponse(
                 {
@@ -1753,6 +1760,19 @@ def _agent_register_complete_impl(request):
         raw_plan_type = growth_plan["base"]
         client_plan_name = None
     plan_type = resolve_checkout_plan_slug(raw_plan_type, client_plan_name)
+    if (
+        plan_type == "free_trial"
+        and not growth_plan
+        and growth_checkout_plan(GROWTH_FREE_SLUG, allow_free=True)
+    ):
+        # While the free Digital ID plan is on sale it replaces the paid ₹1 trial.
+        return JsonResponse(
+            {
+                "success": False,
+                "message": "The trial plan is no longer offered. Please choose the free Digital ID plan.",
+            },
+            status=400,
+        )
     # plan_name is stored as subscription.selected_plan and later decides which
     # plan gets activated, so it must name the plan being priced here. The
     # branches below fill it from server config; a client name is only kept
@@ -1801,7 +1821,11 @@ def _agent_register_complete_impl(request):
             },
             status=403,
         )
-    if paid_agent and agent_has_completed_payment(paid_agent):
+    if paid_agent and (
+        agent_has_completed_payment(paid_agent)
+        # A paid agent never drops to the free plan; a free agent already has it.
+        or (growth_plan and growth_plan["is_free"] and holds_free_plan(paid_agent))
+    ):
         return JsonResponse(
             {
                 "success": True,
