@@ -536,6 +536,25 @@ class AiAgentPaymentRejected(Exception):
     """This payment must not fulfil the order; retrying cannot change that."""
 
 
+def _meta_capi_purchase(order):
+    """Meta Conversions API Purchase for a paid AI agent order (never raises: it runs in the payment transaction)."""
+    from apps.agents.services import meta_capi
+
+    if not meta_capi.enabled():
+        return
+    try:
+        data = meta_capi.purchase_data(order.amount_paise / 100, f"AI agent: {order.artha_agent_id}")
+        data["content_category"] = "ai_agent"
+        agent = order.agent
+        user = meta_capi.user_data(
+            email=agent.email, phone=agent.mobile, pincode=agent.agent_pincode, external_id=agent.pk
+        )
+    except Exception:
+        logger.exception("Meta CAPI Purchase AI_%s skipped", order.pk)
+        return
+    meta_capi.send("Purchase", f"AI_{order.pk}", user, data)
+
+
 def fulfil_ai_agent_order(order_id, payment_id, payment=None, signature=None):
     """Mark a captured AI agent order paid and queue its hire, exactly once.
 
@@ -613,6 +632,7 @@ def fulfil_ai_agent_order(order_id, payment_id, payment=None, signature=None):
                 f"order-{order.pk}",
                 order=order,
             )
+            _meta_capi_purchase(order)
     return order, True
 
 

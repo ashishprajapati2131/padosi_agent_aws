@@ -388,6 +388,48 @@ def _meta_purchase_event(agent):
     }
 
 
+def _meta_capi_purchase(agent, subscription, kind):
+    """Server copy of the Pixel Purchase (same PAY_ event id): every paid activation, also the
+    webhook, recovery, renewal and upgrade ones the browser never sees. kind: new / renewal /
+    upgrade / event, shown in Events Manager as content_category."""
+    from apps.agents.services import meta_capi
+
+    amount = subscription.registration_amount or 0
+    if amount <= 0 or not meta_capi.enabled():
+        return
+    try:  # runs inside the payment transaction: a tracking bug must not undo a payment
+        data = meta_capi.purchase_data(amount, subscription.selected_plan or "Agent Plan")
+        data["content_category"] = kind
+        user = meta_capi.user_data(
+            email=agent.email,
+            phone=agent.mobile,
+            pincode=agent.agent_pincode,
+            external_id=agent.pk,
+        )
+    except Exception:
+        logger.exception("Meta CAPI Purchase PAY_%s skipped", subscription.pk)
+        return
+    meta_capi.send("Purchase", f"PAY_{subscription.pk}", user, data)
+
+
+def _meta_capi_registration(request, draft):
+    """Server copy of the Pixel CompleteRegistration (same REG_ event id)."""
+    from apps.agents.services import meta_capi
+
+    meta_capi.send(
+        "CompleteRegistration",
+        f"REG_{draft.pk}",
+        meta_capi.user_data(
+            request,
+            email=draft.email,
+            phone=draft.mobile,
+            pincode=draft.agent_pincode,
+        ),
+        {"content_name": "Agent Registration"},
+        request=request,
+    )
+
+
 def _activation_success_payload(
     request, agent, message="Payment successful and account activated."
 ):

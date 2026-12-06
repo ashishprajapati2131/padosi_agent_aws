@@ -13,6 +13,7 @@ from django.utils.text import slugify
 from django.views.decorators.http import require_http_methods
 
 from apps.agents.services.registration_leads import capture_quick_lead, mark_form_completed, normalize_phone
+from apps.agents.views.registration_common import _meta_capi_registration
 
 _NAME_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9 ._\-]{1,69}')
 _TWO_LETTERS_RE = re.compile(r'[A-Za-z].*[A-Za-z]|[A-Za-z]{2}')
@@ -216,12 +217,26 @@ def _attach_quick_reg_cookie(response, request, phone):
     return response
 
 
+def _meta_capi_lead(request, lead, phone, email, pincode):
+    """Server copy of the popup's Pixel Lead (same LEAD_ event id)."""
+    from apps.agents.services import meta_capi
+
+    meta_capi.send(
+        "Lead",
+        f"LEAD_{lead.pk}",
+        meta_capi.user_data(request, email=email, phone=phone, pincode=pincode),
+        {"content_name": "Agent quick registration"},
+        request=request,
+    )
+
+
 def _success_payload(lead, name, phone, redirect, reload=False):
     return {
         'ok': True,
         'redirect': redirect,
         'reload': reload,
         'lead_id': lead.pk if lead else None,
+        'meta_lead_id': f'LEAD_{lead.pk}' if lead else None,
         'lead': {
             'id': lead.pk if lead else None,
             'name': lead.name if lead else name[:100],
@@ -279,6 +294,8 @@ def quick_registration(request):
                 ref_code=ref,
                 source_url=_source_url(request),
             )
+            if lead and not blocked:
+                _meta_capi_lead(request, lead, phone, email, pincode)
             if blocked:
                 errors = {'phone': blocked, 'login': True}
             elif on_registration_page and not full_popup:
@@ -304,6 +321,7 @@ def quick_registration(request):
                 except Exception:
                     pass
                 request.session["meta_registration_draft"] = draft.pk
+                _meta_capi_registration(request, draft)
                 target = _welcome_preview_url(ref)
                 if _wants_json(request):
                     payload = _success_payload(lead, name, phone, target)

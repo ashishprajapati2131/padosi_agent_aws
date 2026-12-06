@@ -194,7 +194,12 @@ def create_checkout_order(amount_paise, receipt, request, notes=None):
         if notes and isinstance(notes, dict):
             order_payload['notes'] = {str(k)[:40]: str(v)[:256] for k, v in notes.items() if v is not None}
         order = client.order.create(order_payload)
-        return order.get('id'), False
+        order_id = order.get('id')
+        if order_id:
+            from apps.agents.services import meta_capi
+
+            meta_capi.initiate_checkout(request, order_id, amount_paise)
+        return order_id, False
     except Exception as err:
         key, _secret = razorpay_credentials()
         key_prefix = f'{key[:12]}...' if key else 'empty'

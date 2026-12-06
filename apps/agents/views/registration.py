@@ -74,6 +74,8 @@ from .registration_common import (  # noqa: F401
     _int_or_zero,
     _is_in_progress_razorpay_error,
     _is_plan_upgrade_payment,
+    _meta_capi_purchase,
+    _meta_capi_registration,
     _post_payment_redirect_url,
     _public_profile_path,
     _razorpay_callback_payload,
@@ -743,6 +745,8 @@ def register_step1(request):
 
         mark_form_completed(request, draft=draft, agent=existing_agent)
 
+        _meta_capi_registration(request, draft)
+
         return JsonResponse(
             {
                 "success": True,
@@ -856,6 +860,8 @@ def register_step1(request):
     from apps.agents.services.registration_leads import mark_form_completed
 
     mark_form_completed(request, draft=draft)
+
+    _meta_capi_registration(request, draft)
 
     return JsonResponse(
         {
@@ -1501,6 +1507,11 @@ def _activate_paid_subscription(
         subscription.expires_at = sub_expiry
         subscription.save()
         _deactivate_superseded_subscriptions(agent, subscription.pk)
+        kind = "renewal" if is_renewal else ("upgrade" if is_upgrade else "new")
+        _isolated(
+            log_label + " Meta purchase event",
+            lambda: _meta_capi_purchase(agent, subscription, kind),
+        )
 
         # Best-effort side effects, each in its own savepoint.
         _isolated(

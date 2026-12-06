@@ -645,6 +645,11 @@
                 : "{% url 'agents:welcome_preview' %}";
             if (result.ok) {
                 try { sessionStorage.setItem(storageKey, 'submitted'); } catch (err) {}
+                // Meta Pixel Lead; the server sends the same event id, so Meta counts it once.
+                var leadId = result.payload && result.payload.meta_lead_id;
+                if (leadId && typeof window.fbq === 'function') {
+                    try { window.fbq('track', 'Lead', { content_name: 'Agent quick registration' }, { eventID: String(leadId) }); } catch (err) {}
+                }
                 window.location.href = previewUrl;
                 return;
             }

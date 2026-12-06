@@ -350,6 +350,7 @@ def _render_plans(request, event_registration, pricing, promo_code_str):
                 receipt=f'evt_{event_registration.id}_{int(time.time())}',
                 amount_paise=round(selected_plan['total'] * 100),
                 event_registration=event_registration,
+                request=request,
             )
 
         agent_id = _session_flow_ids(request)[0]
@@ -597,6 +598,7 @@ def show_payment(request):
             receipt=f'evt_{event_registration.id}_{int(time.time())}',
             amount_paise=round(selected_plan['total'] * 100),
             event_registration=event_registration,
+            request=request,
         )
         if not razorpay_order_id:
             messages.error(request, USER_PAYMENT_UNAVAILABLE)
@@ -802,6 +804,8 @@ def fulfil_event_registration(reg_id, order_id, payment_id, signature=None, paym
         create_or_link_django_user(agent)
         if newly_paid:
             queue_invoice_and_welcome(agent.id, subscription.id)  # after commit, off the request
+            from apps.agents.views.registration_common import _meta_capi_purchase
+            _meta_capi_purchase(agent, subscription, 'event')
 
     if is_new_user:
         cache.set(_password_cache_key(agent.email), default_agent_temp_password(agent), timeout=600)
@@ -987,7 +991,7 @@ def _razorpay_secret():
     return getattr(settings, 'RAZORPAY_SECRET', '')
 
 
-def _create_razorpay_order(receipt, amount_paise, event_registration):
+def _create_razorpay_order(receipt, amount_paise, event_registration, request=None):
     import razorpay
 
     key = _razorpay_key()
@@ -1005,6 +1009,11 @@ def _create_razorpay_order(receipt, amount_paise, event_registration):
         order_id = order.get('id')
         if order_id and event_registration:
             EventRegistration.objects.filter(pk=event_registration.pk).update(razorpay_order_id=order_id)
+            from apps.agents.services import meta_capi
+            meta_capi.initiate_checkout(
+                request, order_id, amount_paise,
+                email=event_registration.email, phone=event_registration.mobile,
+            )
         return order_id
     except Exception as exc:
         logger.error(f"EVENT REGISTRATION - Razorpay order creation failed: {exc}")
